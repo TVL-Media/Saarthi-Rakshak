@@ -59,6 +59,13 @@ import { RakshakPresenceController, RakshakPresenceService } from './phase3/pres
 import { AdminPhase4Controller, AdminPhase4Service } from './phase4/admin-phase4';
 import { ChildController, ChildService } from './phase4/child';
 import { Phase4Gate } from './phase4/common';
+import { AiController, AiService } from './phase5/ai';
+import { AdminPlatformController } from './phase5/admin-platform';
+import { DeepfakeChecker, EmailSender, IntegrationStatus, ThreatFeedService, UploadScanner } from './phase5/adapters';
+import { DevicesController, DevicesService } from './phase5/devices';
+import { MeetingsController, MeetingsService } from './phase5/meetings';
+import { ScreenTimeController, ScreenTimeService } from './phase5/screen-time';
+import { WebProtectionController, WebProtectionService } from './phase5/web-protection';
 import { AdminServicesController } from './phase4b/admin-services';
 import { CyberController, CyberService } from './phase4b/cyber';
 import { GlassesController, GlassesService } from './phase4b/glasses';
@@ -98,6 +105,12 @@ import { SafetyServicesController, SafetyServicesService } from './phase4/suppor
     SafetyServicesController,
     ChildController,
     AdminPhase4Controller,
+    MeetingsController,
+    DevicesController,
+    ScreenTimeController,
+    WebProtectionController,
+    AiController,
+    AdminPlatformController,
     MonitoringController,
     SchoolController,
     CyberController,
@@ -141,6 +154,16 @@ import { SafetyServicesController, SafetyServicesService } from './phase4/suppor
     SafetyServicesService,
     ChildService,
     AdminPhase4Service,
+    MeetingsService,
+    DevicesService,
+    ScreenTimeService,
+    WebProtectionService,
+    AiService,
+    EmailSender,
+    ThreatFeedService,
+    DeepfakeChecker,
+    UploadScanner,
+    IntegrationStatus,
     MonitoringService,
     SchoolService,
     CyberService,

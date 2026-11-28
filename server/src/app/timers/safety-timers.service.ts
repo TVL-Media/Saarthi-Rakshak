@@ -9,6 +9,7 @@ import { JobHandlers } from '../jobs/job-queue';
 import { LiveEvents } from '../live/live-events';
 import { liveKeys } from '../locations/live-location';
 import { OutgoingMessages } from '../messages/outgoing-messages';
+import { MeetingsService } from '../phase5/meetings';
 
 /** Defaults when an old SOS / journey has no rules copy. */
 const DEFAULT_NO_RESPONSE_MINUTES = 5;
@@ -52,6 +53,7 @@ export class SafetyTimers implements OnModuleInit {
     private readonly handlers: JobHandlers,
     private readonly live: LiveEvents,
     @Inject(ENV) private readonly env: Env,
+    private readonly meetings: MeetingsService,
   ) {}
 
   onModuleInit(): void {
@@ -150,6 +152,7 @@ export class SafetyTimers implements OnModuleInit {
   async sweep(): Promise<void> {
     await this.lostContact();
     await this.missedTimers();
+    await this.meetings.sweep();
     await this.messages.requeueStuck();
   }
 

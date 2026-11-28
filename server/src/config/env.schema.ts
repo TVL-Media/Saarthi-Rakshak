@@ -83,6 +83,22 @@ const envSchema = z
     GOOGLE_PLACES_API_KEY: z.string().min(10).optional(),
     /** Server-only key for route alternatives (Directions). Falls back to the Places key. */
     GOOGLE_DIRECTIONS_API_KEY: z.string().min(10).optional(),
+    // Optional outside services. Each shows as "not set up" in the admin panel until configured.
+    /** Email provider: only "resend" (https://resend.com) is built in. */
+    EMAIL_PROVIDER: z.enum(['resend']).optional(),
+    EMAIL_API_KEY: z.string().min(10).optional(),
+    EMAIL_FROM: z.string().min(5).optional(),
+    /** A text file of domains (one per line) or JSON {"indicators":[{"indicator","category","confidence"}]}. */
+    THREAT_FEED_URL: httpUrl.optional(),
+    THREAT_FEED_NAME: z.string().min(2).max(40).optional(),
+    THREAT_FEED_KEY: z.string().min(5).optional(),
+    /** A media-check service that accepts POST {sha256,mime} and answers {score:0-100,label}. */
+    DEEPFAKE_API_URL: httpUrl.optional(),
+    DEEPFAKE_API_KEY: z.string().min(5).optional(),
+    /** ClamAV daemon for upload scanning. UPLOAD_SCAN=on refuses uploads when it cannot scan. */
+    CLAMAV_HOST: z.string().min(1).optional(),
+    CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+    UPLOAD_SCAN: z.enum(['on', 'off']).optional(),
     // Secret added to the Pub/Sub push address (?token=...) so only Google's messages are taken.
     GOOGLE_PLAY_WEBHOOK_TOKEN: z.string().min(20).optional(),
     // 32 random bytes in base64: key for hashing phone numbers that declined a guardian invite.

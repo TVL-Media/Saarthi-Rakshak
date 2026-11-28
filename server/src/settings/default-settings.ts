@@ -325,6 +325,73 @@ export const DEFAULT_SETTINGS = {
     min: 1,
     max: 720,
   },
+  // ---- Family-safety platform (staged release switches, default off) ----
+  'feature.safe_meetings': {
+    value: 0,
+    description: 'Safe Meetings (share a meeting, check in, missed check-in alerts guardians): 1 = on, 0 = off',
+    min: 0,
+    max: 1,
+  },
+  'feature.family_devices': {
+    value: 0,
+    description: 'Child device pairing and permission status: 1 = on, 0 = off',
+    min: 0,
+    max: 1,
+  },
+  'feature.screen_time': {
+    value: 0,
+    description: 'Screen time, gaming limits and bedtime rules (Android): 1 = on, 0 = off',
+    min: 0,
+    max: 1,
+  },
+  'feature.web_protection': {
+    value: 0,
+    description: 'Website protection (blocklist, allowlist, blocked-attempt alerts): 1 = on, 0 = off',
+    min: 0,
+    max: 1,
+  },
+  'feature.ai_safety': {
+    value: 0,
+    description: 'Rules-based AI risk checks on text or links a person chooses to share: 1 = on, 0 = off',
+    min: 0,
+    max: 1,
+  },
+  'meeting.grace_minutes': {
+    value: 10,
+    description: 'A Safe Meeting check-in is missed this many minutes after its time',
+    min: 1,
+    max: 120,
+  },
+  'device.offline_minutes': {
+    value: 30,
+    description: 'A paired child device is shown as offline after this many minutes without contact',
+    min: 5,
+    max: 1440,
+  },
+  'pairing.code_minutes': {
+    value: 15,
+    description: 'A device pairing code works for this many minutes',
+    min: 5,
+    max: 60,
+  },
+  'ai.moderate_at': {
+    value: 30,
+    description: 'AI risk score from which a result is Moderate',
+    min: 5,
+    max: 90,
+  },
+  'ai.high_at': {
+    value: 60,
+    description: 'AI risk score from which a result is High (goes to the review queue)',
+    min: 10,
+    max: 95,
+  },
+  'ai.critical_at': {
+    value: 85,
+    description: 'AI risk score from which a result is Critical',
+    min: 20,
+    max: 100,
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 export type SettingKey = keyof typeof DEFAULT_SETTINGS;

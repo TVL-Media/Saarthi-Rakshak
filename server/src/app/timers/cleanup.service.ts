@@ -4,6 +4,7 @@ import { DatabaseService } from '../../database/database.module';
 import { StorageService } from '../../storage/storage.module';
 import { JobHandlers } from '../jobs/job-queue';
 import { PRESENCE_KEEP_HOURS } from '../phase3/presence';
+import { ScreenTimeService } from '../phase5/screen-time';
 
 /** Rows handled per run of each step, so one run never takes long. */
 const BATCH = 500;
@@ -23,6 +24,7 @@ export class CleanupService implements OnModuleInit {
     private readonly database: DatabaseService,
     private readonly storage: StorageService,
     private readonly handlers: JobHandlers,
+    private readonly screenTime: ScreenTimeService,
   ) {}
 
   onModuleInit(): void {
@@ -31,6 +33,7 @@ export class CleanupService implements OnModuleInit {
 
   async run(): Promise<{ clips: number; points: number; sessions: number }> {
     const db = this.database.db;
+    await this.screenTime.purgeOld();
 
     const clips = await db
       .selectFrom('media_clips')
