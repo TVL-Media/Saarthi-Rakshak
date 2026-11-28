@@ -82,6 +82,13 @@ const PAGES: Record<string, string> = {
   '/admin/phase4b/authority/endpoints': 'Authority endpoints',
   '/admin/phase4b/authority/attempts': 'Police handoff attempts',
   '/admin/phase4b/authority/queries': 'Verification queries',
+  '/admin/audit/verify': 'Audit log integrity check',
+  '/admin/phase5/summary': 'Family Safety counts',
+  '/admin/phase5/ai/stats': 'AI safety check numbers',
+  '/admin/phase5/ai/queue': 'AI results to review (no message text)',
+  '/admin/phase5/ai/tests': 'AI test cases',
+  '/admin/phase5/web/rules': 'Blocked websites',
+  '/admin/phase5/web/indicators': 'Harmful website list',
 };
 
 const BOOKING_ACTIONS: Record<string, string> = {
@@ -119,6 +126,14 @@ const BOOKING_ACTIONS: Record<string, string> = {
   'POST /admin/phase4b/authority/endpoints/:id/verify': 'Police handoff · ran a verification query',
   'POST /admin/phase4b/authority/attempts/:id/fallback': 'Police handoff · recorded the manual fallback',
   'POST /admin/phase4b/authority/attempts/:id/acknowledged': 'Police handoff · recorded the authority confirmation',
+  'POST /admin/phase5/ai/queue/:id/review': 'AI safety · reviewed a result',
+  'POST /admin/phase5/ai/tests': 'AI safety · added a test case',
+  'DELETE /admin/phase5/ai/tests/:id': 'AI safety · removed a test case',
+  'POST /admin/phase5/ai/tests/run': 'AI safety · ran the test cases',
+  'POST /admin/phase5/web/rules': 'Website protection · blocked a website',
+  'DELETE /admin/phase5/web/rules/:id': 'Website protection · unblocked a website',
+  'POST /admin/phase5/web/indicators': 'Website protection · added a harmful website',
+  'POST /admin/phase5/web/feed/sync': 'Website protection · updated from the threat feed',
 };
 
 function pageName(route: string): string {

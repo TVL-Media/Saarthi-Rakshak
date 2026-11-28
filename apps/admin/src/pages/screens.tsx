@@ -9,6 +9,7 @@ import { CommunityBody, Phase2Stats, PlansBody, RakshakBody } from './Phase2Page
 import { BookingsBody } from './Phase3Pages';
 import { SafetyServicesBody } from './Phase4Pages';
 import { SafetyIntegrationsBody } from './Phase4bPages';
+import { SafetyPlatformBody } from './PlatformPages';
 import { SettingsBody } from './SettingsPage';
 import { SupportBody } from './SupportPage';
 import { TeamBody } from './TeamPage';
@@ -108,6 +109,13 @@ export const MAIN_SCREENS: Screen[] = [
     title: 'Safety Integrations',
     sub: 'Schools, smart glasses, safety data, police handoff and family sessions',
     body: SafetyIntegrationsBody,
+  },
+  {
+    path: '/safety-platform',
+    menu: 'Family Safety',
+    title: 'Family Safety Platform',
+    sub: 'Safe Meetings, devices, website protection and AI safety checks',
+    body: SafetyPlatformBody,
   },
   { path: '/reports', menu: 'Reports', title: 'Reports', sub: 'Pilot numbers', body: Reports },
 ];

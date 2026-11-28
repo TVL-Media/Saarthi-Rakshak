@@ -376,12 +376,89 @@ export const FIELDS: {
     hint: 'The parent sees a stale-GPS warning after this long',
     applies: 'Phase 4 · applies at once.',
   },
+  {
+    key: 'feature.safe_meetings',
+    label: 'Safe Meetings',
+    unit: '1 on · 0 off',
+    hint: 'Share a meeting, check in, guardians told if missed',
+    applies: 'Family platform · applies on each phone the next time the app opens.',
+  },
+  {
+    key: 'feature.family_devices',
+    label: 'Device pairing',
+    unit: '1 on · 0 off',
+    hint: 'Pair a child phone and show permission status',
+    applies: 'Family platform · applies on each phone the next time the app opens.',
+  },
+  {
+    key: 'feature.screen_time',
+    label: 'Screen time and gaming',
+    unit: '1 on · 0 off',
+    hint: 'Android usage, limits and bedtime',
+    applies: 'Family platform · applies on each phone the next time the app opens.',
+  },
+  {
+    key: 'feature.web_protection',
+    label: 'Website protection',
+    unit: '1 on · 0 off',
+    hint: 'Block lists, allow lists and blocked-attempt alerts',
+    applies: 'Family platform · applies on each phone the next time the app opens.',
+  },
+  {
+    key: 'feature.ai_safety',
+    label: 'AI safety checks',
+    unit: '1 on · 0 off',
+    hint: 'Rules-based checks on text or links a person shares',
+    applies: 'Family platform · applies on each phone the next time the app opens.',
+  },
+  {
+    key: 'meeting.grace_minutes',
+    label: 'Safe Meeting: missed after',
+    unit: 'min',
+    hint: 'Wait this long past the check-in time before guardians are told',
+    applies: 'Family platform · applies at once.',
+  },
+  {
+    key: 'device.offline_minutes',
+    label: 'Child device: shown offline after',
+    unit: 'min',
+    hint: 'No contact for this long',
+    applies: 'Family platform · applies at once.',
+  },
+  {
+    key: 'pairing.code_minutes',
+    label: 'Pairing code works for',
+    unit: 'min',
+    hint: 'One-time 6 digit code',
+    applies: 'Family platform · applies at once.',
+  },
+  {
+    key: 'ai.moderate_at',
+    label: 'AI: Moderate from score',
+    unit: '',
+    hint: 'Risk score',
+    applies: 'Family platform · applies at once.',
+  },
+  {
+    key: 'ai.high_at',
+    label: 'AI: High from score',
+    unit: '',
+    hint: 'Goes to the review queue',
+    applies: 'Family platform · applies at once.',
+  },
+  {
+    key: 'ai.critical_at',
+    label: 'AI: Critical from score',
+    unit: '',
+    hint: 'Risk score',
+    applies: 'Family platform · applies at once.',
+  },
 ];
 
 const SETTINGS_KEY = ['settings'] as const;
 
 const isSwitch = (key: string) => key.startsWith('feature.');
-const isTuning = (key: string) => /^(child|monitor|school|safe_places)\./.test(key);
+const isTuning = (key: string) => /^(child|monitor|school|safe_places|meeting|device|pairing|ai)\./.test(key);
 const GROUPS: { title: string; note?: string; test: (key: string) => boolean }[] = [
   { title: 'Safety rules', test: (k) => !isSwitch(k) && !isTuning(k) },
   {

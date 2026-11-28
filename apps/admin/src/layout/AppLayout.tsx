@@ -38,6 +38,7 @@ const MENU_ICON: Record<string, ReactNode> = {
   '/bookings': <CalendarOutlined />,
   '/safety-services': <HeartOutlined />,
   '/safety-integrations': <SafetyOutlined />,
+  '/safety-platform': <SafetyOutlined />,
   '/reports': <BarChartOutlined />,
   '/settings': <SettingOutlined />,
   '/team': <UsergroupAddOutlined />,
