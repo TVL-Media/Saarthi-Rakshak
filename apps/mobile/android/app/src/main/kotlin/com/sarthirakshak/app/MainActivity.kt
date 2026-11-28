@@ -66,6 +66,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     /** Waiting answer for "pickContact" (the system contact picker; no contacts permission needed). */
     private var pickResult: MethodChannel.Result? = null
+    private var family: com.sarthirakshak.app.family.FamilyBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,6 +152,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        family = com.sarthirakshak.app.family.FamilyBridge(this, messenger)
         EventChannel(messenger, "sarthi/engine/events").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                 EngineBus.sink = events
@@ -370,6 +372,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (family?.onActivityResult(requestCode, resultCode) == true) return
         if (requestCode != PICK_CONTACT) return
         val result = pickResult ?: return
         pickResult = null

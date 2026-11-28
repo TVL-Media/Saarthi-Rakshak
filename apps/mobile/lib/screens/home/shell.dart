@@ -12,6 +12,9 @@ import '../daily/daily_location_screen.dart';
 import '../phase3/book_screen.dart';
 import '../phase3/bookings_screen.dart';
 import '../phase3/nearby_screen.dart';
+import '../phase5/ai_check_screen.dart';
+import '../phase5/family_screens.dart';
+import '../phase5/meetings_screen.dart';
 import '../phase4/child_screens.dart';
 import '../phase4/safe_places_screen.dart';
 import '../phase4/services_screens.dart';
@@ -190,6 +193,9 @@ class _Menu extends StatelessWidget {
             if (state.feature4('school')) _MenuItem(Icons.school_outlined, 'School Monitoring', () => open(const SchoolsScreen())),
             if (state.feature4('smart_glasses')) _MenuItem(Icons.videocam_outlined, 'Smart Glasses', () => open(const GlassesScreen())),
             if (state.feature4('child_safety')) _MenuItem(Icons.child_care, 'Child Safety', () => open(const ChildSafetyScreen())),
+            if (state.feature4('safe_meetings')) _MenuItem(Icons.event_available_outlined, 'Safe Meetings', () => open(const SafeMeetingsScreen())),
+            if (state.feature4('family_devices') || state.feature4('screen_time') || state.feature4('web_protection')) _MenuItem(Icons.family_restroom, 'Family Safety', () => open(const FamilyHubScreen())),
+            if (state.feature4('ai_safety')) _MenuItem(Icons.fact_check_outlined, 'Check a message or link', () => open(const AiCheckScreen())),
             if (state.feature('rakshak')) _MenuItem(Icons.volunteer_activism_outlined, 'Become a Rakshak', () => open(const RakshakScreen())),
             _MenuItem(Icons.health_and_safety_outlined, 'Safety Setup', () => open(const SafetySetupScreen())),
             _MenuItem(Icons.settings, 'Settings', () => tab(4)),
