@@ -1,0 +1,22 @@
+# Google Play: prepared answers (for the owner to enter in Play Console)
+
+The forms are submitted by the account owner. These are the answers the code supports. Check each against the final build before submitting.
+
+## Permission declarations
+
+| Permission | Reason (plain words) |
+| --- | --- |
+| `PACKAGE_USAGE_STATS` (Usage access) | Parent-approved screen time on a child's phone. Only app name, category and seconds per day are read. The child turns it on in Settings and sees what is shared. |
+| `BIND_VPN_SERVICE` (VpnService) | Parent-approved website protection. A local VPN that only answers website-name lookups (DNS) and blocks listed sites. Page content is never read or sent. A notification stays visible while it runs. Play requires the VPN declaration form: select "Parental controls / content filtering". |
+| `FOREGROUND_SERVICE_SPECIAL_USE` | Safety engine and the website filter (subtypes are written in the manifest). |
+| Location (fine, background), microphone, camera, SMS | Already declared for SOS and journeys. |
+
+## Data safety form (draft)
+
+Collected: approximate and precise location (SOS, journeys, optional child sharing), phone number, app activity limited to app usage time on a child phone, photos and audio (SOS evidence). Shared with: guardians the user chose; the linked parent for a child phone. Encrypted in transit: yes. Deletion: the user can delete their account and data in the app. Not sold. Not used for ads.
+
+## Other forms
+
+- **Families policy / target audience:** the app is for adults and for children **with a linked parent**; decide the target-age answer with the owner and a lawyer before submitting.
+- **Sensitive permissions video** for background location and VPN: record the in-app consent screens.
+- **Signed bundle:** build with `flutter build appbundle` and the upload keystore (the keystore is never committed).

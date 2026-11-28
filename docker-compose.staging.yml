@@ -1,0 +1,54 @@
+# Staging on one server: the app, PostgreSQL + PostGIS, Redis and (optional) ClamAV.
+# Copy .env.staging.example to .env.staging and fill it in. Nothing is started by this file alone.
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+# Add `--profile scan` to start the virus scanner too (then set CLAMAV_HOST=clamav).
+name: sarthi-rakshak-staging
+
+services:
+  app:
+    build: { context: ., dockerfile: server/Dockerfile }
+    restart: unless-stopped
+    env_file: .env.staging
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["127.0.0.1:3000:3000"] # put a TLS reverse proxy (or the cloud load balancer) in front
+
+  postgres:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes: [staging_pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [staging_redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  clamav:
+    profiles: [scan]
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes: [staging_clamdb:/var/lib/clamav]
+
+volumes:
+  staging_pgdata:
+  staging_redisdata:
+  staging_clamdb:

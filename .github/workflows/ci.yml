@@ -1,0 +1,82 @@
+# Checks that run on every push and pull request. Nothing here deploys or touches any cloud account.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: sarthi
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: sarthi_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sarthi" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL_TEST: postgresql://sarthi:ci_only_password@localhost:5432/sarthi_test
+      REDIS_URL_TEST: redis://localhost:6379/1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sarthi/shared build
+      - run: pnpm lint
+      - run: pnpm --filter server build
+      - run: pnpm --filter server exec tsc --noEmit
+      - run: pnpm --filter admin build
+      - run: pnpm --filter guardian-web build
+      # Tests that need file storage are skipped unless a storage service is available.
+      - run: pnpm --filter server test
+      - run: pnpm --filter guardian-web test
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      # Known-vulnerable packages. Fails on high or critical.
+      - run: pnpm audit --audit-level high --prod
+      # Secrets accidentally committed.
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f server/Dockerfile -t sarthi-rakshak-server:ci .
+
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+        working-directory: apps/mobile
+      - run: flutter analyze --no-fatal-infos
+        working-directory: apps/mobile
+      - run: flutter test
+        working-directory: apps/mobile
