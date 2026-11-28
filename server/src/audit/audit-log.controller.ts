@@ -18,6 +18,12 @@ const querySchema = z.object({
 export class AuditLogController {
   constructor(private readonly auditLog: AuditLogService) {}
 
+  /** Proves nothing in the log was changed, removed or re-ordered (hash chain). */
+  @Get('verify')
+  verify() {
+    return this.auditLog.verifyChain();
+  }
+
   /** Opening the log is itself a view, written to the log by the audit step. */
   @Get()
   list(@Query() raw: unknown) {

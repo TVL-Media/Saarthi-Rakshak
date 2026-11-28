@@ -1,6 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
 import type { Env } from './config/env.schema';
 
+interface SecurityResponse {
+  setHeader(name: string, value: string): void;
+}
+
 /** Settings shared by the real server (main.ts) and the end-to-end tests. */
 export function configureApp(app: INestApplication, env: Env): void {
   // Strict CORS: only the admin panel's origin may call the API from a browser, with cookies.
@@ -22,4 +26,24 @@ export function configureApp(app: INestApplication, env: Env): void {
     };
     express.set('trust proxy', hops);
   }
+
+  // Basic security headers on every answer (OWASP "security misconfiguration"). No library is needed.
+  // No Content-Security-Policy here: the admin panel and guardian pages are built files that load
+  // Google Maps, so a policy for them belongs with the hosting set-up.
+  const express2 = app.getHttpAdapter().getInstance() as {
+    disable(key: string): void;
+    use(fn: (req: unknown, res: SecurityResponse, next: () => void) => void): void;
+  };
+  express2.disable('x-powered-by');
+  express2.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    if (env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 }

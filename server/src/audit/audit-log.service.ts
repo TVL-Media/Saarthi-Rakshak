@@ -148,4 +148,41 @@ export class AuditLogService {
       })),
     };
   }
+
+  /**
+   * Walks the hash chain and reports the first row that does not match: a changed row, a missing
+   * row, or a row out of order. Rows from before the chain started are not checked.
+   */
+  async verifyChain(): Promise<{
+    ok: boolean;
+    checked: number;
+    firstBrokenAt: string | null;
+    note: string;
+  }> {
+    const total = await sql<{
+      n: string;
+    }>`SELECT count(*) AS n FROM audit_log WHERE chain_no IS NOT NULL`.execute(this.database.db);
+    const bad = await sql<{ chain_no: string }>`
+      WITH c AS (
+        SELECT a.*, lag(a.row_hash) OVER (ORDER BY a.chain_no) AS expect_prev, lag(a.chain_no) OVER (ORDER BY a.chain_no) AS prev_no
+          FROM audit_log a WHERE a.chain_no IS NOT NULL)
+      SELECT chain_no FROM c
+       WHERE prev_hash IS DISTINCT FROM expect_prev
+          OR (prev_no IS NOT NULL AND chain_no <> prev_no + 1)
+          OR (prev_no IS NULL AND chain_no <> 1)
+          OR row_hash IS DISTINCT FROM audit_row_hash(prev_hash, id::text, admin_id::text, action, target_type, target_id, reason,
+               ip::text, user_agent, session_id::text, status_code::text, details::text, created_at)
+       ORDER BY chain_no LIMIT 1`.execute(this.database.db);
+    const checked = Number(total.rows[0].n);
+    const first = bad.rows[0]?.chain_no ?? null;
+    return {
+      ok: first === null,
+      checked,
+      firstBrokenAt: first,
+      note:
+        first === null
+          ? 'Every entry matches the one before it. Nothing was changed, removed or re-ordered.'
+          : `Entry number ${first} does not match. The log was changed or an entry is missing from that point.`,
+    };
+  }
 }

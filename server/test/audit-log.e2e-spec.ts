@@ -239,3 +239,44 @@ describe('GET /admin/audit', () => {
     expect((await client.send('patch', '/admin/audit')).status).toBe(404);
   });
 });
+
+describe('GET /admin/audit/verify (tamper-evident log)', () => {
+  it('a Support Admin is refused (403)', async () => {
+    await addAdmin('support_admin', 'support@example.test');
+    const client = await logIn('support@example.test');
+    expect((await client.get('/admin/audit/verify')).status).toBe(403);
+  });
+
+  it('every row is chained, an untouched log verifies, and a changed row is found', async () => {
+    await addAdmin('super_admin', 'sa@example.test');
+    const client = await logIn('sa@example.test');
+    await client.get('/admin/audit');
+    await client.get('/admin/audit');
+    const rows = await sql<{ chain_no: string; prev_hash: string | null; row_hash: string }>`
+      SELECT chain_no, prev_hash, row_hash FROM audit_log WHERE chain_no IS NOT NULL ORDER BY chain_no`.execute(db);
+    expect(rows.rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows.rows[0].prev_hash).toBeNull();
+    rows.rows.slice(1).forEach((r, i) => expect(r.prev_hash).toBe(rows.rows[i].row_hash));
+
+    const ok = await client.get('/admin/audit/verify');
+    expect(ok.body).toMatchObject({ ok: true, firstBrokenAt: null });
+    expect((ok.body as { checked: number }).checked).toBeGreaterThanOrEqual(2);
+
+    // Someone with direct database access switches the protection off and edits an old entry.
+    await sql`ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only`.execute(db);
+    await sql`UPDATE audit_log SET action = 'something else' WHERE chain_no = 2`.execute(db);
+    await sql`ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only`.execute(db);
+    const bad = await client.get('/admin/audit/verify');
+    expect(bad.body).toMatchObject({ ok: false, firstBrokenAt: '2' });
+  });
+});
+
+describe('security headers', () => {
+  it('are sent on every answer and the framework is not named', async () => {
+    const res = await request(app.getHttpServer() as App).get('/health');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+});
