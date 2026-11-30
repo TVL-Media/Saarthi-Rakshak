@@ -15,6 +15,7 @@ import {
   UpdateGuardianRequest,
   type Guardian,
   type InviteInfo,
+  type InviteLinkResponse,
 } from '@sarthi/shared';
 import { appError, parseAppBody, type AppRequest } from '../common/app-http';
 import { AppRateLimiter } from '../common/rate-limit';
@@ -56,6 +57,16 @@ export class GuardiansController {
   @HttpCode(204)
   async resend(@Req() req: AppRequest, @Param('id', guardianId) id: string): Promise<void> {
     await this.guardians.resend(req.user!.id, id);
+  }
+
+  /** A new invite link for the user to share by any app (no SMS is sent). */
+  @Post(':id/invite-link')
+  @HttpCode(200)
+  inviteLink(
+    @Req() req: AppRequest,
+    @Param('id', guardianId) id: string,
+  ): Promise<InviteLinkResponse> {
+    return this.guardians.shareLink(req.user!.id, id);
   }
 
   @Delete(':id')

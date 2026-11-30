@@ -4,6 +4,7 @@ import type {
   AddGuardianRequest,
   Guardian,
   InviteInfo,
+  InviteLinkResponse,
   UpdateGuardianRequest,
 } from '@sarthi/shared';
 import { sql } from 'kysely';
@@ -149,6 +150,23 @@ export class GuardiansService {
   }
 
   async resend(userId: string, guardianId: string): Promise<void> {
+    const row = await this.pendingGuardian(userId, guardianId);
+    await this.countInvite(userId);
+    await this.sendInvite(userId, row.userName, row.id, row.phone, row.name);
+  }
+
+  /**
+   * A new invite link for the user to share by any app (WhatsApp, etc.); no SMS is sent. Counts
+   * as an invite, and the previous link stops working (the same as a resend).
+   */
+  async shareLink(userId: string, guardianId: string): Promise<InviteLinkResponse> {
+    const row = await this.pendingGuardian(userId, guardianId);
+    await this.countInvite(userId);
+    return this.newInviteLink(row.userName, row.id, row.name);
+  }
+
+  /** The user's own guardian who has not answered the invite yet. */
+  private async pendingGuardian(userId: string, guardianId: string) {
     const row = await this.database.db
       .selectFrom('guardians as g')
       .innerJoin('users as u', 'u.id', 'g.user_id')
@@ -160,8 +178,7 @@ export class GuardiansService {
     if (row.invite_status !== 'pending' || !row.phone) {
       throw appError.conflict('Only a guardian who has not answered yet can be invited again.');
     }
-    await this.countInvite(userId);
-    await this.sendInvite(userId, row.userName, row.id, row.phone, row.name);
+    return { ...row, phone: row.phone };
   }
 
   async remove(userId: string, guardianId: string): Promise<void> {
@@ -257,6 +274,16 @@ export class GuardiansService {
     phone: string,
     guardianName: string,
   ): Promise<void> {
+    const { text } = await this.newInviteLink(userName, guardianId, guardianName);
+    await this.messages.sendSms(phone, { guardianId, kind: 'invite', text });
+  }
+
+  /** New link code (the old link stops working) and new expiry; returns the link and the invite words. */
+  private async newInviteLink(
+    userName: string | null,
+    guardianId: string,
+    guardianName: string,
+  ): Promise<InviteLinkResponse> {
     const code = randomBytes(24).toString('base64url');
     await this.database.db
       .updateTable('guardians')
@@ -270,13 +297,12 @@ export class GuardiansService {
 
     const who = userName?.trim() || 'Someone you know';
     const link = `${this.env.GUARDIAN_WEB_URL}/i/${code}`;
-    await this.messages.sendSms(phone, {
-      guardianId,
-      kind: 'invite',
+    return {
+      link,
       text:
         `Hi ${guardianName}, ${who} added you as a guardian on Sarthi Rakshak. ` +
         `If they press SOS, you will get an SMS with their live location. Accept or decline: ${link}`,
-    });
+    };
   }
 
   /** Counted before anything is saved, so a refused invite leaves nothing behind. */

@@ -11,11 +11,12 @@ import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/format.dart';
+import '../guardians/guardians_screen.dart';
 import '../settings/settings_screen.dart' show SavedPlacesScreen;
 import 'journey_on_screen.dart';
 
-/// Start journey (design: "Plan Your Journey"). Plan v2: no travel mode; every journey is shared
-/// with all accepted guardians. "Reach by" defaults to Google's travel time + 10 minutes.
+/// Start journey (design: "Plan Your Journey"). Every journey is shared with all accepted
+/// guardians. "Reach by" defaults to Google's travel time for the chosen travel mode + 10 minutes.
 class StartJourneyScreen extends StatefulWidget {
   const StartJourneyScreen({super.key, this.preset, this.maps});
   final SavedPlace? preset;
@@ -45,7 +46,16 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   String? _searchError;
   Place? _destination;
   RouteResult? _route;
+
+  /// Google's travel mode [_route] was found for (DRIVE, WALK or TRANSIT).
+  String _routeMode = 'DRIVE';
+
+  /// Counts route requests, so an older answer that arrives late is ignored.
+  int _routeRequest = 0;
   DateTime? _arriveBy;
+
+  /// True once the user set "Reach by" themselves: a new route no longer changes it.
+  bool _arriveByPicked = false;
 
   /// How the user travels (cab / auto: drive mode and the stopped check use it).
   String? _mode;
@@ -155,16 +165,53 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
       _search.text = place.label;
       _route = null;
       _arriveBy = DateTime.now().add(const Duration(minutes: 40));
+      _arriveByPicked = false;
     });
     FocusScope.of(context).unfocus();
-    if (_here != null) {
-      final route = await _maps.route(_here!.latitude, _here!.longitude, place).catchError((_) => null);
-      if (!mounted) return;
-      setState(() {
-        _route = route;
-        if (route != null) _arriveBy = DateTime.now().add(route.duration + const Duration(minutes: 10));
-      });
+    await _loadRoute();
+  }
+
+  /// The route for the chosen destination and travel mode; "Reach by" follows it unless the user
+  /// set the time. Bus / metro falls back to the road route when Google has no transit route.
+  Future<void> _loadRoute() async {
+    final place = _destination;
+    if (_here == null || place == null) return;
+    final request = ++_routeRequest;
+    setState(() => _route = null);
+    Future<RouteResult?> find(String mode) =>
+        _maps.route(_here!.latitude, _here!.longitude, place, mode: mode).catchError((_) => null);
+    var mode = googleTravelMode(_mode);
+    var route = await find(mode);
+    if (route == null && mode == 'TRANSIT') {
+      mode = 'DRIVE';
+      route = await find(mode);
     }
+    if (!mounted || request != _routeRequest) return;
+    setState(() {
+      _route = route;
+      _routeMode = mode;
+      if (route != null && !_arriveByPicked) {
+        _arriveBy = DateTime.now().add(route.duration + const Duration(minutes: 10));
+      }
+    });
+  }
+
+  void _setMode(String? mode) {
+    setState(() => _mode = mode);
+    unawaited(_loadRoute());
+  }
+
+  /// Opens Guardians (where a pending invite can be shared), then reloads them: a guardian may
+  /// have accepted meanwhile.
+  Future<void> _openGuardians() async {
+    final state = AppScope.read(context);
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const GuardiansScreen()));
+    try {
+      await state.refreshGuardians();
+    } catch (_) {
+      // The list stays as it was; the Guardians screen already showed any error.
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _pickTime() async {
@@ -179,7 +226,10 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
       if (mounted) showInfo(context, 'Choose a time within the next 12 hours (at least 5 minutes from now).');
       return;
     }
-    setState(() => _arriveBy = picked);
+    setState(() {
+      _arriveBy = picked;
+      _arriveByPicked = true;
+    });
   }
 
   Future<void> _start() async {
@@ -279,7 +329,10 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                     const Text('Reach by', style: TextStyle(color: AppColors.muted)),
                     Text(_arriveBy == null ? '—' : clock(_arriveBy!), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                     if (_route != null)
-                      Text('About ${_route!.duration.inMinutes} min · ${(_route!.distanceM / 1000).toStringAsFixed(1)} km by road',
+                      Text(
+                          'About ${_route!.duration.inMinutes} min · ${(_route!.distanceM / 1000).toStringAsFixed(1)} km '
+                          '${travelModeWords(_routeMode)}',
+                          key: const Key('route-estimate'),
                           style: const TextStyle(color: AppColors.muted)),
                   ]),
                 ),
@@ -296,17 +349,27 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                   icon: e.value.$2,
                   label: e.value.$1,
                   selected: _mode == e.key,
-                  onSelected: (on) => setState(() => _mode = on ? e.key : null),
+                  onSelected: (on) => _setMode(on ? e.key : null),
                 ),
             ]),
           ],
           const SizedBox(height: 16),
           BusyButton(label: 'Start journey', onPressed: canStart ? _start : null),
-          if (accepted == 0)
+          if (accepted == 0) ...[
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text('At least one guardian must accept your invite first.', style: TextStyle(color: AppColors.red)),
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('share-invite'),
+                onPressed: _openGuardians,
+                icon: const Icon(Icons.share_outlined, size: 18),
+                label: const Text('Share invite link'),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           if (_saved.isEmpty && !_maps.canSearch)
             AppCard(

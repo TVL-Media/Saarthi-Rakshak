@@ -171,8 +171,9 @@ class MapsService {
     return text.isEmpty ? null : text;
   }
 
-  /// Driving route from here to the destination, or null if not available.
-  Future<RouteResult?> route(double fromLat, double fromLng, Place to) async {
+  /// Route from here to the destination, or null if not available. [mode] is Google's travel
+  /// mode: DRIVE, WALK or TRANSIT (see [googleTravelMode]).
+  Future<RouteResult?> route(double fromLat, double fromLng, Place to, {String mode = 'DRIVE'}) async {
     if (!available) return null;
     final res = await _http
         .post(
@@ -193,7 +194,7 @@ class MapsService {
                 'latLng': {'latitude': to.lat, 'longitude': to.lng},
               },
             },
-            'travelMode': 'DRIVE',
+            'travelMode': mode,
           }),
         )
         .timeout(const Duration(seconds: 15));
@@ -209,6 +210,21 @@ class MapsService {
     );
   }
 }
+
+/// Google's travel mode for the app's "Travelling by" choice (null = not chosen): walking and
+/// bus / metro have their own routes; cab, auto and own vehicle go by road.
+String googleTravelMode(String? appMode) => switch (appMode) {
+      'walk' => 'WALK',
+      'bus' => 'TRANSIT',
+      _ => 'DRIVE',
+    };
+
+/// Words after the distance, e.g. "About 25 min · 1.8 km walking".
+String travelModeWords(String googleMode) => switch (googleMode) {
+      'WALK' => 'walking',
+      'TRANSIT' => 'by bus / metro',
+      _ => 'by road',
+    };
 
 /// Decodes a Google encoded polyline into (lat, lng) pairs.
 List<(double, double)> decodePolyline(String encoded) {

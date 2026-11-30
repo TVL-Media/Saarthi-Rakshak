@@ -176,6 +176,48 @@ describe('Resend and remove', () => {
   });
 });
 
+describe('Share invite link (user shares it by any app)', () => {
+  const linkFor = (id: string, bearerToken = token) =>
+    api().post(`/v1/guardians/${id}/invite-link`).set(bearer(bearerToken));
+  const codeOf = (link: string) => /\/i\/([A-Za-z0-9_-]+)$/.exec(link)![1];
+
+  it('returns a new link and the invite words, sends no SMS, and the link can be accepted', async () => {
+    const res = await add('Ravi', phoneOf(1)).expect(201);
+    const oldCode = lastInviteCode();
+    messages.sent.length = 0;
+
+    const shared = await linkFor((res.body as Guardian).id).expect(200);
+    const { link, text } = shared.body as { link: string; text: string };
+    expect(link).toMatch(/\/i\/[A-Za-z0-9_-]+$/);
+    expect(text).toContain('Hi Ravi, Priya Sharma added you as a guardian');
+    expect(text.endsWith(link)).toBe(true);
+    expect(messages.sent).toHaveLength(0);
+
+    await api().get(`/g/i/${oldCode}`).expect(404);
+    await api()
+      .post(`/g/i/${codeOf(link)}/accept`)
+      .expect(204);
+    const list = await api().get('/v1/guardians').set(bearer(token)).expect(200);
+    expect((list.body as Guardian[])[0].status).toBe('accepted');
+  });
+
+  it('only for your own guardian who has not answered yet', async () => {
+    const res = await add('Ravi', phoneOf(1)).expect(201);
+    const id = (res.body as Guardian).id;
+    const other = await appUser(ctx, '+919812399999');
+    await linkFor(id, other.token).expect(404);
+    await api().post(`/g/i/${lastInviteCode()}/accept`).expect(204);
+    await linkFor(id).expect(409);
+  });
+
+  it('counts towards the invites a day', async () => {
+    const res = await add('Ravi', phoneOf(1)).expect(201);
+    const id = (res.body as Guardian).id;
+    for (let i = 1; i < INVITES_PER_DAY; i++) await linkFor(id).expect(200);
+    await linkFor(id).expect(429);
+  });
+});
+
 describe('Invite link (guardian side, no login)', () => {
   beforeEach(async () => {
     await add('Ravi', phoneOf(1)).expect(201);

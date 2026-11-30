@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../api/api_client.dart';
 import '../../api/models.dart';
@@ -69,6 +70,9 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
         case 'resend':
           await state.api.resendInvite(g.id);
           if (mounted) showInfo(context, 'Invite sent again.');
+        case 'share':
+          final text = await state.api.inviteLinkText(g.id);
+          await SharePlus.instance.share(ShareParams(text: text, subject: 'Sarthi Rakshak guardian invite'));
         case 'remove':
           if (!await confirm(
             context,
@@ -281,6 +285,7 @@ class _GuardianTile extends StatelessWidget {
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'edit', child: Text('Edit name or relation')),
               if (g.status == 'pending') const PopupMenuItem(value: 'resend', child: Text('Send invite again')),
+              if (g.status == 'pending') const PopupMenuItem(value: 'share', child: Text('Share invite link')),
               const PopupMenuItem(value: 'remove', child: Text('Remove')),
             ],
           ),

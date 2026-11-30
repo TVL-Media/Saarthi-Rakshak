@@ -236,6 +236,10 @@ class ApiClient {
 
   Future<void> resendInvite(String id) => _call('POST', '/v1/guardians/$id/resend-invite');
 
+  /// A new invite link and the invite words, for the user to share by any app (no SMS is sent).
+  Future<String> inviteLinkText(String id) async =>
+      _obj(await _call('POST', '/v1/guardians/$id/invite-link'))['text'] as String;
+
   Future<void> removeGuardian(String id) => _call('DELETE', '/v1/guardians/$id');
 
   // ---- A4 SOS ---------------------------------------------------------------------------------

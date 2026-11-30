@@ -261,6 +261,16 @@ export const AddGuardianRequest = z.object({
   relation: z.string().trim().min(1).max(40).optional(),
 });
 
+/**
+ * POST /v1/guardians/:id/invite-link — a new invite link for a guardian who has not answered,
+ * for the user to share by any app (no SMS is sent). The previous link stops working.
+ */
+export const InviteLinkResponse = z.object({
+  link: z.string(),
+  /** The same words as the invite SMS, with the link at the end. */
+  text: z.string(),
+});
+
 /** GET /g/i/:code (guardian, no login) */
 export const InviteInfo = z.object({
   /** First name of the person who invited them. */
@@ -672,6 +682,7 @@ export type Guardian = z.infer<typeof Guardian>;
 export type AddGuardianRequest = z.infer<typeof AddGuardianRequest>;
 export type UpdateGuardianRequest = z.infer<typeof UpdateGuardianRequest>;
 export type InviteInfo = z.infer<typeof InviteInfo>;
+export type InviteLinkResponse = z.infer<typeof InviteLinkResponse>;
 export type StartSosRequest = z.infer<typeof StartSosRequest>;
 export type TestSosRequest = z.infer<typeof TestSosRequest>;
 export type SosGuardian = z.infer<typeof SosGuardian>;

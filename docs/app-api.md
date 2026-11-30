@@ -108,6 +108,7 @@ The four `permissions` keys are fixed: the admin panel's "Setup complete" check 
 | `POST /v1/guardians` | `{ name, phone, relation? }` | `Guardian` |
 | `PATCH /v1/guardians/:id` | `{ name?, relation? }` — `relation: null` clears it | `Guardian` |
 | `POST /v1/guardians/:id/resend-invite` | — | `204` |
+| `POST /v1/guardians/:id/invite-link` | — | `200 { link, text }`: a new link for the user to share by any app; no SMS is sent |
 | `DELETE /v1/guardians/:id` | — | `204` |
 
 `Guardian` = `{ id, name, relation, phoneMasked, phone, status }`; `status` is `pending`, `accepted` or `declined`.
@@ -115,11 +116,11 @@ The four `permissions` keys are fixed: the admin panel's "Setup complete" check 
 phone's SIM without internet (null once declined).
 
 Limits: up to 5 guardians (Settings → max guardians); not your own number; not the same number twice;
-at most 10 invites a day (resends count).
+at most 10 invites a day (resends and shared links count).
 A number that declined can't be invited again by the same user. Guardians can't be removed during an SOS (`conflict`).
 
-The invite SMS has the link `GUARDIAN_WEB_URL/i/<code>`, valid 7 days; a resend makes a new link and the old one
-stops working. Until Part B, the SMS is only printed in the server console (number masked).
+The invite SMS has the link `GUARDIAN_WEB_URL/i/<code>`, valid 7 days; a resend or a shared link (`invite-link`) makes a
+new link and the old one stops working. Until Part B, the SMS is only printed in the server console (number masked).
 
 Used by the guardian's invite page (no login):
 
