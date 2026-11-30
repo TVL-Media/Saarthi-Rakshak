@@ -101,6 +101,10 @@ services:
         value: sarthi-rakshak
       - key: GOOGLE_APPLICATION_CREDENTIALS
         value: /etc/secrets/firebase.json
+      # Safer route: Google key with the Directions API switched on (kept on the server, never in
+      # the app). Without it the app says "Route suggestions are not set up yet."
+      - key: GOOGLE_DIRECTIONS_API_KEY
+        sync: false
       # Optional test login for debug APKs (any number + this code, until the date). Anyone
       # with the code can log in as any number: share it only with your testers, keep it short.
       - key: DEV_LOGIN_CODE
