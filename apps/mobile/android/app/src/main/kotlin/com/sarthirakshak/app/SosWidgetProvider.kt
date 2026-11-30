@@ -15,7 +15,7 @@ class SosWidgetProvider : AppWidgetProvider() {
             putExtra(MainActivity.EXTRA_ACTION, "sos")
             putExtra(MainActivity.EXTRA_TRIGGER, "widget")
         }
-        val pi = PendingIntent.getActivity(context, 10, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pi = com.sarthirakshak.app.engine.Alerts.activityIntent(context, 10, intent)
         for (id in ids) {
             val views = RemoteViews(context.packageName, R.layout.widget_sos)
             views.setOnClickPendingIntent(R.id.sos_button, pi)

@@ -21,7 +21,7 @@ class DiscreetWidgetProvider : AppWidgetProvider() {
             putExtra(MainActivity.EXTRA_ACTION, "sos")
             putExtra(MainActivity.EXTRA_TRIGGER, "discreet")
         }
-        val pi = PendingIntent.getActivity(context, 11, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pi = com.sarthirakshak.app.engine.Alerts.activityIntent(context, 11, intent)
         val tile = showTile(context)
         for (id in ids) {
             val views = RemoteViews(context.packageName, R.layout.widget_discreet)

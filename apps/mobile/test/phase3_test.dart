@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:sarthi_rakshak/api/api_client.dart';
 import 'package:sarthi_rakshak/api/models.dart';
 import 'package:sarthi_rakshak/api/phase3_api.dart';
+import 'package:sarthi_rakshak/engine/engine.dart';
 import 'package:sarthi_rakshak/screens/community/rakshak_screen.dart';
 import 'package:sarthi_rakshak/screens/guardians/guardians_screen.dart';
 import 'package:sarthi_rakshak/screens/phase3/book_screen.dart';
@@ -319,6 +320,17 @@ void main() {
     never.complete(http.Response(jsonEncode({'active': false}), 200));
     await tester.pump(const Duration(minutes: 1));
     expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+  });
+
+  test("Engine countdown cancelled (app not on screen): recorded as a false alarm (BR-005)", () async {
+    calls.clear();
+    final state = makeState((r) => http.Response('{}', 200));
+    state.handleEngineEvent(EngineEvent('countdownCancelled', {'sosId': 'sos-1', 'trigger': 'voice', 'startedAt': 1700000000000}));
+    await Future<void>.delayed(Duration.zero);
+    final cancelled = calls.singleWhere((c) => c.url.path == '/v1/sos/cancelled');
+    expect(jsonDecode(cancelled.body), containsPair('id', 'sos-1'));
+    expect(jsonDecode(cancelled.body), containsPair('trigger', 'voice'));
+    expect(calls.where((c) => c.url.path == '/v1/sos/false-alarms'), hasLength(1));
   });
 
   testWidgets('Essential Safety Tools: My guardians opens the Guardians screen (BR-006)', (tester) async {

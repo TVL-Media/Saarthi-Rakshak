@@ -2,6 +2,8 @@ package com.sarthirakshak.app.engine
 
 import android.Manifest
 import android.annotation.SuppressLint
+import com.sarthirakshak.app.MainActivity
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -98,6 +100,7 @@ class SafetyService : Service() {
                 when (action) {
                     ACTION_START_SOS -> startSos(extras?.getString("args") ?: "{}")
                     ACTION_END_SOS -> endSos(extras?.getString("sosId"))
+                    ACTION_CANCEL_COUNTDOWN -> cancelCountdown()
                     ACTION_START_JOURNEY -> startJourney(extras?.getString("args") ?: "{}")
                     ACTION_STOP_JOURNEY -> stopJourney()
                     ACTION_CHECKIN_ANSWER -> checkinAnswered(extras?.getString("args") ?: "{}")
@@ -444,19 +447,82 @@ class SafetyService : Service() {
         stopIfIdle()
     }
 
-    /** A detection (shake, voice, crash, fall): open the SOS countdown. Nothing is sent yet. */
+    /**
+     * A detection (shake, voice, crash, fall) starts the SOS countdown. App on screen: its own
+     * countdown screen. App not on screen: Android only allows a banner there (BR-005), so the
+     * engine counts down itself and sends the SOS unless the user taps Cancel.
+     */
     private fun onDetected(trigger: String, extras: Map<String, String>) {
-        if (store.sos != null) return
+        Log.i(TAG, "Detected $trigger (sos running: ${store.sos != null})")
+        if (store.sos != null || countdown != null) return
         val t = store.triggers
         val detection = trigger == "crash" || trigger == "fall"
         val seconds = if (detection) t.optInt("countdownSeconds", 10) else 0
         val quiet = !detection && t.optBoolean("quietCountdown", false)
+        if (!MainActivity.visible) {
+            startCountdown(trigger, if (detection) seconds else t.optInt("sosCountdownSeconds", 5), quiet, loud = detection)
+            return
+        }
         val data = HashMap<String, String>(extras)
         data["trigger"] = trigger
         data["quiet"] = quiet.toString()
         if (seconds > 0) data["seconds"] = seconds.toString()
         Alerts.detection(this, trigger, data, loud = detection)
         EngineBus.emit("launch", HashMap<String, Any?>(data).apply { put("action", "sos") })
+    }
+
+    /** The engine's own SOS countdown (null: none running). */
+    private var countdown: Runnable? = null
+    private var countdownInfo: JSONObject? = null
+
+    private fun startCountdown(trigger: String, seconds: Int, quiet: Boolean, loud: Boolean) {
+        val sosId = java.util.UUID.randomUUID().toString()
+        val startedAt = System.currentTimeMillis()
+        countdownInfo = JSONObject().put("sosId", sosId).put("trigger", trigger).put("startedAt", startedAt)
+        val cancel = PendingIntent.getService(
+            this, 8, Intent(this, SafetyService::class.java).setAction(ACTION_CANCEL_COUNTDOWN),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        var left = seconds.coerceAtLeast(1)
+        val tick = object : Runnable {
+            override fun run() {
+                if (left <= 0) {
+                    countdown = null
+                    countdownInfo = null
+                    Alerts.clearDetection(this@SafetyService)
+                    startSos(
+                        JSONObject()
+                            .put("sosId", sosId)
+                            .put("trigger", trigger)
+                            .put("startedAt", startedAt)
+                            .put("journeyId", store.journey?.optString("journeyId") ?: JSONObject.NULL)
+                            .put("simFallbackSeconds", 10)
+                            .toString(),
+                    )
+                    return
+                }
+                Alerts.countdown(this@SafetyService, trigger, left, cancel, first = left == seconds, loud = loud, quiet = quiet)
+                left--
+                handler.postDelayed(this, 1000L)
+            }
+        }
+        countdown = tick
+        handler.post(tick)
+    }
+
+    /** "Cancel" on the countdown popup: nothing is sent; the app records it as a false alarm. */
+    private fun cancelCountdown() {
+        val tick = countdown ?: return
+        handler.removeCallbacks(tick)
+        countdown = null
+        Alerts.clearDetection(this)
+        countdownInfo?.let {
+            EngineBus.emit(
+                "countdownCancelled",
+                mapOf("sosId" to it.getString("sosId"), "trigger" to it.getString("trigger"), "startedAt" to it.getLong("startedAt")),
+            )
+        }
+        countdownInfo = null
     }
 
     @SuppressLint("MissingPermission")
@@ -838,6 +904,7 @@ class SafetyService : Service() {
         var running = false
         const val ACTION_START_SOS = "sarthi.START_SOS"
         const val ACTION_END_SOS = "sarthi.END_SOS"
+        const val ACTION_CANCEL_COUNTDOWN = "sarthi.CANCEL_COUNTDOWN"
         const val ACTION_START_JOURNEY = "sarthi.START_JOURNEY"
         const val ACTION_STOP_JOURNEY = "sarthi.STOP_JOURNEY"
         const val ACTION_CHECKIN_ANSWER = "sarthi.CHECKIN_ANSWER"

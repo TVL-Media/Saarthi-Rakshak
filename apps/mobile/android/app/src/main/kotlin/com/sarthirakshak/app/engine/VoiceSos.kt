@@ -158,6 +158,7 @@ object VoiceSos {
             fun check(hypothesis: String?, endOfUtterance: Boolean) {
                 val match = hypothesis != null && VoiceMatch.heard(VoiceMatch.textOf(hypothesis), wanted)
                 if (match && !firedThisUtterance) {
+                    Log.i(TAG, "Voice SOS: phrase heard")
                     firedThisUtterance = true
                     onHeard()
                 }
@@ -177,6 +178,7 @@ object VoiceSos {
                     override fun onTimeout() {}
                 })
             }
+            Log.i(TAG, "Voice SOS: listening (${wanted.size} words)")
             true
         } catch (e: Exception) {
             Log.w(TAG, "Voice SOS could not start", e)
@@ -221,6 +223,7 @@ object VoiceSos {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var finished = false
         fun finish(status: String) {
+            Log.i(TAG, "Voice test: finish $status")
             main.post {
                 if (!finished) {
                     finished = true

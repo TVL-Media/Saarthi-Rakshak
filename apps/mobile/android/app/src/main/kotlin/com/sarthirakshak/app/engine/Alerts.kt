@@ -1,5 +1,6 @@
 package com.sarthirakshak.app.engine
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -48,13 +49,28 @@ object Alerts {
         })
     }
 
+    /**
+     * A tap or full-screen alert that opens our app. Android 14+ blocks opening an app from the
+     * background unless the app that made the intent allows it: without this, a voice / crash /
+     * fall detection with the app in the background only left a notification (BR-005).
+     */
+    fun activityIntent(context: Context, requestCode: Int, intent: Intent): PendingIntent {
+        val options = if (Build.VERSION.SDK_INT >= 34) {
+            @Suppress("DEPRECATION") // ALLOWED is still honoured; its replacement needs Android 16.
+            ActivityOptions.makeBasic()
+                .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                .toBundle()
+        } else null
+        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE, options)
+    }
+
     fun openApp(context: Context, action: String? = null, extras: Map<String, String> = emptyMap(), requestCode: Int = 0): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (action != null) putExtra(MainActivity.EXTRA_ACTION, action)
             extras.forEach { (k, v) -> putExtra(k, v) }
         }
-        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return activityIntent(context, requestCode, intent)
     }
 
     fun service(context: Context, text: String, journeySosButton: Boolean = false): Notification {
@@ -98,6 +114,35 @@ object Alerts {
             .build()
         context.getSystemService(NotificationManager::class.java).notify(ID_DETECTION, n)
         if (loud) startAlarm(context)
+    }
+
+    /**
+     * The engine's own SOS countdown (app not on screen): a popup that counts down with a Cancel
+     * button; the SOS is sent when it reaches 0. Shown again each second with the time left.
+     */
+    fun countdown(context: Context, trigger: String, secondsLeft: Int, cancel: PendingIntent, first: Boolean, loud: Boolean, quiet: Boolean) {
+        val title = when (trigger) {
+            "crash" -> "Did you crash? SOS in $secondsLeft s"
+            "fall" -> "Did you fall? SOS in $secondsLeft s"
+            else -> "SOS in $secondsLeft s"
+        }
+        val n = builder(context, CH_CHECKIN)
+            .setSmallIcon(R.drawable.ic_sos)
+            .setContentTitle(title)
+            .setContentText("Your guardians will get your location. Tap Cancel if you are safe.")
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setPriority(Notification.PRIORITY_MAX)
+            .setVisibility(Notification.VISIBILITY_PUBLIC) // Cancel works on the lock screen too
+            .setOngoing(true)
+            .setOnlyAlertOnce(true) // pops up once; the time left updates in place
+            .setContentIntent(openApp(context, requestCode = 7))
+            .addAction(Notification.Action.Builder(null, "Cancel, I'm safe", cancel).build())
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ID_DETECTION, n)
+        when {
+            first && loud -> startAlarm(context)
+            !loud && !quiet -> vibrator(context)?.vibrate(VibrationEffect.createOneShot(if (first) 700L else 450L, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
     }
 
     fun clearDetection(context: Context) {
@@ -183,7 +228,7 @@ object Alerts {
             putExtra("sms_body", text)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        val pi = PendingIntent.getActivity(context, 3, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pi = activityIntent(context, 3, intent)
         val n = builder(context, CH_SOS)
             .setSmallIcon(R.drawable.ic_sos)
             .setContentTitle("No internet — tap to send your SOS by SMS")

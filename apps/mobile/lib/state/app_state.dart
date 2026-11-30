@@ -326,6 +326,8 @@ class AppState extends ChangeNotifier {
           'crashG': rule('detection.crash_g_x10', 40) / 10,
           'fallG': rule('detection.fall_g_x10', 30) / 10,
           'countdownSeconds': rule('detection.countdown_seconds', 10),
+          // The engine's own countdown (shake / voice heard while the app is not on screen).
+          'sosCountdownSeconds': rule('sos.countdown_seconds', 5),
           'featureShake': feature('shake'),
           'featureVoice': feature('voice'),
           'featureCrash': feature('crash'),
@@ -560,6 +562,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  @visibleForTesting
+  void handleEngineEvent(EngineEvent e) => _onEngineEvent(e);
+
   void _onEngineEvent(EngineEvent e) {
     switch (e.type) {
       case 'state':
@@ -569,6 +574,14 @@ class AppState extends ChangeNotifier {
         checkinAlert.value = e.data;
       case 'launch':
         launchAction.value = e.data;
+      case 'countdownCancelled':
+        // The engine's own countdown (app not on screen) was cancelled: a false alarm, recorded
+        // as when the countdown screen is cancelled. Nothing was sent to anyone.
+        final id = '${e.data['sosId']}';
+        final trigger = '${e.data['trigger']}';
+        final startedAt = DateTime.fromMillisecondsSinceEpoch((e.data['startedAt'] as int?) ?? 0);
+        unawaited(api.reportCancelledSos(id, trigger, startedAt).catchError((_) {}));
+        unawaited(api.falseAlarm(id, trigger).catchError((_) {}));
       case 'playback':
         playbackDone.value++;
       case 'voiceDownload':
