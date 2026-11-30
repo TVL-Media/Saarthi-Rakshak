@@ -20,7 +20,10 @@ import 'state/app_state.dart';
 import 'theme.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  // Keep the phone's own start screen (the logo) up until the app knows which screen to open,
+  // so there is no second "logo and spinner" screen in between.
+  binding.deferFirstFrame();
   if (AppConfig.firebaseConfigured) {
     try {
       await Firebase.initializeApp(
@@ -38,6 +41,28 @@ Future<void> main() async {
   final state = AppState();
   runApp(SarthiApp(state: state));
   unawaited(state.start());
+  showFirstScreenWhenReady(state, binding.allowFirstFrame);
+}
+
+/// Lets the app draw once start-up has chosen a screen. If that takes longer than [wait] (slow
+/// phone or server), the app draws anyway and shows the logo with a spinner, never a frozen logo.
+void showFirstScreenWhenReady(AppState state, VoidCallback allowFirstFrame,
+    {Duration wait = const Duration(seconds: 3)}) {
+  var shown = false;
+  late final VoidCallback onChange;
+  void show() {
+    if (shown) return;
+    shown = true;
+    state.removeListener(onChange);
+    allowFirstFrame();
+  }
+
+  onChange = () {
+    if (state.stage != Stage.loading) show();
+  };
+  state.addListener(onChange);
+  Timer(wait, show);
+  onChange();
 }
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -197,19 +222,18 @@ class _RootState extends State<_Root> {
   }
 }
 
-/// Shown while the app starts: the logo and a spinner (never an empty white screen).
+/// Only seen when start-up is slow (over 3 seconds): the logo and a spinner, never a blank screen.
 class _Loading extends StatelessWidget {
   const _Loading();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
+  Widget build(BuildContext context) => Scaffold(
         backgroundColor: AppColors.cream,
         body: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.shield, size: 72, color: AppColors.red),
-            SizedBox(height: 14),
-            Text('Sarthi Rakshak', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            SizedBox(height: 24),
+            Image.asset('assets/images/logo.png', width: 96, height: 96, semanticLabel: 'Sarthi Rakshak'),
+            const SizedBox(height: 24),
+            const
             SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 3, color: AppColors.red)),
           ]),
         ),
