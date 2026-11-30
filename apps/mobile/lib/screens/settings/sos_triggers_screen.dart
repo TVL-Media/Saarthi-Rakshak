@@ -222,6 +222,14 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
     final words = _phrase.text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
     if (words < 2) return 'Use 2 to 5 words that you would not say by mistake.';
     if (words > 5) return 'Use at most 5 words.';
+    // Each voice model only knows words in its own script ("mujhe bachao" is unknown to Hindi).
+    if (_lang == 'hi' && RegExp('[A-Za-z]').hasMatch(_phrase.text)) {
+      return 'For Hindi, type the phrase in Hindi letters, e.g. "मुझे बचाओ". '
+          'The Hindi voice model does not know words written in English letters.';
+    }
+    if (_lang == 'en' && RegExp('[ऀ-ॿ]').hasMatch(_phrase.text)) {
+      return 'For English, type the phrase in English letters, or choose हिंदी above.';
+    }
     return null;
   }
 
@@ -231,7 +239,8 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
   Future<void> _listen() async {
     final p = _phraseProblem();
     if (p != null) {
-      setState(() => _error = p);
+      // Under the phrase box, where it is fixed.
+      setState(() => _phraseError = p);
       return;
     }
     setState(() {
@@ -328,6 +337,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
               _lang = v.first;
               _hasModel = null;
               _heard = 0;
+              _phraseError = null;
             });
             _checkModel();
           },

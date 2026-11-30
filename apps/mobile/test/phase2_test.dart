@@ -638,6 +638,16 @@ void main() {
     await tester.enterText(find.byType(TextField), 'please help me');
     await tester.pump();
     expect(find.textContaining('does not know'), findsNothing);
+
+    // Hindi needs Hindi letters: "mujhe bachao" is refused before listening, with what to type.
+    calls.clear();
+    await tester.tap(find.text('हिंदी'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'mujhe bachao');
+    await tester.tap(find.byKey(const Key('voice-listen')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).decoration!.errorText, contains('Hindi letters'));
+    expect(calls, isNot(contains('voiceTest')));
   });
 
   testWidgets('Discreet mode: the widget box is on by default and can be turned off; no shortcut option', (tester) async {
