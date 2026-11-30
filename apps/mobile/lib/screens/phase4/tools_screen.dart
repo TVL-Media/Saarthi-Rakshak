@@ -6,6 +6,7 @@ import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../fakecall/fake_call_screen.dart';
+import '../guardians/guardians_screen.dart';
 import '../sos/sos_countdown_screen.dart';
 import 'phase4_common.dart';
 import 'safe_places_screen.dart';
@@ -99,7 +100,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
         if (_state.feature4('safe_places'))
           _tool(Icons.local_police_outlined, 'Safe places', 'Police, hospitals, pharmacies and help desks near you.',
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SafePlacesScreen())), dark),
-        _tool(Icons.group, 'My guardians', '${_state.guardians.length} guardian(s) will be alerted in an SOS.', () => Navigator.pop(context), dark),
+        _tool(Icons.group, 'My guardians', '${_state.guardians.length} guardian(s) will be alerted in an SOS.',
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GuardiansScreen())), dark),
         const SizedBox(height: 8),
         Text('Sarthi Rakshak alerts your guardians and helps you call 112. It is not a 24/7 monitoring service.',
             style: TextStyle(color: dark ? Colors.white60 : AppColors.muted, fontSize: 13)),

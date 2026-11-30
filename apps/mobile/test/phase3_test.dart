@@ -10,6 +10,7 @@ import 'package:sarthi_rakshak/api/api_client.dart';
 import 'package:sarthi_rakshak/api/models.dart';
 import 'package:sarthi_rakshak/api/phase3_api.dart';
 import 'package:sarthi_rakshak/screens/community/rakshak_screen.dart';
+import 'package:sarthi_rakshak/screens/guardians/guardians_screen.dart';
 import 'package:sarthi_rakshak/screens/phase3/book_screen.dart';
 import 'package:sarthi_rakshak/screens/phase3/bookings_screen.dart';
 import 'package:sarthi_rakshak/screens/phase3/phase3_common.dart';
@@ -318,6 +319,24 @@ void main() {
     never.complete(http.Response(jsonEncode({'active': false}), 200));
     await tester.pump(const Duration(minutes: 1));
     expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+  });
+
+  testWidgets('Essential Safety Tools: My guardians opens the Guardians screen (BR-006)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = makeState((r) {
+      if (r.url.path == '/v1/guardians') return http.Response('[]', 200);
+      if (r.url.path == '/v1/night-mode') return http.Response(jsonEncode({'active': false}), 200);
+      return notThere(r);
+    });
+    await tester.pumpWidget(host(state, const ToolsScreen()));
+    await tester.pump();
+    await tester.tap(find.text('My guardians'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GuardiansScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(ToolsScreen), findsOneWidget); // back returns to the tools, not Home
   });
 
   testWidgets("Men's Safety: one \"My reports\" list for both types; New report asks which type", (tester) async {
