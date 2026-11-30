@@ -633,6 +633,11 @@ void main() {
     await tester.tap(find.byKey(const Key('voice-listen')));
     await tester.pumpAndSettle();
     expect(find.textContaining('does not know: sarthi'), findsOneWidget);
+    // Shown under the phrase box (where it is fixed), not at the bottom of the screen.
+    expect(tester.widget<TextField>(find.byType(TextField)).decoration!.errorText, contains('sarthi'));
+    await tester.enterText(find.byType(TextField), 'please help me');
+    await tester.pump();
+    expect(find.textContaining('does not know'), findsNothing);
   });
 
   testWidgets('Discreet mode: the widget box is on by default and can be turned off; no shortcut option', (tester) async {

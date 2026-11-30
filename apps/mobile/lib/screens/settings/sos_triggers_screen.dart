@@ -182,6 +182,10 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
   static const _listenSeconds = 10;
   String? _error;
 
+  /// A word of the phrase the voice model does not know: shown under the phrase box, where the
+  /// user fixes it (at the bottom of the screen it was missed and the button seemed dead).
+  String? _phraseError;
+
   @override
   void initState() {
     super.initState();
@@ -232,6 +236,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
     }
     setState(() {
       _error = null;
+      _phraseError = null;
       _ok = null;
     });
     final mic = await Permission.microphone.request();
@@ -265,8 +270,9 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
         _ok = _heard >= 3 ? 'Heard 3 of 3. Voice SOS is ready.' : 'Heard $_heard of 3. Say it again.';
       } else if (status.startsWith('unknown:')) {
         _heard = 0;
-        _error = 'The ${_lang == 'hi' ? 'Hindi' : 'English'} voice model does not know: '
-            '${status.substring(8)}. Use 2 to 5 common ${_lang == 'hi' ? 'Hindi' : 'English'} words.';
+        final language = _lang == 'hi' ? 'Hindi' : 'English';
+        _phraseError = 'The $language voice model does not know: ${status.substring(8)}. '
+            'Names are often not known. Change the phrase to 2 to 5 common $language words.';
       } else {
         _error = switch (status) {
           'not_heard' => 'Did not hear the phrase. Say all the words clearly, at a normal volume, within $_listenSeconds seconds.',
@@ -357,8 +363,13 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
           onChanged: (_) => setState(() {
             _heard = 0;
             _ok = null;
+            _phraseError = null;
           }),
-          decoration: InputDecoration(hintText: _lang == 'hi' ? 'उदाहरण: "मुझे बचाओ मदद करो"' : 'e.g. "please help me now"'),
+          decoration: InputDecoration(
+            hintText: _lang == 'hi' ? 'उदाहरण: "मुझे बचाओ मदद करो"' : 'e.g. "please help me now"',
+            errorText: _phraseError,
+            errorMaxLines: 4,
+          ),
         ),
         const SizedBox(height: 4),
         const SectionLabel('3. Say it 3 times'),
