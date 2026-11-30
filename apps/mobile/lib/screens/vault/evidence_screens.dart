@@ -227,12 +227,12 @@ class _EvidenceItemScreenState extends State<EvidenceItemScreen> {
         MenuGroup(label: 'Fingerprint (SHA-256)', children: [
           MenuRow(
             icon: Icons.verified_outlined,
-            title: 'Tamper check',
+            title: "Proof it's unedited",
             subtitle: i.sha256,
             trailing: const Icon(Icons.copy, size: 20, color: AppColors.muted),
             onTap: () {
               Clipboard.setData(ClipboardData(text: i.sha256));
-              showInfo(context, 'Fingerprint copied.');
+              showInfo(context, 'Fingerprint copied. If the file is changed in any way, its fingerprint no longer matches this one.');
             },
           ),
         ]),
