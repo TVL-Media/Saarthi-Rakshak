@@ -30,6 +30,8 @@ export function kindOf(action: string): AuditKind {
       'dashboard.viewed',
       'live.viewed',
       'live_sos.viewed',
+      'cc_operators.viewed',
+      'cc_activity.viewed',
     ].includes(action)
   ) {
     return 'view';

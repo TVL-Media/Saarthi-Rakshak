@@ -274,6 +274,27 @@ export const FIELDS: {
     applies: 'Phase 4 · applies on each phone the next time the app opens.',
   },
   {
+    key: 'feature.command_centre',
+    label: 'Command Centre website',
+    unit: '1 on · 0 off',
+    hint: 'Staff sign-in for the Command Centre website',
+    applies: 'Command Centre · applies at once.',
+  },
+  {
+    key: 'cc.first_action_minutes',
+    label: 'Command Centre: first action',
+    unit: 'min',
+    hint: 'Flag an SOS nobody has acted on',
+    applies: 'Command Centre · applies at once.',
+  },
+  {
+    key: 'cc.supervisor_alert_minutes',
+    label: 'Command Centre: supervisor alert',
+    unit: 'min',
+    hint: 'Flag an SOS still running after this long',
+    applies: 'Command Centre · applies at once.',
+  },
+  {
     key: 'feature.child_safety',
     label: 'Child Safety',
     unit: '1 on · 0 off',
@@ -458,7 +479,7 @@ export const FIELDS: {
 const SETTINGS_KEY = ['settings'] as const;
 
 const isSwitch = (key: string) => key.startsWith('feature.');
-const isTuning = (key: string) => /^(child|monitor|school|safe_places|meeting|device|pairing|ai)\./.test(key);
+const isTuning = (key: string) => /^(child|monitor|school|safe_places|meeting|device|pairing|ai|cc)\./.test(key);
 const GROUPS: { title: string; note?: string; test: (key: string) => boolean }[] = [
   { title: 'Safety rules', test: (k) => !isSwitch(k) && !isTuning(k) },
   {

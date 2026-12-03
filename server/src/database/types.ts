@@ -730,6 +730,75 @@ export interface ChildAlertsTable {
   created_at: CreatedAt;
 }
 
+export type CcRole = 'operator' | 'supervisor' | 'auditor';
+export type CcOutcome = 'resolved' | 'false_alarm' | 'cancelled' | 'called_112' | 'unreachable';
+
+export interface CcOperatorsTable {
+  id: Generated<string>;
+  login_id: string;
+  name: string;
+  role: CcRole;
+  region: Generated<string>;
+  status: Generated<'active' | 'disabled'>;
+  password_hash: string;
+  must_change_password: Generated<boolean>;
+  password_expires_at: Date | null;
+  failed_attempts: Generated<number>;
+  locked_until: Date | null;
+  last_login_at: Date | null;
+  created_by: string | null;
+  created_at: CreatedAt;
+  updated_at: Timestamp;
+}
+
+export interface CcSessionsTable {
+  id: Generated<string>;
+  operator_id: string;
+  token_hash: string;
+  stage: Generated<'change_password' | 'full'>;
+  ip: string | null;
+  user_agent: string | null;
+  created_at: CreatedAt;
+  last_seen_at: Timestamp;
+  expires_at: Date | string;
+  revoked_at: Date | null;
+}
+
+export interface CcCaseEventsTable {
+  id: Generated<string>;
+  sos_event_id: string;
+  operator_id: string | null;
+  kind: 'claimed' | 'released' | 'note' | 'closed' | 'reopened';
+  outcome: CcOutcome | null;
+  body: string | null;
+  created_at: CreatedAt;
+}
+
+export interface CcShiftsTable {
+  id: Generated<string>;
+  operator_id: string;
+  started_at: Generated<Date>;
+  ended_at: Date | null;
+  handover_note: string | null;
+  acknowledged_by: string | null;
+  acknowledged_at: Date | null;
+}
+
+export interface CcAuditLogTable {
+  /** bigint, returned as a string by pg. */
+  id: Generated<string>;
+  operator_id: string | null;
+  login_id: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  reason: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  details: ColumnType<unknown, string | null | undefined, never>;
+  created_at: CreatedAt;
+}
+
 export interface Database {
   users: UsersTable;
   devices: DevicesTable;
@@ -780,4 +849,9 @@ export interface Database {
   child_routes: ChildRoutesTable;
   child_last_location: ChildLastLocationTable;
   child_alerts: ChildAlertsTable;
+  cc_operators: CcOperatorsTable;
+  cc_sessions: CcSessionsTable;
+  cc_case_events: CcCaseEventsTable;
+  cc_shifts: CcShiftsTable;
+  cc_audit_log: CcAuditLogTable;
 }

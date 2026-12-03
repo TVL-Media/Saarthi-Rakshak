@@ -207,6 +207,20 @@ export function describe(entry: AuditEntry): string {
       return `Admin Team · reset password for ${name}`;
     case 'admin.2fa_reset':
       return `Admin Team · reset 2-step login for ${name}`;
+    case 'cc_operators.viewed':
+      return 'Command Centre · opened the operators list';
+    case 'cc_activity.viewed':
+      return 'Command Centre · opened the operator activity';
+    case 'cc_operator.created':
+      return `Command Centre · added an operator (${String(entry.reason ?? 'operator')})`;
+    case 'cc_operator.password_reset':
+      return 'Command Centre · reset an operator password';
+    case 'cc_operator.disabled':
+      return 'Command Centre · disabled an operator';
+    case 'cc_operator.enabled':
+      return 'Command Centre · enabled an operator';
+    case 'cc_operator.role_changed':
+      return `Command Centre · changed an operator role to ${String(entry.reason ?? '')}`;
     case 'setup.settings_added':
       return 'Setup · default safety settings added';
     case 'setup.super_admin_created':

@@ -9,6 +9,7 @@ import { CommunityBody, Phase2Stats, PlansBody, RakshakBody } from './Phase2Page
 import { BookingsBody } from './Phase3Pages';
 import { SafetyServicesBody } from './Phase4Pages';
 import { SafetyIntegrationsBody } from './Phase4bPages';
+import { CommandCentreAdminBody } from './CommandCentreAdminPage';
 import { SafetyPlatformBody } from './PlatformPages';
 import { SettingsBody } from './SettingsPage';
 import { SupportBody } from './SupportPage';
@@ -137,6 +138,14 @@ export const SUPER_ADMIN_SCREENS: Screen[] = [
     sub: 'Super Admin only',
     superOnly: true,
     body: TeamBody,
+  },
+  {
+    path: '/command-centre',
+    menu: 'Command Centre Access',
+    title: 'Command Centre Access',
+    sub: 'Super Admin only · who may sign in to the Command Centre website',
+    superOnly: true,
+    body: CommandCentreAdminBody,
   },
   {
     path: '/rakshak',

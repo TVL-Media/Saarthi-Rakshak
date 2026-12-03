@@ -30,6 +30,7 @@ Automated tests may create temporary records in a separate test database that is
 | Server | Node.js 24 LTS (≥ 24.9) + TypeScript 6.0, NestJS 12 |
 | Admin panel | React + TypeScript, Vite, Ant Design, React Router, TanStack Query, Socket.IO client, Recharts, React Hook Form + Zod |
 | Guardian pages | React + TypeScript, very light (no Ant Design), Socket.IO client — `apps/guardian-web` |
+| Command Centre website | React + TypeScript, Vite, plain CSS (no Ant Design), 5-second polling — `apps/command-centre` (staff sign-in made in the admin panel; see `docs/command-centre.md`) |
 | Database | PostgreSQL + PostGIS |
 | Live data, timers, job queue | Redis + BullMQ |
 | File storage (audio) | DigitalOcean Spaces |
@@ -47,6 +48,7 @@ Automated tests may create temporary records in a separate test database that is
 server/              NestJS backend (API, WebSocket, worker)
 apps/admin/          React admin panel
 apps/guardian-web/   Guardian pages from SMS links: invite (/i) and live map (/l)
+apps/command-centre/ Command Centre website for staff (queue, live map, cases, shifts) — off until `feature.command_centre` is on
 apps/mobile/         Flutter app + Kotlin safety engine (Android)
 packages/shared/     API contract for the user app (Zod schemas + types); written out for Flutter in docs/app-api.md
 docs/                Plans, decisions, specs
@@ -59,8 +61,8 @@ docker-compose.yml   Local PostgreSQL + Redis + SeaweedFS (file storage)
 2. **Admins can never play or download audio.** Audio export only via a Super Admin action with a written reason (police/court request), always logged.
 3. **Every admin view and action is written to the audit log.**
 4. **Roles are checked on the server**, never only by hiding buttons in the UI.
-5. **Admins cannot cancel, edit or delete SOS records.** SOS history is read-only.
-6. **Live location is shown to admins only during an active SOS.** Journeys appear as counts, not names.
+5. **Admins cannot cancel, edit or delete SOS records.** SOS history is read-only. (Command Centre operators close a case by adding a closure record beside the SOS; the SOS itself is never changed.)
+6. **Live location is shown to admins only during an active SOS.** Journeys appear as counts, not names. (The Command Centre website follows the same rule for its signed-in operators: only while the SOS is active; none for an ended SOS. See `docs/command-centre.md`.)
 7. **Phone numbers are partly masked** in the admin panel (e.g. `+91 98•• ••4521`).
 8. **No secrets in code.** Use `.env` (never committed); keep `.env.example` up to date.
 9. **Never present Phase 1 as 24/7 monitoring.** In-app text: "Sarthi Rakshak alerts your guardians and helps you call 112. It is not a 24/7 monitoring service."

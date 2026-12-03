@@ -42,6 +42,7 @@ const MENU_ICON: Record<string, ReactNode> = {
   '/reports': <BarChartOutlined />,
   '/settings': <SettingOutlined />,
   '/team': <UsergroupAddOutlined />,
+  '/command-centre': <AlertOutlined />,
   '/rakshak': <SafetyOutlined />,
   '/plans': <CreditCardOutlined />,
   '/audit': <FileSearchOutlined />,

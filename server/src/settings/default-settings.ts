@@ -233,6 +233,24 @@ export const DEFAULT_SETTINGS = {
     min: 0,
     max: 1,
   },
+  'feature.command_centre': {
+    value: 0,
+    description: 'Command Centre website for staff (operators sign in with IDs made in the admin panel): 1 = on, 0 = off (staged release switch)',
+    min: 0,
+    max: 1,
+  },
+  'cc.first_action_minutes': {
+    value: 2,
+    description: 'Command Centre: an active SOS with no operator action after this long is flagged (minutes)',
+    min: 1,
+    max: 10,
+  },
+  'cc.supervisor_alert_minutes': {
+    value: 15,
+    description: 'Command Centre: an SOS still running after this long is flagged for a supervisor (minutes)',
+    min: 5,
+    max: 120,
+  },
   'feature.child_safety': {
     value: 0,
     description: 'Child Safety (family link, zones, route alerts): 1 = on, 0 = off (staged release switch)',

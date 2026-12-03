@@ -3,6 +3,7 @@ packages:
   - server
   - apps/admin
   - apps/guardian-web
+  - apps/command-centre
 
 # Install scripts are blocked by default. These ship prebuilt binaries, so their scripts are not needed.
 allowBuilds:

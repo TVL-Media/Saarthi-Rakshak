@@ -48,6 +48,11 @@ const envSchema = z
       .url({ protocol: /^https?$/, error: 'Must be a http(s):// address' })
       .default('http://localhost:5173')
       .transform((url) => new URL(url).origin),
+    // The Command Centre website's address: also allowed by CORS and checked on its changes.
+    COMMAND_CENTRE_ORIGIN: z
+      .url({ protocol: /^https?$/, error: 'Must be a http(s):// address' })
+      .default('http://localhost:5174')
+      .transform((url) => new URL(url).origin),
     // 2-step login for admins. Default: off in development, on in test and production.
     // Never allowed off in production (staging also runs as production).
     ADMIN_TWO_STEP: z.enum(['on', 'off'], { error: 'Must be on or off' }).optional(),
