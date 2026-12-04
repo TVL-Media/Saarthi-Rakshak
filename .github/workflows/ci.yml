@@ -57,7 +57,7 @@ jobs:
       # Known-vulnerable packages. Fails on high or critical.
       - run: pnpm audit --audit-level high --prod
       # Secrets accidentally committed.
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
