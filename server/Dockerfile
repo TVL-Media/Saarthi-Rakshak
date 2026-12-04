@@ -1,7 +1,7 @@
 # Server image (API + worker). Build from the repository root:
 #   docker build -f server/Dockerfile -t sarthi-rakshak-server .
 # Settings are never baked in: pass them as environment variables (see .env.example).
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /repo
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
@@ -12,7 +12,7 @@ COPY packages/shared packages/shared
 COPY server server
 RUN pnpm --filter server build
 
-FROM node:24-alpine AS run
+FROM node:26-alpine AS run
 WORKDIR /repo
 RUN corepack enable && addgroup -S app && adduser -S app -G app
 ENV NODE_ENV=production
