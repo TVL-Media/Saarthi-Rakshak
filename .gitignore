@@ -43,3 +43,7 @@ test-results/
 
 # This project uses pnpm (pnpm-lock.yaml); npm lock files must not be committed
 package-lock.json
+
+# App builds (APK/AAB) contain the Google Maps key: share them outside git, never commit them
+*.apk
+*.aab
