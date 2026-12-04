@@ -93,5 +93,5 @@ dependencies {
 
     // Unit tests of the engine's journey checks (run on the computer, no phone needed).
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20260814")
 }
