@@ -23,7 +23,8 @@ services:
       pnpm install --frozen-lockfile &&
       pnpm --filter server build &&
       VITE_API_URL=$PUBLIC_URL pnpm --filter admin build &&
-      pnpm --filter guardian-web exec vite build --base=/gw/
+      pnpm --filter guardian-web exec vite build --base=/gw/ &&
+      VITE_API_URL=$PUBLIC_URL pnpm --filter command-centre exec vite build --base=/ccw/
     # Database changes first, then the server (with the background worker inside).
     startCommand: cd server && node dist/database/migrate.js latest && node dist/main.js
     envVars:
@@ -45,6 +46,9 @@ services:
       - key: ADMIN_PANEL_ORIGIN
         sync: false
       - key: GUARDIAN_WEB_URL
+        sync: false
+      # The Command Centre website is served by this same service at /ccw/ (same address).
+      - key: COMMAND_CENTRE_ORIGIN
         sync: false
       # Database and Redis (made by this Blueprint). The *_TEST values are required by the
       # development settings check but are never used by the running server.

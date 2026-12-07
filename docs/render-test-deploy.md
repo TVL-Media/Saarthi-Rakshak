@@ -107,3 +107,11 @@ the Render services when you no longer need them (test data lives only there).
 | Photos or audio fail to upload | `S3_ENDPOINT` must be the files service's `https://` address and that service must be Live |
 | Server stops: a key "Must be 32 random bytes in base64" | Replace that key's value with the output of `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
 | "Too many requests" for every tester | `TRUST_PROXY_HOPS` must be `1` |
+
+## Command Centre website on the same address
+
+The Command Centre site is built into the same service and opens at `https://<your-service>.onrender.com/ccw/` (its API is under `/cc/`). On an existing service, do this once:
+
+1. **Settings, Build Command:** add `&& VITE_API_URL=$PUBLIC_URL pnpm --filter command-centre exec vite build --base=/ccw/` at the end (see `render.yaml`).
+2. **Environment:** add `COMMAND_CENTRE_ORIGIN` with the same value as `PUBLIC_URL` (https, no `/` at the end). Without it, every Command Centre change is refused.
+3. Save and deploy. In the admin panel turn on the Command Centre switch (Settings) and add an operator under Command Centre Access.

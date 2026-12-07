@@ -3,23 +3,28 @@ import { join, resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 
 /** Server routes; everything else can be a page. */
-const API = /^\/(v1|admin|g|health)(\/|$)/;
+const API = /^\/(v1|admin|g|cc|health)(\/|$)/;
 /** Guardian pages from SMS links: /i/<code> (invite) and /l/<code> (live). */
 const GUARDIAN_PAGE = /^\/(i|l)\/[A-Za-z0-9_-]+\/?$/;
 /** The guardian page is built with `--base=/gw/`, so its files never mix with the admin panel's. */
 const GUARDIAN_BASE = '/gw/';
+/** The Command Centre website is built with `--base=/ccw/` (its API lives under /cc/). */
+const CC_BASE = '/ccw/';
 
 export interface WebDirs {
   /** apps/admin/dist */
   admin: string;
   /** apps/guardian-web/dist (built with --base=/gw/) */
   guardian: string;
+  /** apps/command-centre/dist (built with --base=/ccw/). Optional: skipped if not built. */
+  commandCentre?: string;
 }
 
 /** Where the built pages are when the server runs from server/dist. */
 export const DEFAULT_WEB_DIRS: WebDirs = {
   admin: resolve(__dirname, '../../../apps/admin/dist'),
   guardian: resolve(__dirname, '../../../apps/guardian-web/dist'),
+  commandCentre: resolve(__dirname, '../../../apps/command-centre/dist'),
 };
 
 interface Req {
@@ -49,6 +54,10 @@ export function serveWeb(app: INestApplication, dirs: WebDirs = DEFAULT_WEB_DIRS
       throw new Error(`SERVE_WEB=on but ${dir}/index.html is missing: build the web pages first.`);
     }
   }
+  const cc =
+    dirs.commandCentre && isFile(join(dirs.commandCentre, 'index.html'))
+      ? dirs.commandCentre
+      : undefined;
   app.use((req: Req, res: Res, next: (err?: unknown) => void) => {
     if ((req.method !== 'GET' && req.method !== 'HEAD') || API.test(req.path)) return next();
 
@@ -56,6 +65,11 @@ export function serveWeb(app: INestApplication, dirs: WebDirs = DEFAULT_WEB_DIRS
     let file = 'index.html';
     if (GUARDIAN_PAGE.test(req.path)) {
       root = dirs.guardian;
+    } else if (cc && (req.path === '/ccw' || req.path.startsWith(CC_BASE))) {
+      root = cc;
+      const name = req.path.slice(CC_BASE.length);
+      // Files with an extension are built files; anything else is the page itself.
+      if (name && /\.[A-Za-z0-9]+$/.test(name)) file = name;
     } else if (req.path.startsWith(GUARDIAN_BASE)) {
       root = dirs.guardian;
       file = req.path.slice(GUARDIAN_BASE.length);

@@ -18,12 +18,16 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'serve-web-'));
   const admin = join(root, 'admin');
   const guardian = join(root, 'guardian');
+  const commandCentre = join(root, 'cc');
   mkdirSync(join(admin, 'assets'), { recursive: true });
   mkdirSync(join(guardian, 'assets'), { recursive: true });
+  mkdirSync(join(commandCentre, 'assets'), { recursive: true });
   writeFileSync(join(admin, 'index.html'), '<title>admin</title>');
   writeFileSync(join(admin, 'assets', 'app-abc123.js'), 'console.log("admin")');
   writeFileSync(join(guardian, 'index.html'), '<title>guardian</title>');
   writeFileSync(join(guardian, 'assets', 'page-def456.js'), 'console.log("guardian")');
+  writeFileSync(join(commandCentre, 'index.html'), '<title>command centre</title>');
+  writeFileSync(join(commandCentre, 'assets', 'cc-789xyz.js'), 'console.log("cc")');
   writeFileSync(join(root, 'secret.txt'), 'outside');
 
   const env = validateEnv(process.env);
@@ -31,7 +35,7 @@ beforeAll(async () => {
     await Test.createTestingModule({ imports: [AppModule] }).compile()
   ).createNestApplication();
   configureApp(app, env);
-  serveWeb(app, { admin, guardian });
+  serveWeb(app, { admin, guardian, commandCentre });
   await app.init();
 });
 
@@ -58,6 +62,18 @@ it('serves the guardian page for SMS links and its files under /gw/', async () =
     expect((await get(path).expect(200)).text).toBe('<title>guardian</title>');
   }
   expect((await get('/gw/assets/page-def456.js').expect(200)).text).toContain('guardian');
+});
+
+it('serves the Command Centre website under /ccw/, and leaves /cc/ to the server', async () => {
+  for (const path of ['/ccw', '/ccw/']) {
+    expect((await get(path).expect(200)).text).toBe('<title>command centre</title>');
+  }
+  expect((await get('/ccw/assets/cc-789xyz.js').expect(200)).text).toContain('cc');
+  // The Command Centre API answers from the server, never with a page.
+  // (404 while the Command Centre switch is off, 401 when on and not signed in.)
+  const res = await get('/cc/me');
+  expect([401, 404]).toContain(res.status);
+  expect(res.text).not.toContain('<title>');
 });
 
 it('leaves every server route to the server', async () => {
