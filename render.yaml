@@ -111,6 +111,10 @@ services:
         sync: false
       - key: DEV_LOGIN_UNTIL
         sync: false
+      # Optional SMS outbox page (https://<server>/dev/outbox?key=<key>): every SMS the server would
+      # have sent, with links testers can open. At least 16 random characters; share only with testers.
+      - key: DEV_OUTBOX_KEY
+        sync: false
       # Temporary admin password (test server only; the server refuses it in production).
       # Remove both before going live.
       - key: ADMIN_TEMP_EMAIL

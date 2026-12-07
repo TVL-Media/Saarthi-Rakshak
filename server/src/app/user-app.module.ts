@@ -8,6 +8,7 @@ import { AccountService } from './account/account.service';
 import { AudioController } from './audio/audio.controller';
 import { AudioService } from './audio/audio.service';
 import { DeliveryController } from './alerts/delivery.controller';
+import { DevOutbox, DevOutboxController } from './alerts/dev-outbox';
 import { PushSender } from './alerts/push-sender';
 import { SmsProviders } from './alerts/sms-providers';
 import { BullJobQueue } from './jobs/bull-job-queue';
@@ -91,6 +92,7 @@ import { SafetyServicesController, SafetyServicesService } from './phase4/suppor
     AccountController,
     AudioController,
     DeliveryController,
+    DevOutboxController,
     LiveController,
     SosExtrasController,
     DailyLocationController,
@@ -190,6 +192,7 @@ import { SafetyServicesController, SafetyServicesService } from './phase4/suppor
     LiveGateway,
     AppSettings,
     OutgoingMessages,
+    DevOutbox,
     AppRateLimiter,
     { provide: APP_GUARD, useClass: AppAuthGuard },
     { provide: APP_FILTER, useClass: AppExceptionFilter },

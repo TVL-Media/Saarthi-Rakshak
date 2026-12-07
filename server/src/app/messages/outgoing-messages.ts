@@ -5,6 +5,7 @@ import type { Env } from '../../config/env.schema';
 import { DatabaseService } from '../../database/database.module';
 import type { AlertsTable } from '../../database/types';
 import { maskPhone } from '../../users/phone';
+import { DevOutbox } from '../alerts/dev-outbox';
 import { PushSender, type PushMessage, type PushType } from '../alerts/push-sender';
 import { SmsProviders } from '../alerts/sms-providers';
 import { JobHandlers, JobQueue } from '../jobs/job-queue';
@@ -61,6 +62,7 @@ export class OutgoingMessages implements OnModuleInit {
     private readonly handlers: JobHandlers,
     private readonly providers: SmsProviders,
     private readonly push: PushSender,
+    private readonly outbox: DevOutbox,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -145,6 +147,7 @@ export class OutgoingMessages implements OnModuleInit {
         'a.sos_event_id',
         'a.journey_id',
         'g.phone',
+        'g.name as guardianName',
       ])
       .where('a.id', '=', alertId)
       .executeTakeFirst();
@@ -165,6 +168,7 @@ export class OutgoingMessages implements OnModuleInit {
         : this.providers.main;
     try {
       const messageId = await provider.send(alert.phone, alert.body);
+      await this.outbox.record(alert.phone, alert.guardianName, alert.type, alert.body);
       await db
         .updateTable('alerts')
         .set({

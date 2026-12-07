@@ -73,6 +73,12 @@ describe('validateEnv', () => {
       );
     });
 
+    it('refuses the SMS outbox page in production', () => {
+      expect(() => validateEnv({ ...production, DEV_OUTBOX_KEY: 'a'.repeat(24) })).toThrow(
+        /DEV_OUTBOX_KEY: The SMS outbox page is for development only/,
+      );
+    });
+
     it('refuses off in production (staging also runs as production), with a clear message', () => {
       expect(() => validateEnv({ ...production, ADMIN_TWO_STEP: 'off' })).toThrow(
         /ADMIN_TWO_STEP: Must be on when NODE_ENV is production\. 2-step login is always required on staging and production\./,

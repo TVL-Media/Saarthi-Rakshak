@@ -167,3 +167,8 @@ Short record of what was decided and why. Add new decisions at the top.
 - Phase 4 plan update: the "gate before build" idea is removed. All Phase 4 features are normal committed scope. P4-06, P4-07, P4-08, P4-12, P4-13 and P4-14 are simply not built yet (next in line); no approval flags remain in settings or docs.
 | Phase 4 second group (migration 0024; app routes in server/src/app/phase4b; admin screen "Safety Integrations" at `/safety-integrations`): Chhupa Rakshak, School Monitoring, Cyberbullying check, Smart Glasses, Safer route, Police/ERSS handoff. Six switches, all default 0 | Outside approvals are treated as done; anything needing a provider is a real adapter that says "not configured" instead of faking data |
 | Chhupa Rakshak is location only and always visible to the child; school portal replaced by admin-panel school operations; cyber check analyses only shared text; glasses capture waits for the maker's SDK; routes are never called "safe"; police handoff never claims dispatch | Honest scope; see docs/app-api-phase4b.md |
+
+## Testing without an SMS company
+- Until the client picks a DLT-registered SMS company, SMS are only printed (log provider). Firebase cannot replace it: it sends only its own login codes, and push reaches only app users, not guardians.
+- SMS outbox page (development only): with `DEV_OUTBOX_KEY` set, every SMS the log provider printed is also kept in Redis (newest 200, 3 days) and shown at `GET /dev/outbox?key=<key>` with masked numbers and clickable links. No key: no page. The server refuses to start with the key in production.
+- Guardians can also join through "Share invite link" (the user sends the invite by WhatsApp or any app).

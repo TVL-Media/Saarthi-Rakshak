@@ -134,6 +134,12 @@ const envSchema = z
       .optional(),
     DEV_LOGIN_UNTIL: z.iso.date({ error: 'Must be a date like 2026-11-09' }).optional(),
     /**
+     * Development only, until a real SMS company is connected: the secret for the SMS outbox page
+     * (GET /dev/outbox?key=…), which lists the SMS the log provider printed. Not set: no page.
+     * Refused when NODE_ENV is production.
+     */
+    DEV_OUTBOX_KEY: z.string().min(16, { error: 'At least 16 characters' }).optional(),
+    /**
      * Test servers only (e.g. Render free plan, which has no Shell to run the setup command):
      * a temporary admin password. On start, the Super Admin with ADMIN_TEMP_EMAIL gets this
      * password once (must be changed at login; 2-step set up again). Remove both before going live.
@@ -194,6 +200,13 @@ const envSchema = z
             message: 'The test login is for development only and must not be set in production',
           });
         }
+      }
+      if (env.DEV_OUTBOX_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DEV_OUTBOX_KEY'],
+          message: 'The SMS outbox page is for development only and must not be set in production',
+        });
       }
       for (const key of ['ADMIN_TEMP_EMAIL', 'ADMIN_TEMP_PASSWORD'] as const) {
         if (env[key]) {
