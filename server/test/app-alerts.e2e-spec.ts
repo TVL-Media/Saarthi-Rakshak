@@ -585,3 +585,58 @@ describe('Admin screens see what the worker did', () => {
     );
   });
 });
+
+describe('A guardian who also has the app gets a push too', () => {
+  const guardianPushes = () => messages.pushed.filter((p) => p.type === 'guardian_alert');
+
+  it('sends the invite and the SOS as pushes with the same link as the SMS', async () => {
+    const ravi = await appUser(ctx, '+919800000001');
+    await ctx.db
+      .insertInto('devices')
+      .values({ user_id: ravi.userId, model: 'Pixel', push_token: 'ravi-token' })
+      .execute();
+    messages.pushed.length = 0;
+
+    await addGuardian('Ravi', '98000 00001', 'accept');
+    const invite = messages.sent.find((s) => s.kind === 'invite')!;
+    expect(guardianPushes()).toEqual([
+      expect.objectContaining({
+        userId: ravi.userId,
+        title: 'Guardian invite',
+        body: invite.text,
+        data: { kind: 'invite', url: expect.stringMatching(/\/i\/[A-Za-z0-9_-]+$/) as unknown },
+      }),
+    ]);
+
+    await startSos();
+    const sosPush = guardianPushes().find((p) => p.data.kind === 'sos')!;
+    expect(sosPush.userId).toBe(ravi.userId);
+    expect(sosPush.data.url).toMatch(/\/l\/[A-Za-z0-9_-]+$/);
+    // The SMS still goes as well.
+    expect(messages.sent.some((s) => s.kind === 'sos')).toBe(true);
+
+    await jobs.run();
+    expect(push.sent).toContainEqual({
+      token: 'ravi-token',
+      message: expect.objectContaining({
+        type: 'guardian_alert',
+        title: 'SOS alert',
+        data: expect.objectContaining({ kind: 'sos', url: sosPush.data.url }) as unknown,
+      }) as unknown,
+    });
+  });
+
+  it('sends no push to a guardian without the app, or with a blocked account', async () => {
+    await addGuardian('Asha', '98000 00002', 'accept');
+    const blocked = await appUser(ctx, '+919800000003');
+    await ctx.db
+      .updateTable('users')
+      .set({ status: 'blocked' })
+      .where('id', '=', blocked.userId)
+      .execute();
+    await addGuardian('Mohan', '98000 00003', 'accept');
+    await startSos();
+    expect(guardianPushes()).toEqual([]);
+    expect(messages.sent.filter((s) => s.kind === 'sos')).toHaveLength(2);
+  });
+});

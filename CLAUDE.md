@@ -11,7 +11,8 @@ TVL Media is building it for a client.
 When someone presses SOS, their guardians (family/friends) know where they are, every time.
 
 - Responders in Phase 1 are **guardians and 112 only**. There is **no 24/7 command centre** in Phase 1.
-- Guardians **do not need the app** — they get an SMS with a live-map web link.
+- Guardians **do not need the app** — they get an SMS with a live-map web link. A guardian whose number is also
+  an app account gets the same message as a push too (extra to the SMS, never instead).
 - Full Phase 1 scope: `docs/phase-1-overview.md`. Later phases: `docs/later-phases.md`.
 
 ## Current focus

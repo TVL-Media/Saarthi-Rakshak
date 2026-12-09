@@ -385,6 +385,7 @@ Firebase Cloud Messaging messages with a notification (Android channel `safety_a
 | `community_status` | An admin published, rejected or removed the user's community report | `postId`, `status` | Refresh My reports |
 | `rakshak_status` | The Rakshak application was approved or rejected | `applicationId`, `status` | Refresh the Rakshak screen |
 | `plan_status` | A paid plan ended (cancelled, expired or refunded) | — | Refresh `GET /v1/plans` |
+| `guardian_alert` | This user is someone's guardian and an SMS was made for them (invite, SOS, journey, check-in, safe…): sent **as well as** the SMS, never instead | `kind` (the SMS type), `url` (the invite or live-map link, if the SMS has one) | On tap, open `url` in the browser; while open, show the title with an **Open** button |
 
 A token Firebase reports as no longer valid is removed; the app sends a new one with `PUT /v1/me/device`.
 

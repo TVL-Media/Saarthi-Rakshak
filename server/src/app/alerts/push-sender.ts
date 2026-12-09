@@ -18,7 +18,9 @@ export type PushType =
   | 'child_link'
   | 'monitoring_session'
   | 'school_event'
-  | 'cyber_flag';
+  | 'cyber_flag'
+  /** To a guardian who also has the app: the same message and link as their SMS. */
+  | 'guardian_alert';
 
 export interface PushMessage {
   type: PushType;

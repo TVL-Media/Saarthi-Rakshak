@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'config.dart';
 import 'screens/auth/consent_screen.dart';
@@ -111,11 +112,23 @@ class _RootState extends State<_Root> {
       FirebaseMessaging.instance.requestPermission().ignore();
       _push = FirebaseMessaging.onMessage.listen(_onPush);
       // A notification tapped while the app was in the background: keep it in the bell's list.
-      _opened = FirebaseMessaging.onMessageOpenedApp.listen((m) {
-        _keepNotice(m);
-        _openNoticePage(m.data['type'] as String?);
-      });
+      _opened = FirebaseMessaging.onMessageOpenedApp.listen(_onOpened);
+      // A notification tapped while the app was closed (it started the app).
+      FirebaseMessaging.instance.getInitialMessage().then((m) {
+        if (m != null && mounted) _onOpened(m);
+      }).ignore();
     }
+  }
+
+  void _onOpened(RemoteMessage m) {
+    _keepNotice(m);
+    // A guardian alert (we are someone's guardian): open its invite or live-map link.
+    final link = guardianAlertLink(m.data);
+    if (link != null) {
+      launchUrl(link, mode: LaunchMode.externalApplication).ignore();
+      return;
+    }
+    _openNoticePage(m.data['type'] as String?);
   }
 
   @override
@@ -184,7 +197,17 @@ class _RootState extends State<_Root> {
     final ctx = navigatorKey.currentContext;
     final title = m.notification?.title;
     if (ctx == null || title == null) return;
-    ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(title)));
+    final link = guardianAlertLink(m.data);
+    ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
+      content: Text(title),
+      duration: link == null ? const Duration(seconds: 4) : const Duration(seconds: 15),
+      action: link == null
+          ? null
+          : SnackBarAction(
+              label: 'Open',
+              onPressed: () => launchUrl(link, mode: LaunchMode.externalApplication).ignore(),
+            ),
+    ));
     if (m.data['type'] == 'guardian_status') AppScope.read(context).refreshGuardians(quiet: true);
   }
 

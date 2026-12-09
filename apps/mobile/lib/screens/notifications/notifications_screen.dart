@@ -18,6 +18,17 @@ Widget? noticePage(String? type) => switch (type) {
       _ => null,
     };
 
+/// A guardian alert (this user is someone's guardian): the invite or live-map link to open.
+/// Only web links; anything else gives null.
+Uri? guardianAlertLink(Map<String, dynamic> data) {
+  if (data['type'] != 'guardian_alert') return null;
+  final link = Uri.tryParse('${data['url'] ?? ''}');
+  if (link == null || !(link.isScheme('https') || link.isScheme('http')) || link.host.isEmpty) {
+    return null;
+  }
+  return link;
+}
+
 /// The bell on Home: notifications this phone received, and where each guardian invite stands.
 /// (SOS and journeys are in the History tab, not here.)
 class NotificationsScreen extends StatefulWidget {

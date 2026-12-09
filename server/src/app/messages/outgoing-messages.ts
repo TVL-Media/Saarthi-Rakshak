@@ -22,6 +22,23 @@ export interface OutgoingSms {
   journeyId?: string | null;
 }
 
+/** Push title for a guardian who also has the app (the body is the SMS text). */
+const GUARDIAN_PUSH_TITLE: Record<SmsKind, string> = {
+  sos: 'SOS alert',
+  sos_link: 'SOS: live location',
+  resend: 'SOS alert (no one has responded yet)',
+  lost_contact: 'Lost contact',
+  back_online: 'Back online',
+  checkin_no_reply: 'No reply to a safety check',
+  safe: 'Safe now',
+  cancelled: 'SOS cancelled',
+  invite: 'Guardian invite',
+  test: 'Test alert',
+  journey_started: 'Journey started',
+  journey_arrived: 'Reached safely',
+  journey_ended: 'Journey ended',
+};
+
 /** When each try happens after the one before failed. */
 interface Step {
   provider: 'main' | 'backup';
@@ -71,8 +88,11 @@ export class OutgoingMessages implements OnModuleInit {
     this.handlers.register('push', (data) => this.processPush(data));
   }
 
-  /** Saves the alert and queues it. Never throws for a queue problem: the sweep re-queues it. */
-  async sendSms(_phone: string, sms: OutgoingSms): Promise<void> {
+  /**
+   * Saves the alert and queues it. Never throws for a queue problem: the sweep re-queues it.
+   * A guardian whose number is also an app account gets the same message as a push too.
+   */
+  async sendSms(phone: string, sms: OutgoingSms): Promise<void> {
     if (this.env.NODE_ENV === 'test') this.sent.push(sms);
     const alert = await this.database.db
       .insertInto('alerts')
@@ -89,6 +109,31 @@ export class OutgoingMessages implements OnModuleInit {
       .returning('id')
       .executeTakeFirstOrThrow();
     await this.queueSms(alert.id, 0);
+    await this.pushToGuardianApp(phone, sms);
+  }
+
+  /**
+   * Extra to the SMS, never instead of it: a push to the app account with the guardian's number
+   * (numbers are checked by OTP, so it is the same person the SMS goes to). Tapping it opens the
+   * link from the SMS. A problem here never stops the SMS.
+   */
+  private async pushToGuardianApp(phone: string, sms: OutgoingSms): Promise<void> {
+    try {
+      const account = await this.database.db
+        .selectFrom('users')
+        .select('id')
+        .where('phone', '=', phone)
+        .where('status', '=', 'active')
+        .executeTakeFirst();
+      if (!account) return;
+      const url = /https?:\/\/\S+/.exec(sms.text)?.[0];
+      await this.notifyUser(account.id, 'guardian_alert', GUARDIAN_PUSH_TITLE[sms.kind], sms.text, {
+        kind: sms.kind,
+        ...(url ? { url } : {}),
+      });
+    } catch (err) {
+      this.logger.error(`Guardian push skipped: ${(err as Error).message}`);
+    }
   }
 
   /** A push notification to the user's newest phone. */
