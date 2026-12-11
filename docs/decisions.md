@@ -173,3 +173,7 @@ Short record of what was decided and why. Add new decisions at the top.
 - SMS outbox page (development only): with `DEV_OUTBOX_KEY` set, every SMS the log provider printed is also kept in Redis (newest 200, 3 days) and shown at `GET /dev/outbox?key=<key>` with masked numbers and clickable links. No key: no page. The server refuses to start with the key in production.
 - Guardians can also join through "Share invite link" (the user sends the invite by WhatsApp or any app).
 - Guardians who also have the app get each guardian SMS as a push too (type `guardian_alert`, same text and link; tapping opens the link). Matched by phone number to an active account (numbers are OTP-checked). Extra to the SMS, never instead: push can be late or off. Lets testers check invites and SOS links before the SMS company is connected. Client to confirm.
+
+## Google Play build (1.1.17+5026)
+- Website protection (child phone, `WebFilterService`, a local VPN) is left out of the Play (release) build: Google Play allows a VPN service only in apps whose main purpose is a VPN. `android/app/src/release/AndroidManifest.xml` removes the service; debug builds keep it. The app checks whether the service is installed and hides "Website protection" when it is not. Needs a different approach (or the client's OK to drop it) before it can return to the Play build.
+- 16 KB memory pages (required by Google Play): Voice SOS libraries updated, vosk-android 0.3.47 → 0.3.75 and JNA 5.13.0 → 5.19.1. The old `libvosk.so` (arm64, x86_64) and `libjnidispatch.so` (x86_64) were 4 KB aligned.

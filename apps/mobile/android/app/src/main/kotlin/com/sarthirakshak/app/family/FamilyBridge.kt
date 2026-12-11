@@ -1,7 +1,9 @@
 package com.sarthirakshak.app.family
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.VpnService
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
@@ -21,7 +23,8 @@ class FamilyBridge(private val activity: Activity, messenger: BinaryMessenger) {
                         result.success(null)
                     }
                     "collectUsage" -> result.success(UsageCollector.collect(activity, call.argument<Int>("daysAgo") ?: 0))
-                    "webFilterOn" -> result.success(WebFilterService.isOn(activity))
+                    "webFilterAvailable" -> result.success(webFilterAvailable())
+                    "webFilterOn" -> result.success(webFilterAvailable() && WebFilterService.isOn(activity))
                     "setWebLists" -> {
                         Lists.save(
                             activity,
@@ -32,6 +35,7 @@ class FamilyBridge(private val activity: Activity, messenger: BinaryMessenger) {
                         result.success(null)
                     }
                     "startWebFilter" -> {
+                        if (!webFilterAvailable()) { result.success(false); return@setMethodCallHandler }
                         val prep = VpnService.prepare(activity)
                         if (prep == null) {
                             activity.startService(Intent(activity, WebFilterService::class.java))
@@ -42,7 +46,7 @@ class FamilyBridge(private val activity: Activity, messenger: BinaryMessenger) {
                             activity.startActivityForResult(prep, REQUEST_VPN)
                         }
                     }
-                    "stopWebFilter" -> { WebFilterService.stop(activity); result.success(null) }
+                    "stopWebFilter" -> { if (webFilterAvailable()) WebFilterService.stop(activity); result.success(null) }
                     "drainBlocked" -> result.success(Lists.drain(activity))
                     else -> result.notImplemented()
                 }
@@ -50,6 +54,17 @@ class FamilyBridge(private val activity: Activity, messenger: BinaryMessenger) {
                 result.error("family_error", e.message, null)
             }
         }
+    }
+
+    /**
+     * Website protection needs WebFilterService in the manifest. The Play (release) build leaves it
+     * out (src/release/AndroidManifest.xml), so check the installed app instead of assuming.
+     */
+    private fun webFilterAvailable(): Boolean = try {
+        activity.packageManager.getServiceInfo(ComponentName(activity, WebFilterService::class.java), 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
     }
 
     /** Called from MainActivity.onActivityResult. Returns true when the result was ours. */
