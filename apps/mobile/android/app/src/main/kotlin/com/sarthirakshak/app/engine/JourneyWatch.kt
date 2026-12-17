@@ -13,7 +13,7 @@ class JourneyWatch(private val cfg: JSONObject) {
     private val destLat = cfg.getDouble("destLat")
     private val destLng = cfg.getDouble("destLng")
     private val arriveBy = cfg.getLong("arriveBy")
-    private val stoppedMs = cfg.optDouble("stoppedMinutes", 3.0) * 60_000
+    private val stoppedMs = cfg.optDouble("stoppedMinutes", 5.0) * 60_000
     private val offRouteM = cfg.optDouble("offRouteMetres", 500.0)
     private val lateMs = cfg.optDouble("lateMinutes", 15.0) * 60_000
 
@@ -96,9 +96,15 @@ class JourneyWatch(private val cfg: JSONObject) {
         return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2
     }
 
-    private companion object {
-        const val LEAVE_MS = 60_000L
-        const val LEAVE_FAR_MS = 30_000L
-        const val FAR_M = 250.0
+    companion object {
+        private const val LEAVE_MS = 60_000L
+        private const val LEAVE_FAR_MS = 30_000L
+        private const val FAR_M = 250.0
+
+        /**
+         * After a check-in (answered or not) the same question waits this long: the "stopped too long"
+         * time, at least 5 minutes. Without it an unanswered one came back every 2 minutes.
+         */
+        fun askAgainMs(cfg: JSONObject): Long = maxOf(5 * 60_000L, (cfg.optDouble("stoppedMinutes", 5.0) * 60_000).toLong())
     }
 }

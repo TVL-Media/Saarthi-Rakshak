@@ -382,6 +382,9 @@ class SafetyService : Service() {
         j.put("pendingCheckinId", checkinId)
         j.put("pendingUntil", now + waitMs)
         j.put("pendingReason", reason)
+        // Not answered in time: the guardians are told then, and the same question waits before it comes again.
+        val quiet = j.optJSONObject("quiet") ?: JSONObject().also { j.put("quiet", it) }
+        quiet.put(reason, now + waitMs + JourneyWatch.askAgainMs(j))
         store.journey = j
         outbox.add("checkin", JSONObject().apply {
             put("journeyId", journeyId)
@@ -410,7 +413,7 @@ class SafetyService : Service() {
         val j = store.journey ?: return
         val now = System.currentTimeMillis()
         when (a.optString("answer")) {
-            "fine" -> j.getJSONObject("quiet").put(a.optString("reason"), now + 5 * 60_000L)
+            "fine" -> j.getJSONObject("quiet").put(a.optString("reason"), now + JourneyWatch.askAgainMs(j))
             "traffic_pause" -> j.put("pausedUntil", now + a.optInt("pauseMinutes", 10) * 60_000L)
         }
         j.remove("pendingCheckinId")

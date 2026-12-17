@@ -7,6 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JourneyWatchTest {
+    @Test fun `the same check-in waits at least 5 minutes before it comes again`() {
+        assertEquals(5 * 60_000L, JourneyWatch.askAgainMs(JSONObject().put("stoppedMinutes", 3)))
+        assertEquals(8 * 60_000L, JourneyWatch.askAgainMs(JSONObject().put("stoppedMinutes", 8)))
+    }
+
     // A straight route going north from Sector 62, Noida, about 5.5 km long.
     private val start = Pair(28.6280, 77.3649)
     private val route = encode(listOf(start, Pair(28.6780, 77.3649)))

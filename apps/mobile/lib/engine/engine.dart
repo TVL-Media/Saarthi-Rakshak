@@ -175,7 +175,7 @@ class SafetyEngine {
         'destLng': journey.destination.lng,
         'arriveBy': journey.expectedArrivalAt.millisecondsSinceEpoch,
         'route': journey.route,
-        'stoppedMinutes': rules['checkin.stopped_minutes'] ?? 3,
+        'stoppedMinutes': rules['checkin.stopped_minutes'] ?? 5,
         'offRouteMetres': rules['checkin.off_route_metres'] ?? 500,
         'lateMinutes': rules['checkin.late_minutes'] ?? 15,
         'replyWaitMinutes': rules['checkin.reply_wait_minutes'] ?? 2,
