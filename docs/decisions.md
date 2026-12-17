@@ -183,3 +183,8 @@ Short record of what was decided and why. Add new decisions at the top.
 
 ## SOS again while an old one was never ended (17 Dec 2026)
 - A start within 2 minutes of the active SOS is a double press: same SOS, no second alert (as before). A later start closes the old SOS (`end_reason = replaced`, its guardian links stop at once, no "safe" SMS) and starts a new one with fresh alerts. Before, the new press joined the old SOS and guardians got nothing, even days later. Owner approved.
+
+## Voice SOS "Always" (17 Dec 2026, owner's request)
+- The user can choose "Only during journeys" (default) or "Always": listening also with the app closed or the screen locked. Before, Voice SOS worked only during a journey. The choice stays on the phone, like the phrase. "Always" needs a phrase of 3 words or more and a confirmation that names the battery use, the microphone sign and the restart limit.
+- Android limits: an app may not turn on the microphone by itself in the background, so after a phone restart the app must be opened once; during calls Android gives only silence. The engine checks every 20 seconds (pure silence for 10 seconds = microphone taken away), tries again by itself, and shows "Voice SOS is paused. Tap to turn it on." when the user must act.
+- Own microphone loop (`VoiceMic`) instead of Vosk's `SpeechService`, which cannot see that silence. Battery use to be measured on real phones. Client to approve the privacy text; Play Console microphone answers must be updated before release.

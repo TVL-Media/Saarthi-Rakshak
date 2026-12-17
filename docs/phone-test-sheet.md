@@ -44,6 +44,10 @@ Fill one copy of the results table per phone. Tests that need the phone far from
 | 20 | Fake call | Rings like a real call; answer and hang up work |
 | 21 | Report a problem | "Thank you" message; ticket saved (`support_tickets` table — the admin Support Tickets screen is not built yet) |
 | 22 | Log out and log in again; delete account (with a fresh OTP — needs real Firebase OTP) | Works; deleted account goes to Welcome |
+| 22a | Voice SOS "Always" (no journey): say the phrase with the app closed from recents and the screen locked for 30+ min | Countdown popup, then SOS; notification says "Voice SOS is listening" |
+| 22b | Voice SOS "Always": a 3-minute phone call, then say the phrase | Nothing during the call; works again after it, no warning |
+| 22c | Voice SOS "Always": restart the phone, wait 2 min, then open the app | "Voice SOS is paused" notification; gone and listening again after opening |
+| 22d | Voice SOS "Always" for 8 hours, then the same day with it off | Write down the battery used by the app both days; count false alarms |
 | 23 | Admin panel during tests 6–19: Dashboard, Live SOS, Alert Log, History, user profile | Numbers and rows match what happened; phone numbers masked; no location coordinates |
 
 ## 3. Results per phone

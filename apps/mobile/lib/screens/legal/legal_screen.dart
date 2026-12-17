@@ -97,8 +97,9 @@ const _privacy = <(String, String)>[
   (
     'SOS triggers and the microphone',
     'If you turn them on, the app can start an SOS countdown when you shake the phone, when it feels a crash or '
-        'a fall, or when you say your own phrase during a journey. Voice SOS works offline on your phone: what you '
-        'say is not recorded or sent anywhere, and your phrase stays on your phone.'
+        'a fall, or when you say your own phrase. Voice SOS listens during a journey. If you choose "Always", the microphone '
+        'stays on all the time, also when the app is closed, and a notification shows it. Voice SOS works offline on '
+        'your phone: what you say is not recorded or sent anywhere, and your phrase stays on your phone.'
   ),
   (
     'SOS photos',

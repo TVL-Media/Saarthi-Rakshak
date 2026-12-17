@@ -10,6 +10,7 @@ The forms are submitted by the account owner. These are the answers the code sup
 | `BIND_VPN_SERVICE` (VpnService) | Parent-approved website protection. A local VPN that only answers website-name lookups (DNS) and blocks listed sites. Page content is never read or sent. A notification stays visible while it runs. Play requires the VPN declaration form: select "Parental controls / content filtering". |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | Safety engine and the website filter (subtypes are written in the manifest). |
 | `FOREGROUND_SERVICE_CAMERA` | During an SOS the user started, takes a few back and front photos for the user's chosen emergency contacts, also when the screen is off. A notification stays visible. Never used outside an SOS. |
+| `FOREGROUND_SERVICE_MICROPHONE` (Voice SOS) | **New, must be updated before release.** If the user turns on Voice SOS, the phone listens for their own phrase to start an SOS countdown: during a journey, or all the time if they choose "Always" and confirm. Recognition is offline on the phone; this sound is never saved or sent. A notification stays visible and the user can turn it off at any time. Show the choice and its confirmation in the review video. |
 | Location (fine, background), microphone, camera, SMS | Already declared for SOS and journeys. |
 
 ## Data safety form (draft)

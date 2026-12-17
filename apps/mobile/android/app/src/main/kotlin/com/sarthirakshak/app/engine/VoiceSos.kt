@@ -11,11 +11,10 @@ import java.util.zip.ZipInputStream
 import org.json.JSONArray
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
 
 /**
- * Voice SOS (feature 2): during an active journey the phone listens for the user's own phrase.
+ * Voice SOS (feature 2): the phone listens for the user's own phrase, during a journey or always
+ * (the user's choice).
  * Everything happens on the phone (Vosk, offline): audio never leaves it and nothing is saved.
  * The recognizer only knows the phrase (a grammar), so other speech is ignored.
  */
@@ -30,7 +29,7 @@ object VoiceSos {
 
     private var model: Model? = null
     private var modelLang: String? = null
-    private var service: SpeechService? = null
+    private var service: VoiceMic? = null
 
     fun modelDir(context: Context, lang: String) = File(context.filesDir, "vosk-$lang")
 
@@ -103,7 +102,7 @@ object VoiceSos {
         return VoiceMatch.words(phrase).filter { it !in unknown }
     }
 
-    /** Restarts the journey listening after a setup test used the microphone (null: none). */
+    /** Restarts the listening after a setup test used the microphone (null: none). */
     private var resumeJourney: (() -> Unit)? = null
 
     /** vosk_model_find_word is in libvosk but not in the Java wrapper: called through JNA. */
@@ -136,7 +135,8 @@ object VoiceSos {
         }
     }
 
-    /** Starts listening during a journey. Returns false if the model or microphone is missing. */
+    /** Starts listening. Returns false if the model or microphone is missing. */
+    @Synchronized
     fun start(context: Context, lang: String, phrase: String, onHeard: () -> Unit, onStopped: (String) -> Unit): Boolean {
         stop()
         val ok = listen(context, lang, phrase, onHeard, onStopped)
@@ -145,6 +145,7 @@ object VoiceSos {
         return ok
     }
 
+    @Synchronized
     private fun listen(context: Context, lang: String, phrase: String, onHeard: () -> Unit, onStopped: (String) -> Unit): Boolean {
         stopListening()
         if (!micAllowed(context) || !hasModel(context, lang) || phrase.isBlank()) return false
@@ -164,19 +165,20 @@ object VoiceSos {
                 }
                 if (endOfUtterance) firedThisUtterance = false
             }
-            service = SpeechService(recognizer, 16000.0f).also {
-                it.startListening(object : RecognitionListener {
-                    // Checked while the user is still speaking: no need to wait for a pause,
+            service = try {
+                VoiceMic(
+                    recognizer,
+                    // Checked while the user is still speaking too: no need to wait for a pause,
                     // which may come late (or never) in a noisy place.
-                    override fun onPartialResult(hypothesis: String?) = check(hypothesis, endOfUtterance = false)
-                    override fun onResult(hypothesis: String?) = check(hypothesis, endOfUtterance = true)
-                    override fun onFinalResult(hypothesis: String?) = check(hypothesis, endOfUtterance = true)
-                    override fun onError(exception: Exception?) {
-                        Log.w(TAG, "Voice SOS stopped", exception)
+                    onText = { json, end -> check(json, endOfUtterance = end) },
+                    onError = { e ->
+                        Log.w(TAG, "Voice SOS stopped", e)
                         onStopped("error")
-                    }
-                    override fun onTimeout() {}
-                })
+                    },
+                )
+            } catch (e: Exception) {
+                recognizer.close()
+                throw e
             }
             Log.i(TAG, "Voice SOS: listening (${wanted.size} words)")
             true
@@ -186,15 +188,16 @@ object VoiceSos {
         }
     }
 
-    /** Stops listening for the journey (journey ended, SOS started or Voice SOS turned off). */
+    /** Stops listening (not wanted any more, or an SOS started). */
+    @Synchronized
     fun stop() {
         resumeJourney = null
         stopListening()
     }
 
+    @Synchronized
     private fun stopListening() {
         service?.stop()
-        service?.shutdown()
         service = null
     }
 
@@ -215,6 +218,13 @@ object VoiceSos {
 
     val listening get() = service != null
 
+    /** The microphone is open but gives nothing (a call, another app, or Android refused it). */
+    val silent get() = service?.silent == true
+
+    /** A setup test has the microphone: the engine must not take it. */
+    @Volatile var testing = false
+        private set
+
     /**
      * "Test my phrase" / setup: listens up to [seconds] and calls [done] with true when the phrase
      * was heard. Only used while the app screen is open.
@@ -222,13 +232,15 @@ object VoiceSos {
     fun test(context: Context, lang: String, phrase: String, seconds: Int, done: (String) -> Unit) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var finished = false
+        testing = true
         fun finish(status: String) {
             Log.i(TAG, "Voice test: finish $status")
             main.post {
                 if (!finished) {
                     finished = true
+                    testing = false
                     stopListening()
-                    // A journey was listening before the test: give it the microphone back.
+                    // The engine was listening before the test: give it the microphone back.
                     resumeJourney?.let { resume -> resume() }
                     done(status)
                 }

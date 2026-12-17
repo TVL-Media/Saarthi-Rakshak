@@ -98,8 +98,8 @@ class _SosTriggersScreenState extends State<SosTriggersScreen> {
                 icon: Icons.record_voice_over_outlined,
                 title: 'Say your own phrase',
                 subtitle: state.voicePhrase.isEmpty
-                    ? 'Not set up. Works during a journey.'
-                    : (t.voiceOn ? 'On during journeys: "${state.voicePhrase}"' : 'Off'),
+                    ? 'Not set up'
+                    : (t.voiceOn ? '${state.voiceAlways ? 'Always on' : 'On during journeys'}: "${state.voicePhrase}"' : 'Off'),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VoiceSetupScreen())),
               ),
             ]),
@@ -218,10 +218,54 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
     }
   }
 
+  /// Listening all day hears much more talk than a journey: a longer phrase keeps false alarms rare.
+  static const _alwaysWords = 3;
+  static const _alwaysWordsText = 'To listen always, use a phrase of 3 to 5 words, so normal talk does not start an SOS.';
+
+  Future<void> _setAlways(bool on) async {
+    if (on == _state.voiceAlways) return;
+    if (on) {
+      if (_state.voicePhrase.trim().split(RegExp(r'\s+')).length < _alwaysWords) {
+        setState(() => _phraseError = _alwaysWordsText);
+        showInfo(context, _alwaysWordsText);
+        return;
+      }
+      final ok = await confirm(
+        context,
+        'Listen always?',
+        'The microphone stays on all day, also with the app closed or the screen locked. The phone only listens for '
+            'your phrase: nothing is recorded or sent.\n\n'
+            '• It uses more battery.\n'
+            '• Android shows the microphone sign and our notification all the time.\n'
+            '• It cannot listen during a call.\n'
+            '• After a phone restart, open the app once to turn it on again.',
+        yes: 'Listen always',
+      );
+      if (!ok || !mounted) return;
+      final mic = await Permission.microphone.request();
+      if (!mounted) return;
+      if (!mic.isGranted) {
+        showInfo(context, 'Allow the microphone for Voice SOS.');
+        return;
+      }
+    }
+    try {
+      await _state.saveVoiceAlways(on);
+      if (!on || !mounted) return;
+      final free = await _state.engine.batteryOptimisationOff().catchError((_) => true);
+      if (mounted && !free) {
+        showInfo(context, 'Set battery to "No restrictions" in Safety setup, or the phone may stop Voice SOS.');
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   String? _phraseProblem() {
     final words = _phrase.text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
     if (words < 2) return 'Use 2 to 5 words that you would not say by mistake.';
     if (words > 5) return 'Use at most 5 words.';
+    if (_state.voiceAlways && words < _alwaysWords) return _alwaysWordsText;
     // Each voice model only knows words in its own script ("mujhe bachao" is unknown to Hindi).
     if (_lang == 'hi' && RegExp('[A-Za-z]').hasMatch(_phrase.text)) {
       return 'For Hindi, type the phrase in Hindi letters, e.g. "मुझे बचाओ". '
@@ -296,7 +340,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
       try {
         await _state.saveVoicePhrase(_phrase.text.trim(), _lang);
         await _state.saveTriggers({'voiceOn': true});
-        if (mounted) showInfo(context, 'Voice SOS is on during journeys.');
+        if (mounted) showInfo(context, _state.voiceAlways ? 'Voice SOS is on.' : 'Voice SOS is on during journeys.');
       } catch (e) {
         if (mounted) showError(context, e);
       }
@@ -311,19 +355,46 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
       appBar: AppBar(title: const Text('Voice SOS')),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
         const Text(
-            'During a journey, say your phrase and an SOS countdown starts. The phone listens on its own, offline: nothing you say is recorded or sent.',
+            'Say your phrase and an SOS countdown starts. The phone listens on its own, offline: nothing you say is recorded or sent.',
             style: TextStyle(color: AppColors.muted, fontSize: 15, height: 1.4)),
         const SizedBox(height: 16),
         if (state.voicePhrase.isNotEmpty)
           AppCard(
             padding: EdgeInsets.zero,
-            child: SwitchListTile(
-              title: const Text('Voice SOS on journeys', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('"${state.voicePhrase}"'),
-              value: state.triggers.voiceOn,
-              onChanged: (v) => _state.saveTriggers({'voiceOn': v}).catchError((Object e) {
-                if (context.mounted) showError(context, e);
-              }),
+            child: Column(children: [
+              SwitchListTile(
+                title: const Text('Voice SOS', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text('"${state.voicePhrase}"'),
+                value: state.triggers.voiceOn,
+                onChanged: (v) => _state.saveTriggers({'voiceOn': v}).catchError((Object e) {
+                  if (context.mounted) showError(context, e);
+                }),
+              ),
+              if (state.triggers.voiceOn) ...[
+                const Divider(height: 1, color: Color(0xFFF0ECE7)),
+                for (final (always, title, text) in const [
+                  (false, 'Only during journeys', 'Uses less battery'),
+                  (true, 'Always', 'Also with the app closed or the screen locked. Uses more battery.'),
+                ])
+                  ListTile(
+                    key: Key(always ? 'voice-always' : 'voice-journeys'),
+                    selected: state.voiceAlways == always,
+                    leading: Icon(state.voiceAlways == always ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                        color: state.voiceAlways == always ? AppColors.red : AppColors.muted),
+                    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+                    subtitle: Text(text, style: const TextStyle(color: AppColors.muted)),
+                    onTap: () => _setAlways(always),
+                  ),
+              ],
+            ]),
+          ),
+        if (state.triggers.voiceOn && state.engineState.voicePaused)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: NoticeBox(
+              key: Key('voice-paused'),
+              text: 'Voice SOS cannot hear you now. Check that the microphone is allowed and no call or other app is using it. '
+                  'It tries again by itself.',
             ),
           ),
         const SizedBox(height: 16),
@@ -427,7 +498,8 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
           text: 'Voice SOS needs:\n'
               '• The microphone allowed for Sarthi Rakshak.\n'
               '• The voice model downloaded once (about 40 MB). After that it works offline.\n'
-              '• A journey on: it listens only during a journey, also with the screen off or the app in the background.\n'
+              '• A journey on, or "Always" chosen above. It also works with the screen off or the app in the background.\n'
+              '• For "Always": a phrase of 3 words or more, battery set to "No restrictions", and the app opened once after a phone restart.\n'
               'Use 2 to 5 common words you would not say by mistake. It may miss the phrase in a very noisy place, so keep the SOS button handy.',
         ),
       ]),

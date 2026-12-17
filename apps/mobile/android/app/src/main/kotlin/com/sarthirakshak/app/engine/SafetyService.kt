@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -59,6 +60,12 @@ class SafetyService : Service() {
     private var lastDailyPointAt = 0L
     private var dailyTickSet = false
     private var voicePaused = false
+    private var voicePausedSince = 0L
+    private var voiceWarned = false
+    private var voiceKey = ""
+
+    /** Android refused the microphone in the background (e.g. after a restart): only opening the app helps. */
+    private var voiceRefused = false
 
     private var watch: JourneyWatch? = null
     private var lastFix: Location? = null
@@ -168,6 +175,7 @@ class SafetyService : Service() {
         Alerts.clearDetection(this)
         // The microphone goes to the SOS recorder; no new detections during an SOS.
         VoiceSos.stop()
+        Alerts.clearVoicePaused(this)
         detectors.stop()
         outbox.add("sos_start", JSONObject().put("sosId", sosId))
         acquireWakeLock()
@@ -558,22 +566,92 @@ class SafetyService : Service() {
             ),
         )
         if (store.dailyOn) ActivityWatch.start(this) else ActivityWatch.stop(this)
-        // Voice SOS listens only during an active journey (not during an SOS: the recorder has the mic).
-        val wantVoice = !sosOn && journey != null && t.optBoolean("voiceOn", false) && t.optBoolean("featureVoice", true)
-        if (wantVoice && !VoiceSos.listening) {
-            goForeground(withMic = true)
-            val ok = VoiceSos.start(this, t.optString("voiceLang", "en"), t.optString("voicePhrase", ""),
-                onHeard = { handler.post { onDetected("voice", emptyMap()) } },
-                onStopped = { handler.post { voicePaused = true; updateNotification() } })
-            voicePaused = !ok
-        } else if (!wantVoice && VoiceSos.listening) {
-            VoiceSos.stop()
-            voicePaused = false
-        }
+        applyVoice()
         startOrStopDaily()
         updateNotification()
         emitState()
         stopIfIdle()
+    }
+
+    // ---- Voice SOS ----
+
+    /** During a journey, or always when the user chose that. Not during an SOS: the recorder has the mic. */
+    private fun voiceWanted(): Boolean {
+        val t = store.triggers
+        return store.sos == null && voiceOn(t) && (store.journey != null || t.optBoolean("voiceAlways", false))
+    }
+
+    private val voiceTick = Runnable {
+        val before = voicePaused
+        applyVoice()
+        if (before != voicePaused) {
+            updateNotification()
+            emitState()
+        }
+    }
+
+    /** Starts or stops listening, tries again when the microphone was lost, and warns the user. */
+    private fun applyVoice() {
+        handler.removeCallbacks(voiceTick)
+        if (!voiceWanted()) {
+            if (VoiceSos.listening && !VoiceSos.testing) VoiceSos.stop()
+            voicePaused = false
+            voiceFine()
+            return
+        }
+        if (!VoiceSos.testing) {
+            val t = store.triggers
+            val lang = t.optString("voiceLang", "en")
+            val phrase = t.optString("voicePhrase", "")
+            if (MainActivity.visible) voiceRefused = false // Android gives the microphone to an app on screen
+            val lost = VoiceSos.silent && MainActivity.visible
+            if ((!VoiceSos.listening || voiceKey != "$lang|$phrase" || lost) && !voiceRefused) startVoice(lang, phrase)
+            voicePaused = !VoiceSos.listening || VoiceSos.silent
+            if (voicePaused) voiceProblem() else voiceFine()
+        }
+        handler.postDelayed(voiceTick, VOICE_CHECK_MS)
+    }
+
+    private fun startVoice(lang: String, phrase: String) {
+        VoiceSos.stop()
+        voiceKey = "$lang|$phrase"
+        if (!goForeground(withMic = true) && VoiceSos.micAllowed(this)) {
+            // Without it the phone would "listen" to silence.
+            voiceRefused = true
+            return
+        }
+        VoiceSos.start(this, lang, phrase,
+            onHeard = { handler.post { if (voiceWanted()) onDetected("voice", emptyMap()) } },
+            onStopped = {
+                handler.post {
+                    if (!VoiceSos.testing) VoiceSos.stop()
+                    voicePaused = voiceWanted()
+                    updateNotification()
+                    emitState()
+                }
+            })
+    }
+
+    /** A call or another app has the microphone for a while: no alarm. Anything else is told once. */
+    private fun voiceProblem() {
+        val now = System.currentTimeMillis()
+        if (voicePausedSince == 0L) voicePausedSince = now
+        if (voiceWarned || MainActivity.visible) return
+        if (voiceRefused || (!microphoneBusy() && now - voicePausedSince >= VOICE_WARN_MS)) {
+            voiceWarned = true
+            Alerts.voicePaused(this)
+        }
+    }
+
+    private fun voiceFine() {
+        voicePausedSince = 0L
+        voiceWarned = false
+        Alerts.clearVoicePaused(this)
+    }
+
+    private fun microphoneBusy(): Boolean {
+        val am = getSystemService(AudioManager::class.java)
+        return am.mode != AudioManager.MODE_NORMAL || am.activeRecordingConfigurations.size > (if (VoiceSos.listening) 1 else 0)
     }
 
     /**
@@ -949,7 +1027,8 @@ class SafetyService : Service() {
         ))
     }
 
-    private fun goForeground(withMic: Boolean = false) {
+    /** Answers true when the service may use the microphone now. */
+    private fun goForeground(withMic: Boolean = false): Boolean {
         val journeyButton = store.journey != null && store.sos == null && store.triggers.optBoolean("journeySosButton", true)
         val n = Alerts.service(this, notificationText(), journeySosButton = journeyButton)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -959,10 +1038,12 @@ class SafetyService : Service() {
             // fall detection alone run as a special-use service (Android 14+).
             val locationWork = store.sos != null || store.journey != null || store.dailyOn || outbox.countOrdered() > 0
             var type = if (locationWork && locationAllowed) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-            val micWanted = store.sos != null || withMic || VoiceSos.listening
+            val micWanted = store.sos != null || withMic || VoiceSos.listening || (voiceWanted() && !voiceRefused)
+            val withoutMic = type
             if (micWanted && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
+            val mic = type != withoutMic
             if (type == 0) {
                 type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
@@ -972,14 +1053,25 @@ class SafetyService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && store.sos != null && photosOn()) {
                 try {
                     startForeground(Alerts.ID_SERVICE, n, type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
-                    return
+                    return mic
                 } catch (e: Exception) {
                     Log.w(TAG, "No camera in the background for this SOS", e)
                 }
             }
             try {
                 startForeground(Alerts.ID_SERVICE, n, type)
+                return mic
             } catch (e: Exception) {
+                // Only the microphone refused: location must go on without it.
+                if (mic && withoutMic != 0) {
+                    try {
+                        startForeground(Alerts.ID_SERVICE, n, withoutMic)
+                        Log.w(TAG, "No microphone in the background", e)
+                        return false
+                    } catch (e2: Exception) {
+                        Log.w(TAG, "Location refused too", e2)
+                    }
+                }
                 // e.g. started in the background while Android does not allow that type: try the
                 // special-use type, and never let the safety service crash.
                 Log.e(TAG, "startForeground with type $type failed", e)
@@ -992,15 +1084,27 @@ class SafetyService : Service() {
                 } catch (e2: Exception) {
                     Log.e(TAG, "startForeground failed", e2)
                 }
+                return false
             }
         } else {
             startForeground(Alerts.ID_SERVICE, n)
+            return true
         }
     }
 
-    private fun updateNotification() = goForeground()
+    private fun updateNotification() {
+        goForeground()
+    }
 
-    private fun notificationText(): String = when {
+    /** The user always sees when the microphone is on (or should be, but is not). */
+    private fun notificationText(): String {
+        if (store.sos != null || store.journey != null || !voiceWanted()) return workText()
+        val voice = if (voicePaused) "Voice SOS paused" else "Voice SOS is listening"
+        val work = workText()
+        return if (work == PROTECTION_ON) voice else "$work · $voice"
+    }
+
+    private fun workText(): String = when {
         store.sos != null && store.sos!!.optBoolean("sentToServer") -> "SOS active — your guardians can see your location"
         store.sos != null -> "SOS active — sending…"
         store.journey != null && voicePaused && store.triggers.optBoolean("voiceOn") -> "Journey on — Voice SOS paused"
@@ -1008,7 +1112,7 @@ class SafetyService : Service() {
         outbox.countOrdered() > 0 -> "Sending saved updates…"
         store.dailyOn && !dailyActive() -> "Full-day location paused"
         store.dailyOn -> "Location on all day — only you can see it"
-        else -> "Protection on"
+        else -> PROTECTION_ON
     }
 
     private fun resume() {
@@ -1030,10 +1134,10 @@ class SafetyService : Service() {
         applyConfig()
     }
 
-    /** Runs in the background for full-day location, "Always on" shake or fall detection too. */
+    /** Runs in the background for full-day location, "Always" shake or voice, or fall detection too. */
     private fun keepRunning(): Boolean {
         val t = store.triggers
-        return store.dailyOn || t.optString("shakeMode") == "always" || t.optBoolean("fallOn", false)
+        return store.dailyOn || t.optString("shakeMode") == "always" || t.optBoolean("fallOn", false) || voiceAlways(t)
     }
 
     private fun stopIfIdle() {
@@ -1059,6 +1163,12 @@ class SafetyService : Service() {
 
     companion object {
         private const val TAG = "SafetyEngine"
+        private const val PROTECTION_ON = "Protection on"
+        private const val VOICE_CHECK_MS = 20_000L
+        private const val VOICE_WARN_MS = 60_000L
+
+        private fun voiceOn(t: JSONObject) = t.optBoolean("voiceOn", false) && t.optBoolean("featureVoice", true)
+        private fun voiceAlways(t: JSONObject) = voiceOn(t) && t.optBoolean("voiceAlways", false)
 
         /** True while the service is alive: lets the app tell it to re-check (and stop) after a setting changed. */
         @Volatile
@@ -1094,11 +1204,17 @@ class SafetyService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
         }
 
+        /** Voice SOS is on but not hearing anything. */
+        fun voiceLost(context: Context): Boolean {
+            val s = Store(context)
+            return voiceOn(s.triggers) && s.sos == null && !VoiceSos.testing && (!VoiceSos.listening || VoiceSos.silent)
+        }
+
         fun hasWork(context: Context): Boolean {
             val s = Store(context)
             val t = s.triggers
             return s.sos != null || s.journey != null || s.dailyOn ||
-                t.optString("shakeMode") == "always" || t.optBoolean("fallOn", false)
+                t.optString("shakeMode") == "always" || t.optBoolean("fallOn", false) || voiceAlways(t)
         }
     }
 }

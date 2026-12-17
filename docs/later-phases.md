@@ -16,7 +16,7 @@ must not open a vault of evidence).
 | Area | Feature | What it does |
 | --- | --- | --- |
 | Raise SOS | Shake SOS | Shake hard to start SOS; only during a journey or when switched on |
-| Raise SOS | Voice SOS | Set phrase starts SOS; listens only during an active journey |
+| Raise SOS | Voice SOS | Set phrase starts SOS; listens during an active journey, or always if the user chooses it (Dec 2026) |
 | Raise SOS | Photo at SOS start | Front + back photo while the SOS screen is open, sent to guardians |
 | Detection (beta) | Crash detection | "Drive mode": hard hit + sudden speed drop → 10-s countdown → SOS |
 | Detection (beta) | Fall detection | Free fall + hard hit → countdown; approximate fall height |
@@ -69,7 +69,7 @@ New roles: Rakshak, partner, command centre operator.
 | --- | --- | --- | --- |
 | Earthquake warning from 50+ phones within 10 km | Needs huge numbers of phones running all the time; Android stops such apps; false alarms | Official government disaster alerts + "I'm safe" | 2 |
 | Hidden child monitoring | Google Play bans hidden monitoring; whole app could be removed; legal risk | Visible Child Safety Mode | 4 |
-| Always-listening voice SOS | Android blocks starting the mic from the background; battery | Voice SOS during an active journey | 2 |
+| Always-listening voice SOS | Android blocks starting the mic from the background; battery | Built Dec 2026 as the "Always" choice (app opened once after a restart; see decisions.md) | 2 |
 | Automatic photo during SOS | Android blocks the camera off-screen | Photo while the SOS screen is open | 2 |
 | Airbag signals | Phones have no airbag link | Hard hit + speed drop | 2 |
 | Barometer fall height on every phone | Many phones have no barometer | Height from free-fall time | 2 |

@@ -767,6 +767,14 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        // Voice SOS lost the microphone in the background (e.g. after a restart): on screen it may have it again.
+        if (SafetyService.running && SafetyService.voiceLost(this)) {
+            try {
+                SafetyService.send(this, SafetyService.ACTION_CONFIG)
+            } catch (e: Exception) {
+                // tried again by the engine's own check
+            }
+        }
     }
 
     override fun onPause() {

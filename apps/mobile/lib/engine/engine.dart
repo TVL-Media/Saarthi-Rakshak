@@ -89,7 +89,7 @@ class EngineState {
   final String activity;
   final bool voiceListening;
 
-  /// Voice SOS is on but could not listen (microphone busy or not allowed).
+  /// Voice SOS is on but cannot hear (microphone busy, refused or not allowed).
   final bool voicePaused;
 
   bool get sosActive => sosId != null;

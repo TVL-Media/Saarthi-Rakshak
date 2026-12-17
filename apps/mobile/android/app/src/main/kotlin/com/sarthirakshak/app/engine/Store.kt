@@ -79,7 +79,7 @@ class Store(context: Context) {
 
     /**
      * SOS triggers (features 1, 2, 4, 5, 6) and thresholds:
-     * {shakeMode, voiceOn, voicePhrase, voiceLang, driveMode, fallOn, quietCountdown,
+     * {shakeMode, voiceOn, voiceAlways, voicePhrase, voiceLang, driveMode, fallOn, quietCountdown,
      *  journeySosButton, shakeG, crashG, fallG, countdownSeconds}
      */
     var triggers: JSONObject

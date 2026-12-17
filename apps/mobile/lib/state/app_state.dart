@@ -279,6 +279,9 @@ class AppState extends ChangeNotifier {
   String voicePhrase = '';
   String voiceLang = 'en';
 
+  /// Voice SOS listens all the time, not only during journeys. Off unless the user turned it on.
+  bool voiceAlways = false;
+
   /// Goes up when a voice-model download makes progress (0–100).
   final ValueNotifier<int> voiceDownload = ValueNotifier(0);
 
@@ -293,6 +296,7 @@ class AppState extends ChangeNotifier {
   bool feature4(String name) => (me?.rules['feature.$name'] ?? 0) >= 1;
 
   String get _voiceKey => 'voice_${me?.id ?? ''}';
+  String get _voiceAlwaysKey => 'voice_always_${me?.id ?? ''}';
 
   /// Loads the Phase 2 settings and hands them to the safety engine (it keeps them across restarts).
   Future<void> syncPhase2() async {
@@ -303,6 +307,7 @@ class AppState extends ChangeNotifier {
         voicePhrase = v[0];
         voiceLang = v[1];
       }
+      voiceAlways = prefs.getBool(_voiceAlwaysKey) ?? false;
       triggers = await api.sosTriggers();
       _triggersKnown = true;
     } catch (_) {
@@ -334,6 +339,7 @@ class AppState extends ChangeNotifier {
         triggers: !_triggersKnown ? null : {
           ...triggers.toJson(),
           'voiceOn': triggers.voiceOn && voicePhrase.isNotEmpty,
+          'voiceAlways': voiceAlways,
           'voicePhrase': voicePhrase,
           'voiceLang': voiceLang,
           'shakeG': rule('detection.shake_g_x10', 25) / 10,
@@ -398,6 +404,16 @@ class AppState extends ChangeNotifier {
     await prefs.setStringList(_voiceKey, [voicePhrase, voiceLang]);
     await _configureEngine();
     notifyListeners();
+  }
+
+  /// "Only during journeys" or "Always": kept on this phone, like the phrase.
+  Future<void> saveVoiceAlways(bool on) async {
+    voiceAlways = on;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_voiceAlwaysKey, on);
+    // The engine takes it together with the other trigger settings: load them if they are not here yet.
+    await (_triggersKnown ? _configureEngine() : syncPhase2());
   }
 
   /// Same as [saveTriggers]: the switch moves at once, the server is told right after.
@@ -573,6 +589,7 @@ class AppState extends ChangeNotifier {
     _triggersKnown = false;
     dailyKnown = false;
     voicePhrase = '';
+    voiceAlways = false;
     vault.lock();
     api.token = null;
     me = null;
