@@ -77,10 +77,11 @@ class IncidentDetails {
 
 /// A file waiting to be uploaded (kept encrypted on the phone until it is).
 class PendingUpload {
-  PendingUpload(this.id, this.kind, this.capturedAt);
+  PendingUpload(this.id, this.kind, this.capturedAt, this.incidentId);
   final String id;
   final String kind;
   final DateTime capturedAt;
+  final String? incidentId;
 }
 
 /// The evidence vault while it is open. No backdoor:
@@ -501,7 +502,29 @@ class VaultSession extends ChangeNotifier {
     if (!meta.existsSync()) return null;
     final j = jsonDecode(await meta.readAsString()) as Map<String, dynamic>;
     final now = DateTime.now().toUtc().toIso8601String();
-    return EvidenceItem.fromJson({...j, 'receivedAt': now, 'hasFile': true, 'hidden': false, 'deleteLockedUntil': now});
+    return EvidenceItem.fromJson({...j, 'receivedAt': now, 'hasFile': true, 'hidden': false, 'deleteLockedUntil': now, 'waiting': true});
+  }
+
+  /// The waiting items of one incident, so they show there at once and not only after the upload.
+  Future<List<EvidenceItem>> pendingOf(String incidentId) async {
+    final items = <EvidenceItem>[];
+    for (final p in await pending()) {
+      if (p.incidentId != incidentId) continue;
+      final item = await pendingItem(p.id);
+      if (item != null) items.add(item);
+    }
+    return items;
+  }
+
+  /// Changes the note or the incident of an item; one not uploaded yet is changed on this phone.
+  Future<EvidenceItem> updateItem(EvidenceItem item, Map<String, Object?> change) async {
+    if (change.containsKey('lockedDetails')) _detailsCache.remove(item.id);
+    final meta = File('${(await _pendingDir()).path}/${item.id}.json');
+    if (!meta.existsSync()) return _app.api.updateEvidence(item.id, change);
+    if (_finishing.contains(item.id)) throw VaultProblem('This item is just being uploaded. Try again in a moment.');
+    meta.writeAsStringSync(jsonEncode({...jsonDecode(meta.readAsStringSync()) as Map<String, dynamic>, ...change}));
+    notifyListeners();
+    return (await pendingItem(item.id))!;
   }
 
   Future<void> _upload(String id) async {
@@ -511,11 +534,12 @@ class VaultSession extends ChangeNotifier {
       final meta = File('${dir.path}/$id.json');
       final enc = File('${dir.path}/$id.enc');
       if (!meta.existsSync() || !enc.existsSync()) return;
-      final body = jsonDecode(await meta.readAsString()) as Map<String, dynamic>;
       final link = await _app.api.evidenceUploadLink(id, enc.lengthSync());
       await _app.api.uploadFile(link, enc.path);
       if (!meta.existsSync()) return; // deleted by the user while it was uploading
       _finishing.add(id);
+      // Read now, not before the upload: the note or incident may have been changed meanwhile.
+      final body = jsonDecode(meta.readAsStringSync()) as Map<String, dynamic>;
       await _app.api.saveEvidence(body);
       meta.deleteSync();
       enc.deleteSync();
@@ -579,7 +603,7 @@ class VaultSession extends ChangeNotifier {
       if (!f.path.endsWith('.json')) continue;
       try {
         final j = jsonDecode(await File(f.path).readAsString()) as Map<String, dynamic>;
-        list.add(PendingUpload(j['id'] as String, j['kind'] as String, DateTime.parse(j['capturedAt'] as String).toLocal()));
+        list.add(PendingUpload(j['id'] as String, j['kind'] as String, DateTime.parse(j['capturedAt'] as String).toLocal(), j['incidentId'] as String?));
       } catch (_) {}
     }
     return list;

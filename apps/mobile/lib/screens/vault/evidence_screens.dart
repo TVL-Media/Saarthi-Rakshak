@@ -45,7 +45,7 @@ class _EvidenceRowState extends State<EvidenceRow> {
     final i = widget.item;
     final d = _d;
     final title = i.kind == 'detail' ? (d?.value ?? 'Details') : (d?.fileName ?? evidenceLabel(i.kind));
-    final sub = [dateTime(i.capturedAt), if (i.hasFile) sizeText(i.sizeBytes), if (d != null && d.note.isNotEmpty) d.note].join(' · ');
+    final sub = [if (i.waiting) 'Waiting to upload', dateTime(i.capturedAt), if (i.hasFile) sizeText(i.sizeBytes), if (d != null && d.note.isNotEmpty) d.note].join(' · ');
     return MenuRow(icon: evidenceIcon(i.kind), title: title, subtitle: sub, onTap: widget.onTap);
   }
 }
@@ -130,7 +130,7 @@ class _EvidenceItemScreenState extends State<EvidenceItemScreen> {
     if (note == null) return;
     try {
       final next = ItemDetails(note: note, fileName: d.fileName, mime: d.mime, lat: d.lat, lng: d.lng, place: d.place, detailType: d.detailType, value: d.value);
-      _item = await _state.api.updateEvidence(_item.id, {'lockedDetails': await _vault.lockJson(next.toJson())});
+      _item = await _vault.updateItem(_item, {'lockedDetails': await _vault.lockJson(next.toJson())});
       await _vault.log('edited', itemId: _item.id, incidentId: _item.incidentId);
       _vault.details(_item).ignore();
       if (mounted) setState(() => _d = next);
@@ -143,12 +143,25 @@ class _EvidenceItemScreenState extends State<EvidenceItemScreen> {
     final id = await pickIncident(context, widget.incidents, widget.incidentDetails);
     if (id == _item.incidentId) return;
     try {
-      _item = await _state.api.updateEvidence(_item.id, {'incidentId': id});
+      _item = await _vault.updateItem(_item, {'incidentId': id});
       await _vault.log('edited', itemId: _item.id, incidentId: id);
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) showError(context, e);
     }
+  }
+
+  Future<void> _retryUpload() async {
+    showInfo(context, 'Uploading…');
+    await _vault.retryUploads();
+    if (!mounted) return;
+    if (await _vault.pendingItem(_item.id) != null) {
+      if (mounted) showInfo(context, _vault.uploadErrors[_item.id] ?? 'Still uploading.');
+    } else if (mounted) {
+      showInfo(context, 'Uploaded.');
+      Navigator.pop(context); // the list shows it as received by the server
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _hide() async {
@@ -235,7 +248,8 @@ class _EvidenceItemScreenState extends State<EvidenceItemScreen> {
         const SizedBox(height: 16),
         MenuGroup(label: 'Details', children: [
           _InfoRow(Icons.schedule, 'Captured', dateTime(i.capturedAt)),
-          _InfoRow(Icons.cloud_done_outlined, 'Received by server', dateTime(i.receivedAt)),
+          _InfoRow(i.waiting ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined, 'Received by server',
+              i.waiting ? 'Not yet. Saved on this phone.' : dateTime(i.receivedAt)),
           if (d?.place != null || d?.lat != null)
             _InfoRow(Icons.place_outlined, 'Place', d!.place ?? '${d.lat!.toStringAsFixed(5)}, ${d.lng!.toStringAsFixed(5)}'),
           if (i.hasFile) _InfoRow(Icons.sd_storage_outlined, 'Size', sizeText(i.sizeBytes)),
@@ -255,9 +269,16 @@ class _EvidenceItemScreenState extends State<EvidenceItemScreen> {
           ),
         ]),
         MenuGroup(children: [
+          if (i.waiting)
+            MenuRow(
+              icon: Icons.cloud_upload_outlined,
+              title: 'Try upload again',
+              subtitle: _vault.uploadErrors[i.id] ?? 'Uploads by itself when online',
+              onTap: _retryUpload,
+            ),
           if (i.hasFile) MenuRow(icon: Icons.ios_share, title: 'Share', subtitle: 'Asks for your fingerprint first', onTap: _share),
           if (i.hasFile) MenuRow(icon: Icons.download_outlined, title: 'Save a copy to Downloads', onTap: _save),
-          MenuRow(icon: i.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, title: i.hidden ? 'Show again' : 'Hide', onTap: _hide),
+          if (!i.waiting) MenuRow(icon: i.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, title: i.hidden ? 'Show again' : 'Hide', onTap: _hide),
           MenuRow(
             icon: Icons.delete_outline,
             title: 'Delete',
@@ -350,7 +371,7 @@ class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
         deleteSource: true,
       );
       if (mounted) {
-        showInfo(context, 'Recording saved to Mere Saboot.');
+        showInfo(context, widget.incidentId == null ? 'Recording saved to Mere Saboot.' : 'Recording saved in this incident.');
         Navigator.pop(context);
       }
     } on VaultProblem catch (e) {
@@ -608,7 +629,43 @@ class _IncidentScreenState extends State<IncidentScreen> {
   late IncidentDetails _details = widget.details;
   late Incident _incident = widget.incident;
 
+  /// Items of this incident still waiting on this phone.
+  List<EvidenceItem> _waiting = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _state.vault.addListener(_onVault);
+    _loadWaiting();
+  }
+
+  @override
+  void dispose() {
+    _state.vault.removeListener(_onVault);
+    super.dispose();
+  }
+
+  Future<void> _loadWaiting() async {
+    final list = await _state.vault.pendingOf(_incident.id).catchError((_) => const <EvidenceItem>[]);
+    if (mounted) setState(() => _waiting = list);
+  }
+
+  /// An upload ended: the item moves from "waiting" to the server's list.
+  Future<void> _onVault() async {
+    if (!_state.vault.isOpen) return;
+    final before = _waiting.map((i) => i.id).toSet();
+    await _loadWaiting();
+    if (mounted && before.difference(_waiting.map((i) => i.id).toSet()).isNotEmpty) await _reload();
+  }
+
+  /// Everything in this incident, newest first.
+  List<EvidenceItem> get _all {
+    final known = _items.map((i) => i.id).toSet();
+    return [..._items, ..._waiting.where((i) => !known.contains(i.id))]..sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
+  }
+
   Future<void> _reload() async {
+    await _loadWaiting();
     try {
       final all = await _state.api.evidence();
       final incidents = await _state.api.incidents();
@@ -655,12 +712,13 @@ class _IncidentScreenState extends State<IncidentScreen> {
     if (choice == null) return;
     try {
       final rows = <ReportRow>[];
-      for (final i in _items) {
+      final items = _all;
+      for (final i in items) {
         final d = await vault.details(i);
         rows.add(ReportRow(i.kind == 'detail' ? '${detailTypes[d.detailType] ?? 'Detail'}: ${d.value ?? ''}' : (d.fileName ?? evidenceLabel(i.kind)), [
           'Type: ${evidenceLabel(i.kind)}',
           'Captured: ${dateTime(i.capturedAt)}',
-          'Received by server: ${dateTime(i.receivedAt)}',
+          i.waiting ? 'Received by server: not yet (on the user\'s phone)' : 'Received by server: ${dateTime(i.receivedAt)}',
           if (d.place != null) 'Place: ${d.place}',
           if (d.lat != null) 'Location: ${d.lat!.toStringAsFixed(5)}, ${d.lng!.toStringAsFixed(5)}',
           if (i.hasFile) 'Size: ${sizeText(i.sizeBytes)}',
@@ -676,7 +734,7 @@ class _IncidentScreenState extends State<IncidentScreen> {
           'Type: ${incidentKinds[_incident.kind]}',
           'When: ${dateTime(_details.date)}',
           if (_details.description.isNotEmpty) 'What happened: ${_details.description}',
-          'Items: ${_items.length}',
+          'Items: ${items.length}',
           'Report made: ${dateTime(now)} by ${_state.me?.name ?? 'the user'}',
         ],
         rows: rows,
@@ -710,7 +768,7 @@ class _IncidentScreenState extends State<IncidentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _items.where((i) => !i.hidden).toList();
+    final visible = _all.where((i) => !i.hidden).toList();
     return Scaffold(
       appBar: AppBar(
         title: Text(_details.title, overflow: TextOverflow.ellipsis),
@@ -744,7 +802,7 @@ class _IncidentScreenState extends State<IncidentScreen> {
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: _items.isEmpty ? null : _report,
+              onPressed: _all.isEmpty ? null : _report,
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('Make a report'),
             ),
@@ -770,7 +828,7 @@ class _IncidentScreenState extends State<IncidentScreen> {
           const SizedBox(height: 20),
           SectionLabel('Items (${visible.length})'),
           if (visible.isEmpty)
-            const AppCard(child: EmptyState(icon: Icons.inbox_outlined, text: 'No items yet. Add items from Mere Saboot and choose this incident.'))
+            const AppCard(child: EmptyState(icon: Icons.inbox_outlined, text: 'No items yet. Tap Record or Details, or add items from Mere Saboot and choose this incident.'))
           else
             AppCard(
               padding: EdgeInsets.zero,

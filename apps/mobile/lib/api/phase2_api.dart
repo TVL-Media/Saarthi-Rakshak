@@ -146,7 +146,8 @@ class EvidenceItem {
         sizeBytes = (j['sizeBytes'] as num).toInt(),
         hasFile = j['hasFile'] as bool,
         hidden = j['hidden'] as bool,
-        deleteLockedUntil = _date(j['deleteLockedUntil'])!;
+        deleteLockedUntil = _date(j['deleteLockedUntil'])!,
+        waiting = j['waiting'] == true;
 
   final String id;
 
@@ -162,6 +163,9 @@ class EvidenceItem {
   final bool hasFile;
   final bool hidden;
   final DateTime deleteLockedUntil;
+
+  /// Only on this phone so far (never sent by the server): [receivedAt] means nothing yet.
+  final bool waiting;
 
   bool get locked => deleteLockedUntil.isAfter(DateTime.now());
 }

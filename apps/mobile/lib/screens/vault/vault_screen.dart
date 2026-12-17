@@ -356,7 +356,20 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
         ),
       );
 
+  String _incidentSubtitle(Incident i, int waiting) {
+    final count = i.itemsCount + waiting;
+    return [
+      '${incidentKinds[i.kind]}',
+      '$count item${count == 1 ? '' : 's'}',
+      if (waiting > 0) '$waiting waiting to upload',
+    ].join(' · ');
+  }
+
   Widget _openView() {
+    // A waiting item of an incident is shown inside that incident, not in the general list.
+    final uploaded = _items.map((i) => i.id).toSet();
+    final waiting = _pending.where((p) => !uploaded.contains(p.id)).toList();
+    final looseWaiting = waiting.where((p) => !_incidents.any((i) => i.id == p.incidentId)).toList();
     final loose = _items.where((i) => i.incidentId == null && !i.hidden).toList();
     final hidden = _items.where((i) => i.hidden).length;
     final usage = _usage;
@@ -416,13 +429,13 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
           ],
         ),
         if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator(color: AppColors.red)),
-        if (_pending.isNotEmpty) ...[
+        if (looseWaiting.isNotEmpty) ...[
           const SizedBox(height: 20),
           const SectionLabel('Waiting to upload'),
           AppCard(
             padding: EdgeInsets.zero,
             child: Column(children: [
-              for (final p in _pending)
+              for (final p in looseWaiting)
                 MenuRow(
                   icon: evidenceIcon(p.kind),
                   title: evidenceLabel(p.kind),
@@ -455,7 +468,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                   icon: i.kind == 'sos' ? Icons.sos : Icons.folder_outlined,
                   accent: true,
                   title: _incidentDetails[i.id]?.title ?? 'Incident',
-                  subtitle: '${incidentKinds[i.kind]} · ${i.itemsCount} item${i.itemsCount == 1 ? '' : 's'}',
+                  subtitle: _incidentSubtitle(i, waiting.where((p) => p.incidentId == i.id).length),
                   onTap: () => _open(IncidentScreen(incident: i, details: _incidentDetails[i.id]!, all: _items, incidents: _incidents, incidentDetails: _incidentDetails)),
                 ),
               ],
