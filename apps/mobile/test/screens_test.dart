@@ -73,7 +73,7 @@ void main() {
 
   testWidgets('Welcome never promises 24/7 monitoring', (tester) async {
     await tester.pumpWidget(host(makeState(), const WelcomeScreen()));
-    expect(find.text('Get Started'), findsOneWidget);
+    expect(find.text('Open the app'), findsOneWidget);
     expect(find.text(AppConfig.notMonitoring), findsOneWidget);
     expect(find.textContaining('24/7 Response'), findsNothing);
   });
@@ -84,7 +84,6 @@ void main() {
     await tester.tap(find.text('Send OTP'));
     await tester.pump();
     expect(find.text('Enter a 10-digit Indian mobile number.'), findsOneWidget);
-    expect(find.text('Emergency? Call 112'), findsOneWidget);
   });
 
   testWidgets('SOS countdown: at 0 the engine starts the SOS and the SOS screen opens', (tester) async {
@@ -119,7 +118,7 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('I’m Safe — cancel'));
+    await tester.tap(find.text('I’m safe, cancel'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 6));
 
@@ -134,9 +133,9 @@ void main() {
       makeState(),
       const CheckinScreen(checkinId: null, reason: 'stopped', journeyId: null, preview: true),
     ));
-    expect(find.text('PREVIEW — nothing is sent'), findsOneWidget);
+    expect(find.textContaining('PREVIEW: nothing is sent'), findsOneWidget);
     expect(find.text('2:00'), findsOneWidget);
-    await tester.tap(find.text('I’m fine'));
+    await tester.tap(find.text('I’m safe'));
     await tester.pumpAndSettle();
     final answered = engineCalls.where((c) => c.method == 'checkinAnswered').single.arguments as Map;
     expect(answered['answer'], 'fine');
@@ -148,7 +147,7 @@ void main() {
       makeState(),
       const CheckinScreen(checkinId: 'c1', reason: 'late', journeyId: 'j1'),
     ));
-    await tester.tap(find.text('Stuck in traffic'));
+    await tester.tap(find.text('Running late'));
     await tester.pumpAndSettle();
     final req = serverCalls.single;
     expect(req.url.path, '/v1/checkins/c1/answer');

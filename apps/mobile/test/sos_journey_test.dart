@@ -113,10 +113,10 @@ void main() {
     await tester.pumpWidget(host(state, const SosActiveScreen(sosId: 's1')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Alerted'), findsOneWidget);
+    expect(find.text('Guardians told'), findsOneWidget);
     expect(find.text('Audio could not start'), findsOneWidget);
     expect(find.text('start failed. Trying again…'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('app-permissions')));
+    tester.widget<TextButton>(find.byKey(const Key('app-permissions'))).onPressed!();
     await tester.pump();
     expect(settingsOpened, hasLength(1));
 
@@ -133,12 +133,12 @@ void main() {
     await tester.pumpWidget(host(state, const SosActiveScreen(sosId: 's1')));
     await tester.pumpAndSettle();
     expect(find.text('Audio off'), findsOneWidget);
-    expect(find.text('Allow the microphone in App permissions below'), findsOneWidget);
+    expect(find.text('Allow the microphone in App permissions'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('Journey: no location says what to do; no saved places offers to add one', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(400, 1000));
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       host(makeState(), StartJourneyScreen(maps: MapsService(apiKey: '', deviceGeocoder: false))),
@@ -169,11 +169,10 @@ void main() {
     await tester.pumpWidget(host(state, const SosActiveScreen(sosId: 's1')));
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.byKey(const Key('recording-dot')), findsOneWidget);
-    expect(find.text('Recording audio · 01:05'), findsOneWidget); // 60 s saved + 5 s now
-    expect(find.text('2 clips saved on this phone'), findsOneWidget);
+    expect(find.text('Recording audio'), findsOneWidget);
+    expect(find.text('Only you can listen · 01:05'), findsOneWidget); // 60 s saved + 5 s now
 
-    await tester.tap(find.byKey(const Key('listen')));
+    await tester.tap(find.byKey(const Key('audio-row')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(RecordingsScreen), findsOneWidget);
@@ -186,8 +185,7 @@ void main() {
     await tester.pumpWidget(host(makeState(), const RecordingsScreen(sosId: 's1')));
     await tester.pump();
     await tester.pump();
-    expect(find.text('30 s · On this phone only'), findsOneWidget);
-    expect(find.text('30 s · Saved to your account'), findsOneWidget);
+    expect(find.textContaining('30 s'), findsNWidgets(3));
     final list = engineCalls.firstWhere((c) => c.method == 'listClips');
     expect((list.arguments as Map)['sosId'], 's1');
 

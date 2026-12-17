@@ -101,9 +101,9 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(host(makeState([guardian('pending')]), const GuardiansScreen()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.tap(find.text('Ravi'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Share invite link'));
+      await tester.tap(find.byKey(const Key('share-invite-link')));
       await tester.pumpAndSettle();
       expect(serverCalls, contains('POST /v1/guardians/g1/invite-link'));
       expect(shared, hasLength(1));
@@ -115,7 +115,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(host(makeState([guardian('accepted')]), const GuardiansScreen()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.tap(find.text('Ravi'));
       await tester.pumpAndSettle();
       expect(find.text('Share invite link'), findsNothing);
     });

@@ -168,10 +168,12 @@ void main() {
     await tester.pumpWidget(host(state, const BookingsScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Home Guard'), findsOneWidget);
-    expect(find.text('Senior Safety Visit'), findsOneWidget);
     expect(find.text('Quote ready'), findsOneWidget);
-    expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Book a Rakshak'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('bookings-past')));
+    await tester.pumpAndSettle();
+    expect(find.text('Senior Safety Visit'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
   });
 
   testWidgets('My bookings: empty list says so (no made-up bookings)', (tester) async {
@@ -210,18 +212,17 @@ void main() {
       if (r.url.path == '/v1/places') return http.Response('[]', 200);
       return http.Response(jsonEncode(bookingJson(status: 'requested')), 201);
     });
+    await tester.binding.setSurfaceSize(const Size(420, 2600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(host(state, const BookScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Home Guard'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Send request'), 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Send request'));
     await tester.pumpAndSettle();
     expect(find.text('Choose a service.'), findsOneWidget);
     expect(calls.where((c) => c.method == 'POST'), isEmpty);
-    await tester.scrollUntilVisible(find.text('Home Guard'), -300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Home Guard'));
     await tester.pump();
-    await tester.scrollUntilVisible(find.text('Send request'), 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Send request'));
     await tester.pumpAndSettle();
     expect(find.text('Choose where you need the Rakshak.'), findsOneWidget);
@@ -275,20 +276,20 @@ void main() {
     await tester.pumpAndSettle();
 
     final sw = find.byKey(const Key('rakshak-available'));
-    expect(tester.widget<SwitchListTile>(sw).value, isFalse);
+    expect(tester.widget<Switch>(sw).value, isFalse);
     await tester.tap(sw);
     await tester.pumpAndSettle();
     expect(find.textContaining('Only your first name is shown'), findsOneWidget); // consent first
     await tester.tap(find.text('I agree'));
     await tester.pumpAndSettle();
     expect(engine.singleWhere((c) => c.method == 'rakshakAvailableStart').arguments, {'hours': 4});
-    expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+    expect(tester.widget<Switch>(sw).value, isTrue);
     expect(find.textContaining('On until'), findsOneWidget);
 
     await tester.tap(sw); // off
     await tester.pumpAndSettle();
     expect(engine.any((c) => c.method == 'rakshakAvailableStop'), isTrue);
-    expect(tester.widget<SwitchListTile>(sw).value, isFalse);
+    expect(tester.widget<Switch>(sw).value, isFalse);
   });
 
   testWidgets('Night Mode switch moves at once, even before the server answers', (tester) async {
@@ -398,7 +399,7 @@ void main() {
     expect(find.text('No reports yet.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('new-report')));
     await tester.pumpAndSettle();
-    expect(find.text('What kind of report?'), findsNothing); // only one type: no question
+    expect(find.byType(BottomSheet), findsNothing); // only one type: no question sheet
     expect(find.byType(IncidentFormScreen), findsOneWidget);
   });
 
@@ -440,7 +441,7 @@ void main() {
     await tester.pumpWidget(host(state, BookingDetailScreen(booking: b)));
     await tester.pumpAndSettle(); // settles: nothing keeps spinning
     expect(find.byKey(const Key('booking-sent')), findsOneWidget);
-    expect(find.text('Request sent'), findsOneWidget);
+    expect(find.textContaining('Request sent'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 

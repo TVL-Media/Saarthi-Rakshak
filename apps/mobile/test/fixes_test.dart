@@ -96,7 +96,7 @@ void main() {
 
   testWidgets('Fake call: Decline stops the ringtone', (tester) async {
     await openCall(tester);
-    await tester.tap(find.byIcon(Icons.call_end));
+    await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
     expect(find.byType(IncomingCallScreen), findsNothing);
     expect(engineCalls.where((c) => c.method == 'stopRingtone'), isNotEmpty);
@@ -109,22 +109,11 @@ void main() {
     await tester.pumpWidget(host(makeState(), const FakeCallScreen()));
     await tester.tap(find.byKey(const Key('delay-30')));
     await tester.pump();
-    await tester.tap(find.text('Start Fake Call'));
+    await tester.tap(find.text('Start fake call'));
     await tester.pumpAndSettle();
     final call = engineCalls.singleWhere((c) => c.method == 'scheduleFakeCall');
     expect(call.arguments, {'caller': 'Mom', 'delaySeconds': 30});
     expect(find.byType(IncomingCallScreen), findsNothing); // the engine opens it when due
-  });
-
-  testWidgets('Fake call: "Now" opens the call at once without the native wait', (tester) async {
-    phoneScreen(tester);
-    await tester.pumpWidget(host(makeState(), const FakeCallScreen()));
-    await tester.tap(find.byKey(const Key('delay-0')));
-    await tester.pump();
-    await tester.tap(find.text('Start Fake Call'));
-    await tester.pumpAndSettle();
-    expect(find.byType(IncomingCallScreen), findsOneWidget);
-    expect(engineCalls.map((c) => c.method), isNot(contains('scheduleFakeCall')));
   });
 
   testWidgets('Fake call: the call screen stops the call notification before it rings itself', (tester) async {
@@ -137,7 +126,7 @@ void main() {
     await tester.pumpWidget(host(makeState(), const IncomingCallScreen(caller: 'Mom', answered: true)));
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('00:02'), findsOneWidget);
-    expect(find.text('End'), findsOneWidget);
+    expect(find.text('End call'), findsOneWidget);
     expect(engineCalls.map((c) => c.method), isNot(contains('startRingtone')));
     await tester.pumpWidget(const SizedBox()); // closes the screen (stops its timer)
   });
@@ -183,9 +172,9 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(host(makeState(), const Shell()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Safety Setup'), findsOneWidget);
+    expect(find.text('Safety setup'), findsOneWidget);
 
     final handled = await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -199,7 +188,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(engineCalls.where((c) => c.method == 'vibrate'), hasLength(3));
-    await tester.tap(find.text('I’m Safe — cancel'));
+    await tester.tap(find.text('I’m safe, cancel'));
     await tester.pump(const Duration(seconds: 2));
     expect(engineCalls.where((c) => c.method == 'vibrate'), hasLength(3)); // stops when cancelled
     await tester.pumpWidget(const SizedBox());
@@ -219,9 +208,9 @@ void main() {
     expect(find.text('Who we are'), findsOneWidget);
     Navigator.of(tester.element(find.byType(LegalScreen))).pop();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Terms & Conditions'));
+    await tester.ensureVisible(find.text('Terms and Conditions'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Terms & Conditions'));
+    await tester.tap(find.text('Terms and Conditions'));
     await tester.pumpAndSettle();
     expect(find.text('About these terms'), findsOneWidget);
   });

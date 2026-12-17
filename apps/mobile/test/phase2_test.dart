@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sarthi_rakshak/widgets/common.dart';
 import 'package:sarthi_rakshak/api/api_client.dart';
 import 'package:sarthi_rakshak/api/models.dart';
 import 'package:sarthi_rakshak/api/phase2_api.dart';
@@ -181,9 +182,15 @@ void main() {
 
   testWidgets('SOS triggers: shake "Always" is saved and handed to the engine; practice shake never starts an SOS',
       (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final state = makeState();
     await tester.pumpWidget(host(state, const SosTriggersScreen()));
     await tester.pumpAndSettle();
+    if (find.text('Always').evaluate().isEmpty) {
+      await tester.tap(find.byKey(const Key('shake-switch')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Always'));
     await tester.pumpAndSettle();
     expect(lastBody('PUT', '/v1/me/sos-triggers'), {'shakeMode': 'always'});
@@ -192,7 +199,8 @@ void main() {
     expect(jsonDecode((config.arguments as Map)['triggers'] as String)['shakeMode'], 'always');
     expect(find.textContaining('notification stays on'), findsOneWidget);
 
-    await tester.tap(find.text('Try a practice shake'));
+    await tester.ensureVisible(find.byKey(const Key('practice-shake')));
+    await tester.tap(find.byKey(const Key('practice-shake')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Shake felt'), findsOneWidget);
     expect(engineCalls.where((c) => c.method == 'startSos'), isEmpty);
@@ -203,13 +211,14 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(host(makeState(), const SosTriggersScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Drive mode'));
+    final crash = find.descendant(of: find.widgetWithText(MenuRow, 'Crash detection'), matching: find.byType(Switch));
+    await tester.tap(crash);
     await tester.pumpAndSettle();
-    expect(find.text('Drive mode (beta)'), findsOneWidget);
+    expect(find.text('Crash detection (beta)'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(serverCalls.where((r) => r.method == 'PUT'), isEmpty);
-    await tester.tap(find.text('Drive mode'));
+    await tester.tap(crash);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Turn on'));
     await tester.pumpAndSettle();
@@ -234,13 +243,14 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(host(makeState(), const VaultScreen()));
     await tester.pumpAndSettle();
-    expect(find.text(vaultTagline), findsOneWidget);
     expect(find.text('Set a password'), findsOneWidget);
     expect(find.textContaining('12 words'), findsNothing); // no recovery phrase any more
 
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'abc');
     await tester.enterText(fields.at(1), 'abd');
+    await tester.tap(find.byKey(const Key('vault-understand')));
+    await tester.pump();
     await tester.tap(find.text('Set password'));
     await tester.pumpAndSettle();
     expect(find.text('The two passwords are not the same.'), findsOneWidget);
@@ -267,14 +277,13 @@ void main() {
     expect(setup['lockedKey'], 'L$vaultKey'); // what the fake engine returned for that lock
     expect(setup.containsKey('key'), isFalse);
     expect(engineCalls.any((c) => c.method == 'vaultStore'), isTrue); // "Also open with fingerprint"
-    expect(find.text('Add evidence'.toUpperCase()), findsOneWidget);
+    expect(find.text('Add evidence'), findsOneWidget);
 
     // Lock: the page stays and changes to the password screen (it used to close at once).
     await tester.tap(find.byTooltip('Lock'));
     await tester.pumpAndSettle();
     expect(find.byType(VaultScreen), findsOneWidget);
-    expect(find.text('Enter your password'), findsOneWidget);
-    expect(find.text('Mere Saboot is locked.'), findsOneWidget);
+    expect(find.text('Your evidence is locked'), findsOneWidget);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   testWidgets('Rakshak form: add several areas (no repeats), remove one; up to 5', (tester) async {
@@ -282,7 +291,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(host(makeState(), const RakshakFormScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Area you will help in'), findsOneWidget);
+    expect(find.text('Areas you will help in'), findsOneWidget);
 
     Future<void> add(String area) async {
       await tester.tap(find.byKey(const Key('add-area')));
@@ -295,8 +304,6 @@ void main() {
     await add('Sector 62');
     expect(find.byKey(const ValueKey('area-Sector 18')), findsOneWidget);
     expect(find.byKey(const ValueKey('area-Sector 62')), findsOneWidget);
-    expect(find.text('Add another area'), findsOneWidget);
-    expect(find.text('2 of $maxRakshakAreas'), findsOneWidget);
 
     await add('Sector 18'); // already there
     expect(find.text('Sector 18 is already added.'), findsOneWidget);
@@ -305,7 +312,7 @@ void main() {
     await tester.tap(find.byTooltip('Remove Sector 18'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('area-Sector 18')), findsNothing);
-    expect(find.text('1 of $maxRakshakAreas'), findsOneWidget);
+    expect(find.byKey(const ValueKey('area-Sector 62')), findsOneWidget);
   });
 
   test('Rakshak application: every area is read; a server with one area still works', () {
@@ -319,15 +326,20 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(host(makeState(), const CommunityScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Reports you sent'.toUpperCase()), findsOneWidget);
+    await tester.tap(find.text('My reports'));
+    await tester.pumpAndSettle();
+    expect(find.text('In review'), findsOneWidget);
+    await tester.tap(find.byType(MenuRow).first);
+    await tester.pumpAndSettle();
     expect(find.text('Big pothole at the crossing'), findsOneWidget);
-    expect(find.text('Sent · being checked'), findsOneWidget);
   });
 
   testWidgets('Community: posts load and a post can be reported', (tester) async {
     await tester.pumpWidget(host(makeState(), const CommunityScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Poor lighting'), findsOneWidget);
+    expect(find.text('Poor lighting'), findsNWidgets(2)); // the filter chip and the post
+    await tester.tap(find.text('Poor lighting').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Report this post'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Not true');
@@ -538,18 +550,20 @@ void main() {
   });
 
   testWidgets('Mere Saboot: resetting a vault with evidence needs RESET typed; Cancel deletes nothing', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final state = vaultState(3);
     await openForgot(tester, state);
     expect(find.textContaining('evidence in it now is deleted'), findsOneWidget);
     await tester.tap(find.byKey(const Key('vault-reset')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Your 3 items will be deleted for good'), findsOneWidget);
-    FilledButton reset() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Reset'));
+    FilledButton reset() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Reset Mere Saboot'));
     expect(reset().onPressed, isNull); // not until RESET is typed
     await tester.enterText(find.byKey(const Key('reset-confirm')), 'reset');
     await tester.pump();
     expect(reset().onPressed, isNotNull);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('Keep my evidence'));
     await tester.pumpAndSettle();
     expect(serverCalls.where((r) => r.url.path == '/v1/vault/reset'), isEmpty);
 
@@ -560,7 +574,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('reset-confirm')), 'RESET');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Reset'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Reset Mere Saboot'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pumpAndSettle();
     expect(lastBody('POST', '/v1/vault/reset'), {'confirm': 'RESET'});

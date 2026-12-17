@@ -18,6 +18,7 @@ import 'package:sarthi_rakshak/screens/fakecall/fake_call_screen.dart';
 import 'package:sarthi_rakshak/screens/guardians/guardians_screen.dart';
 import 'package:sarthi_rakshak/screens/history/history_screen.dart';
 import 'package:sarthi_rakshak/screens/home/shell.dart';
+import 'package:sarthi_rakshak/screens/home/profile_tab.dart';
 import 'package:sarthi_rakshak/screens/journey/start_journey_screen.dart';
 import 'package:sarthi_rakshak/screens/legal/legal_screen.dart';
 import 'package:sarthi_rakshak/screens/notifications/notifications_screen.dart';
@@ -159,35 +160,24 @@ void main() {
     if (back != null) expect(find.byType(back), findsWidgets, reason: 'Back from $screen');
   }
 
-  testWidgets('Menu: every item opens its page', (t) async {
+  testWidgets('Profile tab: every row opens its page', (t) async {
     await start(t, const Shell());
-    Future<void> menu(String label, Type screen, {bool tab = false}) async {
-      await t.tap(find.byTooltip('Menu'));
-      await settle(t);
-      await t.tap(find.descendant(of: find.byType(Drawer), matching: find.text(label)));
-      await settle(t);
-      expect(t.takeException(), isNull, reason: 'menu $label');
-      expect(find.byType(screen), findsWidgets, reason: 'menu $label');
-      if (!tab) {
-        t.state<NavigatorState>(find.byType(Navigator).last).pop();
-        await settle(t);
-      }
-      // Back on Home for the next item.
-      await t.tap(find.text('Home').last);
-      await settle(t);
+    await t.tap(find.text('Profile').last);
+    await settle(t);
+    await opens(t, find.text('Priya Sharma').first, ProfileScreen, back: Shell);
+    for (final (label, screen) in [
+      ('Safety setup', SafetySetupScreen),
+      ('SOS triggers', SosTriggersScreen),
+      ('My journeys', HistoryScreen),
+      ('Full-day location', DailyLocationScreen),
+      ('Settings', SettingsScreen),
+      ('Help and support', ReportProblemScreen),
+      ('Saved places', SavedPlacesScreen),
+      ('My timeline', TimelineScreen),
+      ('Become a Rakshak', RakshakScreen),
+    ]) {
+      await opens(t, find.text(label), screen, back: Shell);
     }
-
-    await menu('Fake Call', FakeCallScreen);
-    await menu('Saved Places', SavedPlacesScreen);
-    await menu('Mere Saboot', VaultScreen);
-    await menu('My Timeline', TimelineScreen);
-    await menu('Community', CommunityScreen);
-    await menu('Become a Rakshak', RakshakScreen);
-    await menu('Safety Setup', SafetySetupScreen);
-    await menu('Help & Support', ReportProblemScreen);
-    await menu('My Journeys', HistoryScreen, tab: true);
-    await menu('Guardians', GuardiansScreen, tab: true);
-    await menu('Settings', SettingsScreen, tab: true);
   });
 
   testWidgets('Home: bell, cards and buttons open the right pages', (t) async {
@@ -201,31 +191,22 @@ void main() {
   });
 
   testWidgets('Settings: every row opens its page', (t) async {
-    await start(t, const Shell());
-    await t.tap(find.text('Settings').last);
-    await settle(t);
-    await opens(t, find.text('Priya Sharma').first, ProfileScreen, back: SettingsScreen);
+    await start(t, const SettingsScreen());
     for (final (label, screen) in [
-      ('Safety Setup', SafetySetupScreen),
-      ('My Recordings', RecordingsScreen),
-      ('Saved Places', SavedPlacesScreen),
-      ('SOS Triggers', SosTriggersScreen),
-      ('Full-day Location', DailyLocationScreen),
-      ('Mere Saboot', VaultScreen),
-      ('Plans', PlansScreen),
+      ('App permissions', AppPermissionsScreen),
+      ('Saved places', SavedPlacesScreen),
+      ('My recordings', RecordingsScreen),
       ('Privacy Policy', LegalScreen),
-      ('Terms & Conditions', LegalScreen),
-      ('Help & Support', ReportProblemScreen),
-      ('Delete My Account', DeleteAccountScreen),
+      ('Terms and Conditions', LegalScreen),
     ]) {
       await opens(t, find.text(label), screen, back: SettingsScreen);
     }
-    await opens(t, find.descendant(of: find.byType(SettingsScreen), matching: find.text('Guardians')), GuardiansScreen);
+    await opens(t, find.byKey(const Key('delete-account')), DeleteAccountScreen, back: SettingsScreen);
   });
 
   testWidgets('Phase 2 pages: inner links', (t) async {
     await start(t, const SosTriggersScreen());
-    await opens(t, find.text('Say your own phrase'), VoiceSetupScreen, back: SosTriggersScreen);
+    await opens(t, find.text('Voice SOS'), VoiceSetupScreen, back: SosTriggersScreen);
     await opens(t, find.text('Discreet mode').last, DiscreetModeScreen, back: SosTriggersScreen);
 
     await start(t, const DailyLocationScreen());
@@ -241,13 +222,38 @@ void main() {
 
   testWidgets('Mere Saboot: every action and row opens its page', (t) async {
     await start(t, const VaultScreen());
+    Future<void> addEvidence(String label, Type screen) async {
+      await opens(t, find.byKey(const Key('add-evidence')), Scaffold, goBack: false);
+      await t.tap(find.text(label));
+      await settle(t);
+      expect(t.takeException(), isNull, reason: label);
+      expect(find.byType(screen), findsWidgets, reason: label);
+      t.state<NavigatorState>(find.byType(Navigator).last).pop();
+      await settle(t);
+      expect(find.byType(VaultScreen), findsWidgets);
+    }
+
+    await addEvidence('Record audio', AudioRecorderScreen);
+    await addEvidence('Add details', AddDetailScreen);
+    await addEvidence('New incident', IncidentFormScreen);
+
+    await t.tap(find.text('Incidents'));
+    await settle(t);
     expect(find.text('Calls at night'), findsOneWidget);
-    await opens(t, find.text('Record audio'), AudioRecorderScreen, back: VaultScreen);
-    await opens(t, find.text('Add details'), AddDetailScreen, back: VaultScreen);
-    await opens(t, find.text('New incident'), IncidentFormScreen, back: VaultScreen);
-    await opens(t, find.text('Calls at night'), IncidentScreen, goBack: false);
-    await opens(t, find.byTooltip('Edit'), IncidentFormScreen, back: IncidentScreen);
+    await t.tap(find.byKey(const Key('new-incident')));
+    await settle(t);
+    expect(find.byType(IncidentFormScreen), findsOneWidget);
     t.state<NavigatorState>(find.byType(Navigator).last).pop();
+    await settle(t);
+    expect(find.byType(VaultScreen), findsWidgets);
+    await t.tap(find.text('Incidents'));
+    await settle(t);
+    await t.tap(find.text('Calls at night'));
+    await settle(t);
+    expect(t.takeException(), isNull);
+    expect(find.byType(IncidentScreen), findsOneWidget);
+    await opens(t, find.byTooltip('Edit'), IncidentFormScreen, back: IncidentScreen);
+    t.state<NavigatorState>(find.byType(Navigator).last).pop(); // incident
     await settle(t);
     await opens(t, find.text('Recording.m4a'), EvidenceItemScreen, back: VaultScreen);
     await opens(t, find.text('Access history'), AccessHistoryScreen, back: VaultScreen);
@@ -270,12 +276,12 @@ void main() {
 
   testWidgets('Forms say what is missing instead of sending', (t) async {
     await start(t, const CommunityReportScreen(areas: ['Sector 62']));
-    await t.tap(find.text('Send report'));
+    await t.tap(find.text('Submit report'));
     await settle(t);
     expect(find.text('Choose the area.'), findsOneWidget);
 
     await start(t, const RakshakFormScreen());
-    await t.tap(find.text('Send application'));
+    await t.tap(find.byKey(const Key('rakshak-next')));
     await settle(t);
     expect(find.text('You must be 18 or older.'), findsOneWidget);
 
@@ -303,11 +309,11 @@ void main() {
     // On another tab, Back goes to Home first (the app stays open).
     calls.clear();
     await t.pump(const Duration(seconds: 3));
-    await t.tap(find.text('Settings').last);
+    await t.tap(find.text('Profile').last);
     await settle(t);
     await t.binding.handlePopRoute();
     await settle(t);
-    expect(find.byType(SettingsScreen).hitTestable(), findsNothing);
+    expect(find.byType(ProfileTab).hitTestable(), findsNothing);
     expect(calls, isNot(contains('SystemNavigator.pop')));
   });
 

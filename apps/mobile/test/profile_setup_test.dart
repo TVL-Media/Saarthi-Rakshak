@@ -99,8 +99,8 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(host(makeState(), const SafetySetupScreen()));
     await tester.pumpAndSettle();
-    // Missing here: SMS, then the battery setting below it; the first Allow is the SMS row.
-    await tester.tap(find.text('Allow').first);
+    // Missing here: SMS (and the battery setting); tap the SMS row.
+    await tester.tap(find.text('Allow SMS'));
     await tester.pumpAndSettle();
     expect(find.text('Allow SMS in settings'), findsOneWidget);
     expect(find.textContaining('Allow restricted settings'), findsOneWidget);

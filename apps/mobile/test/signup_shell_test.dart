@@ -78,51 +78,48 @@ void main() {
     expect(bar.top, greaterThan(700));
     expect(tester.getRect(find.text('Where are you going?')).bottom, lessThan(bar.top));
 
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Safety Setup'), findsOneWidget);
+    expect(find.text('Safety setup'), findsOneWidget);
 
     await tester.tap(find.text('Guardians').last);
     await tester.pumpAndSettle();
-    expect(find.text('Trusted Guardians'), findsOneWidget);
-    expect(find.text('Add Guardian'), findsOneWidget);
+    expect(find.text('Your guardians'), findsOneWidget);
+    expect(find.text('Add guardian'), findsOneWidget);
 
-    await tester.tap(find.text('History').last);
+    await tester.tap(find.text('Journey').last);
     await tester.pumpAndSettle();
-    expect(find.text('No SOS or journeys yet'), findsOneWidget);
+    expect(find.text('Plan your journey'), findsOneWidget);
 
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
-    expect(find.text('My Journeys'), findsOneWidget);
-    expect(find.text('Logout'), findsOneWidget);
+    expect(find.text('Where are you going?'), findsOneWidget);
   });
 
   testWidgets('Sign up asks for the name, the number and the terms; Login is one tap away', (tester) async {
     final state = AppState(api: ApiClient(baseUrl: 'http://server', client: fakeServer()));
     await tester.pumpWidget(host(state, const LoginScreen(signUp: true)));
-    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
 
-    await tester.tap(find.text('Sign Up'));
+    await tester.tap(find.text('Send OTP'));
     await tester.pump();
     expect(find.text('Enter your name (at least 2 characters)'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('name')), 'Priya Sharma');
     await tester.enterText(find.byKey(const Key('phone')), '9876543210');
-    await tester.tap(find.text('Sign Up'));
+    await tester.tap(find.text('Send OTP'));
     await tester.pump();
     expect(find.text('Please agree to the Terms & Conditions.'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('switch-mode')));
     await tester.pump();
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
     expect(find.byKey(const Key('name')), findsNothing);
     expect(find.text('Send OTP'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('switch-mode')));
     await tester.pump();
-    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
   });
 
   test('Sign up name is saved after the terms are accepted', () async {
@@ -146,7 +143,7 @@ void main() {
     state.me = Me.fromJson(fixtures.me);
     await tester.pumpWidget(host(state, const GuardiansScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add Guardian'));
+    await tester.tap(find.text('Add guardian'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pick-contact')));
     await tester.pumpAndSettle();
