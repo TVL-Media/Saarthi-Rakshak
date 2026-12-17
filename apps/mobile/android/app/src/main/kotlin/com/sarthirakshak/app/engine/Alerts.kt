@@ -260,13 +260,20 @@ object Alerts {
         appContext?.let { vibrator(it)?.cancel() }
     }
 
-    private fun vibrator(context: Context): Vibrator? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    /**
+     * Always from the application context. Android only stops a vibration for the same Vibrator
+     * object that started it, and every context (service, screen, app) has its own: started from
+     * the service and stopped from the app, the check-in buzzed until the app was closed.
+     */
+    private fun vibrator(context: Context): Vibrator? {
+        val app = context.applicationContext
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            app.getSystemService(VibratorManager::class.java)?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator?
+            app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator?
         }
+    }
 
     @Suppress("DEPRECATION")
     /** Older Android (before 12): coloured button text, as close to a call as it allows. */
