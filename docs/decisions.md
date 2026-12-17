@@ -192,3 +192,6 @@ Short record of what was decided and why. Add new decisions at the top.
 ## SOS that ended on the server but not on the phone (17 Dec 2026)
 - The phone stops its own SOS when the server says that SOS has ended (stopped from History or another phone): checked by the engine when points are refused, on Home and on the SOS screen. Before, it recorded on with no way to stop it.
 - Clips and photos upload on their own thread, so a slow or broken file storage cannot delay an SOS or "I am safe".
+
+## Journey "Time left" (17 Dec 2026)
+- Shows the travel time from where the user is (rest of the route at Google's travel time), not a countdown to "reach by": it stays the same while they do not move. The late check-in still uses the planned "reach by" time; when that can no longer be met the screen adds "now about …".

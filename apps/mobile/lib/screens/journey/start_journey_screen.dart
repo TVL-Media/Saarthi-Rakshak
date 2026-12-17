@@ -14,6 +14,7 @@ import '../../widgets/format.dart';
 import '../guardians/guardians_screen.dart';
 import '../settings/settings_screen.dart' show SavedPlacesScreen;
 import 'journey_on_screen.dart';
+import 'travel_left.dart';
 
 /// Start journey (design: "Plan Your Journey"). Every journey is shared with all accepted
 /// guardians. "Reach by" defaults to Google's travel time for the chosen travel mode + 10 minutes.
@@ -238,6 +239,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     try {
       final journey = await state.api
           .startJourney(state.newId(), dest, _arriveBy!, _route?.polyline.isEmpty ?? true ? null : _route!.polyline, mode: _mode);
+      if (_route != null) await savePlannedTravel(journey.id, _route!.duration);
       await state.engine.startJourney(journey: journey, rules: state.me?.rules ?? const {});
       if (!mounted) return;
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => JourneyOnScreen(journeyId: journey.id)));
