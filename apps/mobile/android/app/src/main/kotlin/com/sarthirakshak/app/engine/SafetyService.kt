@@ -49,6 +49,7 @@ class SafetyService : Service() {
     private lateinit var handler: Handler
     private lateinit var fused: FusedLocationProviderClient
     private lateinit var audio: AudioClips
+    private lateinit var clips: LocalClips
     private lateinit var camera: SosCamera
     private var takingPhotos = false
     private var wakeLock: PowerManager.WakeLock? = null
@@ -78,16 +79,19 @@ class SafetyService : Service() {
         thread = HandlerThread("safety-engine").apply { start() }
         handler = Handler(thread.looper)
         fused = LocationServices.getFusedLocationProviderClient(this)
-        LocalClips.cleanup(this)
+        clips = LocalClips(this)
+        store.userId?.let { clips.adopt(it) }
+        clips.cleanup()
         detectors = Detectors(this, handler) { trigger, extras -> onDetected(trigger, extras) }
         camera = SosCamera(this)
-        audio = AudioClips(this) { clipId, file, recordedAt, seconds ->
+        audio = AudioClips(this, { clips.dir(store.clipOwner) }) { clipId, file, recordedAt, seconds ->
             val sosId = store.sos?.optString("sosId") ?: return@AudioClips
             // Kept on the phone so the user can listen to it in the app (also if the upload fails).
-            LocalClips.save(this, clipId, sosId, recordedAt, seconds)
+            clips.save(file, sosId, recordedAt, seconds)
             outbox.add("clip", JSONObject().apply {
                 put("sosId", store.sos?.let { serverSosId(it) } ?: sosId)
                 put("clipId", clipId)
+                put("owner", store.clipOwner ?: "")
                 put("path", file.absolutePath)
                 put("recordedAt", recordedAt)
                 put("seconds", seconds)
@@ -830,15 +834,20 @@ class SafetyService : Service() {
      */
     private fun flushClips() {
         val now = System.currentTimeMillis()
-        for (item in outbox.peekClips()) {
+        // Only what is due: waiting ones (or another account's) must not hold up newer ones.
+        val due = outbox.peekClips().filter {
+            val owner = it.body.optString("owner")
+            val ours = owner.isEmpty() || owner == store.userId
+            it.body.optLong("nextTryAt") <= now && (ours || now - it.body.optLong("recordedAt", now) > CLIP_GIVE_UP_MS)
+        }
+        for (item in due.take(CLIPS_AT_ONCE)) {
             val b = item.body
-            if (b.optLong("nextTryAt") > now) continue
             try {
                 if (item.kind == "photo") {
                     outbox.remove(sendPhoto(item))
                 } else {
                     outbox.remove(sendClip(item))
-                    LocalClips.setUploaded(this, b.getString("clipId"), true)
+                    clips.setUploaded(clips.locate(b.getString("path")), true)
                 }
             } catch (e: Exception) {
                 val tries = b.optInt("tries") + 1
@@ -855,7 +864,10 @@ class SafetyService : Service() {
 
     private fun sendClip(item: Outbox.Item): List<Long> {
         val b = item.body
-        val file = File(b.getString("path"))
+        // Never sent from another account.
+        val owner = b.optString("owner")
+        if (owner.isNotEmpty() && owner != store.userId) throw StopFlush()
+        val file = clips.locate(b.getString("path"))
         if (!file.exists()) return listOf(item.id)
         val sosId = b.getString("sosId")
         val bytes = file.readBytes()
@@ -896,7 +908,7 @@ class SafetyService : Service() {
 
     private fun emitState() {
         val sos = store.sos
-        val clips = if (sos != null) LocalClips.list(this, sos.optString("sosId")) else emptyList()
+        val sosClips = if (sos != null) clips.list(store.clipOwner, sos.optString("sosId")) else emptyList()
         val journey = store.journey
         val fix = lastFix
         val reached = sos?.optJSONArray("simSmsSentTo")
@@ -923,8 +935,8 @@ class SafetyService : Service() {
             "audioOff" to (sos != null && !audio.allowed()),
             "audioError" to (if (sos != null && !audio.recording) audio.lastError else null),
             // How much was recorded in this SOS: saved clips + the clip being recorded now.
-            "audioClips" to clips.size,
-            "audioSavedSeconds" to clips.sumOf { it.optInt("seconds") },
+            "audioClips" to sosClips.size,
+            "audioSavedSeconds" to sosClips.sumOf { it.optInt("seconds") },
             "audioClipSince" to (if (sos != null) audio.currentSince else 0L),
             "locationOff" to locationOff,
             // Phase 2
@@ -1069,6 +1081,7 @@ class SafetyService : Service() {
         private const val PHOTO_EVERY_MS = 60_000L
         private const val MAX_PHOTO_BYTES = 1024 * 1024L
         private const val CLIP_GIVE_UP_MS = 24 * 3600_000L
+        private const val CLIPS_AT_ONCE = 20
 
         private val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 

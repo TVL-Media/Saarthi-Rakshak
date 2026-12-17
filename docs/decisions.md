@@ -177,3 +177,6 @@ Short record of what was decided and why. Add new decisions at the top.
 ## Google Play build (1.1.17+5026)
 - Website protection (child phone, `WebFilterService`, a local VPN) is left out of the Play (release) build: Google Play allows a VPN service only in apps whose main purpose is a VPN. `android/app/src/release/AndroidManifest.xml` removes the service; debug builds keep it. The app checks whether the service is installed and hides "Website protection" when it is not. Needs a different approach (or the client's OK to drop it) before it can return to the Play build.
 - 16 KB memory pages (required by Google Play): Voice SOS libraries updated, vosk-android 0.3.47 → 0.3.75 and JNA 5.13.0 → 5.19.1. The old `libvosk.so` (arm64, x86_64) and `libjnidispatch.so` (x86_64) were 4 KB aligned.
+
+## SOS recordings on the phone (after 1.1.19)
+- Recordings are kept in a folder per account on the phone and are no longer deleted when the session ends. Before, every ended session (also one ended by the server) deleted all of them. Another account on the same phone cannot see or play them. They are deleted after 30 days or with "Delete my account" (which now also deletes the SOS photos on the phone). In-app privacy text and Recordings screen updated. Client to confirm the privacy wording.

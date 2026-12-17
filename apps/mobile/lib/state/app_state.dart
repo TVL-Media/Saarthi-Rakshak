@@ -553,10 +553,10 @@ class AppState extends ChangeNotifier {
   Future<void> accountDeleted() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
-    await _endLocally(toWelcome: true);
+    await _endLocally(accountDeleted: true);
   }
 
-  Future<void> _endLocally({bool toWelcome = false}) async {
+  Future<void> _endLocally({bool accountDeleted = false}) async {
     await _storage.delete(key: _tokenKey);
     // The photo is private: the next person to log in on this phone must not see it.
     if (me != null) {
@@ -579,9 +579,9 @@ class AppState extends ChangeNotifier {
     guardians = const [];
     openSos = null;
     try {
-      await engine.clearSession();
+      await engine.clearSession(accountDeleted: accountDeleted);
     } catch (_) {}
-    stage = toWelcome ? Stage.welcome : Stage.login;
+    stage = accountDeleted ? Stage.welcome : Stage.login;
     notifyListeners();
   }
 

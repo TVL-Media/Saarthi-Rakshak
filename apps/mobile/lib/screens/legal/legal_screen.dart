@@ -91,8 +91,8 @@ const _privacy = <(String, String)>[
     'Audio recordings',
     'During an SOS, the app records short audio clips. Each clip is locked (encrypted) on your phone with a key '
         'that never leaves your phone. Only your phone can play them — not your guardians, not our team. Clips are '
-        'deleted after 30 days unless you choose to keep them, and the copies on your phone are removed when you '
-        'log out.'
+        'deleted after 30 days unless you choose to keep them. The copies on your phone stay when you log out, but '
+        'only your account can open them. They are deleted after 30 days, or when you delete your account.'
   ),
   (
     'SOS triggers and the microphone',

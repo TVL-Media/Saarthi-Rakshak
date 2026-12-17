@@ -132,7 +132,8 @@ class SafetyEngine {
   /// Asks the engine for SOS photos: [manual] = the button; otherwise only if there are none yet.
   Future<void> takeSosPhotos({bool manual = false}) => _ch.invokeMethod('takeSosPhotos', {'manual': manual});
 
-  Future<void> clearSession() => _ch.invokeMethod('clearSession');
+  /// The session ended. SOS recordings stay on the phone for the same account, unless it was deleted.
+  Future<void> clearSession({bool accountDeleted = false}) => _ch.invokeMethod('clearSession', {'accountDeleted': accountDeleted});
 
   /// Guardians (with full numbers) for SMS from the SIM when there is no internet.
   Future<void> cacheGuardians(List<Guardian> guardians) => _ch.invokeMethod('cacheGuardians', {

@@ -37,7 +37,13 @@ class Store(context: Context) {
     /** Whose photos these are: SOS photos are kept in one folder per account. */
     var userId: String?
         get() = prefs.getString("userId", null)
-        set(v) = prefs.edit().putString("userId", v).apply()
+        set(v) = prefs.edit().putString("userId", v).apply { if (v != null) putString("clipOwner", v) }.apply()
+
+    /**
+     * Whose SOS recordings these are. Stays after a logout: an SOS that is still running when the
+     * session ends keeps recording for the same person.
+     */
+    val clipOwner: String? get() = userId ?: prefs.getString("clipOwner", null)
 
     /** Guardians (id, name, phone, status) for SIM SMS without internet. */
     var guardians: JSONArray
@@ -147,7 +153,7 @@ class Outbox(context: Context) : SQLiteOpenHelper(context, "sarthi_outbox.db", n
 
     /** Audio clips and SOS photos: sent on their own, so a failed upload never holds up locations or "I'm safe". */
     @Synchronized
-    fun peekClips(limit: Int = 20): List<Item> = query("SELECT id, kind, body FROM outbox WHERE kind IN ('clip', 'photo') ORDER BY id LIMIT $limit")
+    fun peekClips(limit: Int = 1000): List<Item> = query("SELECT id, kind, body FROM outbox WHERE kind IN ('clip', 'photo') ORDER BY id LIMIT $limit")
 
     private fun query(sql: String): List<Item> {
         val out = ArrayList<Item>()

@@ -91,7 +91,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                   color: Color(0xFF4B5563),
                   background: Color(0xFFEFEBE6),
                   text: 'Recorded during your SOS, 30 seconds each. They are locked on this phone: only this phone can '
-                      'play them, and they are deleted after 30 days or when you log out.',
+                      'play them, only in your account. They are deleted after 30 days.',
                 ),
                 const SizedBox(height: 16),
                 if (_error != null)
