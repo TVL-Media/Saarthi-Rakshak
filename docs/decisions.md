@@ -199,3 +199,7 @@ Short record of what was decided and why. Add new decisions at the top.
 ## Check-in "stopped too long": 5 minutes (17 Dec 2026, owner's request)
 - Asked only after the vehicle has not moved for 5 minutes (was 3). The value is the admin setting "stopped too long": it must be set to 5 in the admin panel; the app uses 5 only when the server sends none.
 - After "I'm fine" the same question waits 10 minutes; after an unanswered check-in at least 5 minutes. Before, an unanswered one came back as soon as its 2-minute reply time ended, and guardians were alerted each time.
+
+## Guardian requests wait in the app (17 Dec 2026, owner's request)
+- A request to be someone's guardian was sent once (SMS / push) and lost if missed. The app now asks the server for unanswered requests to the user's own number (`GET /v1/guardian-requests`) on opening, and shows Accept / Decline on Home, Guardians and Notifications until answered.
+- These do not expire, and also reach someone who joins after the request was sent. The web link still works for 7 days only, because anyone holding a link can answer it; in the app the number is checked by OTP.

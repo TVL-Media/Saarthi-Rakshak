@@ -122,6 +122,17 @@ A number that declined can't be invited again by the same user. Guardians can't 
 The invite SMS has the link `GUARDIAN_WEB_URL/i/<code>`, valid 7 days; a resend or a shared link (`invite-link`) makes a
 new link and the old one stops working. Until Part B, the SMS is only printed in the server console (number masked).
 
+Requests from others to this user ("be my guardian"), for the app (login needed):
+
+| Call | Reply |
+| --- | --- |
+| `GET /v1/guardian-requests` | `[{ id, fromName, invitedAt }]`, newest first; `fromName` can be null |
+| `POST /v1/guardian-requests/:id/accept` | `204` |
+| `POST /v1/guardian-requests/:id/decline` | `204` |
+
+Matched by the user's own number. A request stays until it is answered or taken back: it does not expire with the link,
+and is there for someone who joins after it was sent. Already answered or taken back → `not_found`.
+
 Used by the guardian's invite page (no login):
 
 | Call | Reply |

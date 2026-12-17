@@ -14,6 +14,7 @@ import '../daily/daily_location_screen.dart';
 import '../vault/vault_screen.dart';
 import '../../widgets/format.dart';
 import '../fakecall/fake_call_screen.dart';
+import '../guardians/guardian_requests.dart';
 import '../history/history_screen.dart';
 import '../journey/journey_on_screen.dart';
 import '../journey/start_journey_screen.dart';
@@ -115,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   tooltip: 'Notifications',
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
                 ),
-                if (state.hasUnreadNotices)
+                if (state.hasUnreadNotices || state.guardianRequests.isNotEmpty)
                   Positioned(
                     right: 10,
                     top: 9,
@@ -179,6 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 text: 'Journey on. Tap to open.',
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JourneyOnScreen(journeyId: engine.journeyId!))),
               ),
+            const GuardianRequests(),
             _StatusCard(
               protected: protected,
               guardians: active,

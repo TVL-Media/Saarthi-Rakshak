@@ -271,6 +271,19 @@ export const InviteLinkResponse = z.object({
   text: z.string(),
 });
 
+/**
+ * GET /v1/guardian-requests — people who asked this user to be their guardian and have no answer
+ * yet (matched by the user's own phone number). They stay here until answered: unlike the link,
+ * they do not expire. POST /v1/guardian-requests/:id/accept or /decline answers one.
+ */
+export const GuardianRequest = z.object({
+  id: Id,
+  /** Name of the person asking; null if they have not set one. */
+  fromName: z.string().nullable(),
+  /** When it was last sent. */
+  invitedAt: DateTime,
+});
+
 /** GET /g/i/:code (guardian, no login) */
 export const InviteInfo = z.object({
   /** First name of the person who invited them. */
@@ -681,6 +694,7 @@ export type DeviceRequest = z.infer<typeof DeviceRequest>;
 export type Guardian = z.infer<typeof Guardian>;
 export type AddGuardianRequest = z.infer<typeof AddGuardianRequest>;
 export type UpdateGuardianRequest = z.infer<typeof UpdateGuardianRequest>;
+export type GuardianRequest = z.infer<typeof GuardianRequest>;
 export type InviteInfo = z.infer<typeof InviteInfo>;
 export type InviteLinkResponse = z.infer<typeof InviteLinkResponse>;
 export type StartSosRequest = z.infer<typeof StartSosRequest>;

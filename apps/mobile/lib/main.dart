@@ -102,11 +102,14 @@ class _RootState extends State<_Root> {
   Route<void>? _checkinRoute;
   String? _checkinId;
   late final AppState _state = AppScope.read(context);
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     final state = _state;
+    // Back in the app: a guardian request may have come (or been answered by its link) meanwhile.
+    _lifecycle = AppLifecycleListener(onResume: () => state.refreshGuardianRequests().ignore());
     state.launchAction.addListener(_onLaunch);
     state.checkinAlert.addListener(_onCheckin);
     if (firebaseReady) {
@@ -137,6 +140,7 @@ class _RootState extends State<_Root> {
     final state = _state;
     state.launchAction.removeListener(_onLaunch);
     state.checkinAlert.removeListener(_onCheckin);
+    _lifecycle.dispose();
     _push?.cancel();
     _opened?.cancel();
     super.dispose();
@@ -205,6 +209,7 @@ class _RootState extends State<_Root> {
   /// Push while the app is open: show it as a message (closed apps get the system notification).
   void _onPush(RemoteMessage m) {
     _keepNotice(m);
+    if (m.data['type'] == 'guardian_alert' && m.data['kind'] == 'invite') _state.refreshGuardianRequests().ignore();
     final ctx = navigatorKey.currentContext;
     final title = m.notification?.title;
     if (ctx == null || title == null) return;

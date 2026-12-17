@@ -218,6 +218,73 @@ describe('Share invite link (user shares it by any app)', () => {
   });
 });
 
+describe('Requests waiting in the app (guardian side, logged in)', () => {
+  const guardianPhone = '+919800000001';
+  type Request = { id: string; fromName: string | null; invitedAt: string };
+  const requestsOf = async (t: string) =>
+    (await api().get('/v1/guardian-requests').set(bearer(t)).expect(200)).body as Request[];
+  const answer = (t: string, id: string, how: 'accept' | 'decline') =>
+    api().post(`/v1/guardian-requests/${id}/${how}`).set(bearer(t));
+  const statusNow = async () =>
+    ((await api().get('/v1/guardians').set(bearer(token)).expect(200)).body as Guardian[])[0]
+      .status;
+
+  it('waits for someone who joins later, also after the link expired, until they accept', async () => {
+    await add('Ravi', phoneOf(1)).expect(201);
+    await ctx.db
+      .updateTable('guardians')
+      .set({ invite_expires_at: new Date(Date.now() - 1000) })
+      .execute();
+    const ravi = await appUser(ctx, guardianPhone);
+
+    const waiting = await requestsOf(ravi.token);
+    expect(waiting).toEqual([
+      {
+        id: expect.any(String) as unknown,
+        fromName: 'Priya Sharma',
+        invitedAt: expect.any(String) as unknown,
+      },
+    ]);
+    expect(await requestsOf(ravi.token)).toHaveLength(1); // looking does not use it up
+
+    await answer(ravi.token, waiting[0].id, 'accept').expect(204);
+    expect(await statusNow()).toBe('accepted');
+    expect(await requestsOf(ravi.token)).toEqual([]);
+    await answer(ravi.token, waiting[0].id, 'decline').expect(404);
+    expect(await statusNow()).toBe('accepted');
+  });
+
+  it('decline deletes the number and stops new invites, like the link', async () => {
+    await add('Ravi', phoneOf(1)).expect(201);
+    const ravi = await appUser(ctx, guardianPhone);
+    await answer(ravi.token, (await requestsOf(ravi.token))[0].id, 'decline').expect(204);
+    const row = await ctx.db.selectFrom('guardians').selectAll().executeTakeFirstOrThrow();
+    expect(row).toMatchObject({ invite_status: 'declined', phone: null });
+    await add('Ravi', phoneOf(1)).expect(400);
+  });
+
+  it('only the person with that number sees or answers it; login needed', async () => {
+    const res = await add('Ravi', phoneOf(1)).expect(201);
+    const id = (res.body as Guardian).id;
+    const other = await appUser(ctx, '+919812399999');
+    expect(await requestsOf(other.token)).toEqual([]);
+    await answer(other.token, id, 'accept').expect(404);
+    await answer(token, id, 'accept').expect(404); // not by the person who asked either
+    await api().get('/v1/guardian-requests').expect(401);
+    expect(await statusNow()).toBe('pending');
+  });
+
+  it('is gone when the asker removes the guardian', async () => {
+    const res = await add('Ravi', phoneOf(1)).expect(201);
+    const ravi = await appUser(ctx, guardianPhone);
+    await api()
+      .delete(`/v1/guardians/${(res.body as Guardian).id}`)
+      .set(bearer(token))
+      .expect(204);
+    expect(await requestsOf(ravi.token)).toEqual([]);
+  });
+});
+
 describe('Invite link (guardian side, no login)', () => {
   beforeEach(async () => {
     await add('Ravi', phoneOf(1)).expect(201);

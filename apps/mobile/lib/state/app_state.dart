@@ -38,6 +38,10 @@ class AppState extends ChangeNotifier {
   Stage stage = Stage.loading;
   Me? me;
   List<Guardian> guardians = const [];
+
+  /// People who asked this user to be their guardian and wait for an answer. Read from the server
+  /// each time the app opens, so a missed notification or link never loses one.
+  List<GuardianRequest> guardianRequests = const [];
   EngineState engineState = EngineState.idle;
   StreamSubscription<EngineEvent>? _events;
 
@@ -507,7 +511,33 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshGuardianRequests() async {
+    final user = me?.id;
+    if (user == null) return;
+    try {
+      final found = await api.guardianRequests();
+      if (me?.id != user) return; // logged out meanwhile
+      guardianRequests = found;
+      notifyListeners();
+    } catch (_) {
+      // Offline, or an older server without this: keep what is shown.
+    }
+  }
+
+  Future<void> answerGuardianRequest(GuardianRequest r, {required bool accept}) async {
+    try {
+      await api.answerGuardianRequest(r.id, accept: accept);
+    } on ApiException catch (e) {
+      // Already answered with the link, or taken back: it must not stay on the screen.
+      if (e.code == 'not_found') await refreshGuardianRequests();
+      rethrow;
+    }
+    guardianRequests = guardianRequests.where((o) => o.id != r.id).toList();
+    notifyListeners();
+  }
+
   Future<void> refreshGuardians({bool quiet = false}) async {
+    unawaited(refreshGuardianRequests());
     try {
       guardians = await api.guardians();
       await engine.cacheGuardians(guardians);
@@ -594,6 +624,7 @@ class AppState extends ChangeNotifier {
     api.token = null;
     me = null;
     guardians = const [];
+    guardianRequests = const [];
     openSos = null;
     stoppingSosId = null;
     try {

@@ -247,6 +247,13 @@ class ApiClient {
 
   Future<void> removeGuardian(String id) => _call('DELETE', '/v1/guardians/$id');
 
+  /// People waiting for this user's answer to "be my guardian" (they stay until answered).
+  Future<List<GuardianRequest>> guardianRequests() async =>
+      (await _call('GET', '/v1/guardian-requests') as List).map((g) => GuardianRequest.fromJson(_obj(g))).toList();
+
+  Future<void> answerGuardianRequest(String id, {required bool accept}) =>
+      _call('POST', '/v1/guardian-requests/$id/${accept ? 'accept' : 'decline'}');
+
   // ---- A4 SOS ---------------------------------------------------------------------------------
 
   Future<Sos> sos(String id) async => Sos.fromJson(_obj(await _call('GET', '/v1/sos/$id')));

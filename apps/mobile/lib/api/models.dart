@@ -63,6 +63,21 @@ class Me {
       );
 }
 
+/// Someone who asked this user to be their guardian and has no answer yet.
+class GuardianRequest {
+  GuardianRequest({required this.id, required this.fromName, required this.invitedAt});
+
+  final String id;
+  final String? fromName;
+  final DateTime invitedAt;
+
+  factory GuardianRequest.fromJson(Map<String, dynamic> j) => GuardianRequest(
+        id: j['id'] as String,
+        fromName: _str(j['fromName']),
+        invitedAt: DateTime.parse(j['invitedAt'] as String).toLocal(),
+      );
+}
+
 class Guardian {
   Guardian({
     required this.id,
