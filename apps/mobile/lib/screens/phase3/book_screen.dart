@@ -9,6 +9,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/place_search_sheet.dart';
 import 'bookings_screen.dart';
+import 'nearby_screen.dart';
 import 'phase3_common.dart';
 
 /// Book a Rakshak: pick the service, the time and the place, then send the request.
@@ -174,46 +175,41 @@ class _BookScreenState extends State<BookScreen> {
 
   Widget _form(List<ServiceType> services, List<SavedPlace> places) {
     final end = _startAt.add(Duration(hours: _hours));
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
-      const SectionLabel('Service'),
-      for (final s in services)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: AppCard(
-            onTap: () => setState(() => _service = s),
-            color: _service?.id == s.id ? AppColors.redSoft : null,
-            child: Row(children: [
-              Icon(_service?.id == s.id ? Icons.radio_button_checked : Icons.radio_button_off,
-                  color: _service?.id == s.id ? AppColors.red : AppColors.muted),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.name, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-                  if (s.description.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(s.description, style: const TextStyle(color: AppColors.muted, height: 1.35)),
-                    ),
-                ]),
-              ),
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+      const Text('Send a request first. You get a quote to accept before anything is confirmed.',
+          style: TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4)),
+      const SizedBox(height: 18),
+      const Text('Choose a service', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 10),
+      MenuGroup(children: [
+        for (final s in services)
+          MenuRow(
+            key: ValueKey('service-${s.id}'),
+            icon: _serviceIcon(s.name),
+            title: s.name,
+            subtitle: s.description.isEmpty ? null : s.description,
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (_service?.id == s.id) const StatusPill('Selected', color: AppColors.green),
+              const SizedBox(width: 6),
+              const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
             ]),
+            onTap: () => setState(() => _service = s),
           ),
-        ),
-      const SizedBox(height: 12),
-      const SectionLabel('When'),
+      ]),
+      const SizedBox(height: 4),
+      const FormLabel('Date'),
       Row(children: [
-        Expanded(child: OutlinedButton.icon(onPressed: _pickDate, icon: const Icon(Icons.calendar_today_outlined, size: 18), label: Text(_dayText(_date)))),
-        const SizedBox(width: 10),
-        Expanded(child: OutlinedButton.icon(onPressed: _pickTime, icon: const Icon(Icons.schedule, size: 18), label: Text(_start.format(context)))),
+        Expanded(child: _pickBox(_dayText(_date), Icons.calendar_today_outlined, _pickDate)),
+        const SizedBox(width: 12),
+        Expanded(child: _pickBox(_start.format(context), Icons.schedule, _pickTime)),
       ]),
       const SizedBox(height: 10),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final h in const [1, 2, 3, 4, 8]) PillChoice(label: '$h h', selected: h == _hours, onSelected: (_) => setState(() => _hours = h)),
       ]),
       const SizedBox(height: 6),
-      Text('From ${windowText(_startAt, end)}', style: const TextStyle(color: AppColors.muted, fontSize: 13.5)),
-      const SizedBox(height: 18),
-      const SectionLabel('Where'),
+      Text('From ${windowText(_startAt, end)}', style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+      const FormLabel('Where'),
       Wrap(spacing: 8, runSpacing: 8, children: [
         PillChoice(
           label: _locating ? 'Finding you…' : 'My current location',
@@ -251,8 +247,7 @@ class _BookScreenState extends State<BookScreen> {
           padding: EdgeInsets.only(top: 8),
           child: Text('Tip: save Home and Work in Saved Places to pick them here, or search any place.', style: TextStyle(color: AppColors.muted, fontSize: 13.5)),
         ),
-      const SizedBox(height: 18),
-      const SectionLabel('Notes for the Rakshak (optional)'),
+      const FormLabel('Notes (optional)'),
       TextField(
         controller: _notes,
         maxLength: 300,
@@ -264,15 +259,35 @@ class _BookScreenState extends State<BookScreen> {
         const SizedBox(height: 8),
         NoticeBox(text: _error!, icon: Icons.error_outline, color: AppColors.redDark, background: AppColors.redSoft),
       ],
+      const SizedBox(height: 14),
+      OutlinedButton(
+        key: const Key('see-nearby'),
+        onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const NearbyScreen())),
+        child: const Text('See Rakshaks near you'),
+      ),
       const SizedBox(height: 12),
       BusyButton(label: 'Send request', onPressed: _send),
-      const SizedBox(height: 10),
-      const Text(
-        'This sends a request. You will get a quote to accept before anything is confirmed.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.4),
-      ),
     ]);
+  }
+
+  Widget _pickBox(String text, IconData icon, VoidCallback onTap) => InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: InputDecorator(
+          decoration: const InputDecoration(),
+          child: Row(children: [
+            Expanded(child: Text(text, style: const TextStyle(fontSize: 16))),
+            Icon(icon, size: 18, color: AppColors.muted),
+          ]),
+        ),
+      );
+
+  IconData _serviceIcon(String name) {
+    final n = name.toLowerCase();
+    if (n.contains('guard')) return Icons.shield_outlined;
+    if (n.contains('check') || n.contains('loved')) return Icons.favorite_border;
+    if (n.contains('chhupa') || n.contains('discreet')) return Icons.visibility_outlined;
+    return Icons.person_outline;
   }
 
   String _dayText(DateTime d) {

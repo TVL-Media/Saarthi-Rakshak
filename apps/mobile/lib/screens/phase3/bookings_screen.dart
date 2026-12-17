@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../api/phase3_api.dart';
 import '../../state/app_state.dart';
@@ -21,6 +22,7 @@ class BookingsScreen extends StatefulWidget {
 class _BookingsScreenState extends State<BookingsScreen> {
   late final AppState _state = AppScope.read(context);
   late Future<List<Booking>> _future = _state.api.bookings();
+  bool _active = true;
 
   Future<void> _reload() async {
     final f = _state.api.bookings();
@@ -45,46 +47,60 @@ class _BookingsScreenState extends State<BookingsScreen> {
             if (snap.hasError) {
               return phase3Unavailable(snap.error!) ? NotAvailableYet(onRetry: _reload) : LoadFailed(error: snap.error!, onRetry: _reload);
             }
-            final list = snap.data!;
-            return RefreshIndicator(
-              onRefresh: _reload,
-              child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
-                FilledButton.icon(
-                  onPressed: () => _open(const BookScreen()),
-                  icon: const Icon(Icons.add_task),
-                  label: const Text('Book a Rakshak'),
-                ),
-                const SizedBox(height: 18),
-                if (list.isEmpty)
-                  const EmptyState(icon: Icons.event_available_outlined, text: 'No bookings yet. Book a Rakshak for a visit, a guard or a check on a loved one.')
-                else ...[
-                  const SectionLabel('Your bookings'),
-                  for (final b in list)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: AppCard(
-                        onTap: () => _open(BookingDetailScreen(booking: b)),
-                        child: Row(children: [
-                          IconTile(b.finished ? Icons.event_available_outlined : Icons.event_outlined, size: 44),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(b.serviceName, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 2),
-                              Text(windowText(b.windowStart, b.windowEnd), style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+            final all = snap.data!;
+            final list = all.where((b) => b.finished == !_active).toList();
+            return Column(children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), physics: const AlwaysScrollableScrollPhysics(), children: [
+                    Row(children: [
+                      PillChoice(key: const Key('bookings-active'), label: 'Active', selected: _active, onSelected: (_) => setState(() => _active = true)),
+                      const SizedBox(width: 8),
+                      PillChoice(key: const Key('bookings-past'), label: 'Past', selected: !_active, onSelected: (_) => setState(() => _active = false)),
+                    ]),
+                    const SizedBox(height: 14),
+                    if (list.isEmpty)
+                      EmptyState(
+                        icon: Icons.event_available_outlined,
+                        text: _active
+                            ? 'No bookings yet. Book a Rakshak for a visit, a guard or a check on a loved one.'
+                            : 'No past bookings.',
+                      )
+                    else
+                      MenuGroup(children: [
+                        for (final b in list)
+                          MenuRow(
+                            icon: _serviceIcon(b.serviceName),
+                            title: b.serviceName,
+                            subtitle: windowText(b.windowStart, b.windowEnd),
+                            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                              StatusPill(statusLabel(b.status), color: statusColor(b.status)),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
                             ]),
+                            onTap: () => _open(BookingDetailScreen(booking: b)),
                           ),
-                          const SizedBox(width: 8),
-                          StatusPill(statusLabel(b.status), color: statusColor(b.status)),
-                        ]),
-                      ),
-                    ),
-                ],
-              ]),
-            );
+                      ]),
+                  ]),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: FilledButton(onPressed: () => _open(const BookScreen()), child: const Text('Book a Rakshak')),
+              ),
+            ]);
           },
         ),
       );
+}
+
+IconData _serviceIcon(String name) {
+  final n = name.toLowerCase();
+  if (n.contains('guard')) return Icons.shield_outlined;
+  if (n.contains('check') || n.contains('loved')) return Icons.favorite_border;
+  if (n.contains('chhupa') || n.contains('discreet')) return Icons.visibility_outlined;
+  return Icons.shield_outlined;
 }
 
 /// One booking: where it stands, the quote to accept, the Rakshak, and the history.
@@ -174,126 +190,126 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with WidgetsB
     final b = _b;
     final matching = b.matching;
     final searching = !b.finished && b.rakshak == null && matching != null && matching.state != 'no_match' && (b.status == 'requested' || b.status == 'confirmed');
+    final quoted = b.status == 'quoted' && b.quote != null;
     return Scaffold(
-      appBar: AppBar(title: Text(b.serviceName)),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), physics: const AlwaysScrollableScrollPhysics(), children: [
-          AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(statusLabel(b.status), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
-                StatusPill(statusLabel(b.status), color: statusColor(b.status)),
-              ]),
-              const SizedBox(height: 12),
-              _line(Icons.schedule, windowText(b.windowStart, b.windowEnd)),
-              if (b.placeLabel.isNotEmpty) _line(Icons.place_outlined, b.placeLabel),
-              if (b.notes != null && b.notes!.isNotEmpty) _line(Icons.notes, b.notes!),
-            ]),
-          ),
-          // The request is sent; a Rakshak is found and a quote sent by our team (no Rakshak app yet),
-          // which can take a while. A clear "sent" message, not a spinner that never stops.
-          if (searching) ...[
-            const SizedBox(height: 14),
-            AppCard(
-              key: const Key('booking-sent'),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.check_circle, color: AppColors.green, size: 26),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Request sent', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                    SizedBox(height: 4),
-                    Text(
-                      'We are finding a Rakshak for this time and will send you a quote to accept. '
-                      'You will get a notification, so you can close this screen. Pull down to check for updates.',
-                      style: TextStyle(color: AppColors.muted, height: 1.4),
-                    ),
-                  ]),
+      appBar: AppBar(title: const Text('Booking details')),
+      body: Column(children: [
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), physics: const AlwaysScrollableScrollPhysics(), children: [
+              if (quoted)
+                const NoticeBox(
+                  text: 'Your quote is ready. Please check it before you accept.',
+                  icon: Icons.description_outlined,
+                  color: AppColors.ink,
+                  background: AppColors.redSoft,
+                )
+              else
+                Row(children: [
+                  StatusPill(statusLabel(b.status), color: statusColor(b.status)),
+                ]),
+              const SizedBox(height: 14),
+              MenuGroup(children: [
+                MenuRow(icon: _serviceIcon(b.serviceName), title: b.serviceName, subtitle: b.placeLabel.isEmpty ? null : b.placeLabel, trailing: const SizedBox.shrink()),
+                MenuRow(
+                  icon: Icons.calendar_today_outlined,
+                  title: DateFormat('EEEE, d MMMM').format(b.windowStart.toLocal()),
+                  subtitle: windowText(b.windowStart, b.windowEnd),
+                  trailing: const SizedBox.shrink(),
                 ),
-              ]),
-            ),
-          ],
-          if (!b.finished && matching?.state == 'no_match') ...[
-            const SizedBox(height: 14),
-            NoticeBox(text: matching?.message ?? 'No Rakshak is free for this time yet. We will keep trying and tell you.'),
-          ],
-          if (b.rakshak != null) ...[
-            const SizedBox(height: 14),
-            AppCard(
-              child: Row(children: [
-                Initials(b.rakshak!.firstName, size: 48),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(b.rakshak!.firstName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                    const Text('Your verified Rakshak', style: TextStyle(color: AppColors.muted)),
-                  ]),
-                ),
-                if (b.rakshak!.etaMinutes != null && !b.finished) StatusPill('~${b.rakshak!.etaMinutes} min', color: AppColors.green),
-              ]),
-            ),
-          ],
-          if (b.status == 'quoted' && b.quote != null) ...[
-            const SizedBox(height: 14),
-            AppCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const SectionLabel('Quote'),
-                Text(money(b.quote!.amountPaise), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-                if (b.quote!.note != null && b.quote!.note!.isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(top: 6), child: Text(b.quote!.note!, style: const TextStyle(height: 1.4))),
-                if (b.quote!.expiresAt != null)
+                if (b.rakshak != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text('Valid until ${dateTime(b.quote!.expiresAt!)}', style: const TextStyle(color: AppColors.muted, fontSize: 13.5)),
-                  ),
-                const SizedBox(height: 14),
-                BusyButton(label: 'Accept quote', onPressed: () => _act(() => _state.api.acceptQuote(b.id))),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: () => _act(() => _state.api.declineQuote(b.id)),
-                  child: const Text('Decline'),
-                ),
-              ]),
-            ),
-          ],
-          if (b.history.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            const SectionLabel('History'),
-            AppCard(
-              child: Column(children: [
-                for (var i = 0; i < b.history.length; i++)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: i == b.history.length - 1 ? 0 : 12),
+                    padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
                     child: Row(children: [
-                      Icon(Icons.circle, size: 10, color: statusColor(b.history[i].status)),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(statusLabel(b.history[i].status), style: const TextStyle(fontWeight: FontWeight.w600))),
-                      Text(dateTime(b.history[i].at), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                      Initials(b.rakshak!.firstName, size: 46),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(b.rakshak!.firstName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                          const Text('Your verified Rakshak', style: TextStyle(color: AppColors.muted, fontSize: 14.5)),
+                        ]),
+                      ),
+                      if (b.rakshak!.etaMinutes != null && !b.finished)
+                        StatusPill('~${b.rakshak!.etaMinutes} min', color: AppColors.green)
+                      else
+                        const StatusPill('Verified', color: AppColors.green),
                     ]),
                   ),
+                if (quoted || b.quote != null)
+                  MenuRow(
+                    icon: Icons.description_outlined,
+                    title: 'Quote amount',
+                    subtitle: b.quote?.note != null && b.quote!.note!.isNotEmpty ? b.quote!.note! : 'Set by the team for this request',
+                    trailing: Text(b.quote == null ? 'Shown here' : money(b.quote!.amountPaise),
+                        style: TextStyle(fontSize: b.quote == null ? 15 : 19, fontWeight: b.quote == null ? FontWeight.w400 : FontWeight.w800, color: b.quote == null ? AppColors.muted : AppColors.ink)),
+                  ),
+                if (b.notes != null && b.notes!.isNotEmpty)
+                  MenuRow(icon: Icons.notes, title: 'Notes', subtitle: b.notes!, trailing: const SizedBox.shrink()),
               ]),
-            ),
-          ],
-          if (!b.finished && b.canCancel) ...[
-            const SizedBox(height: 20),
-            OutlinedButton(
-              onPressed: _cancel,
-              style: OutlinedButton.styleFrom(foregroundColor: AppColors.redDark),
-              child: const Text('Cancel booking'),
-            ),
-          ],
-        ]),
-      ),
+              if (quoted && b.quote!.expiresAt != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, left: 4),
+                  child: Text('Valid until ${dateTime(b.quote!.expiresAt!)}', style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+                ),
+              // The request is sent; a Rakshak is found and a quote sent by our team (no Rakshak app yet),
+              // which can take a while. A clear "sent" message, not a spinner that never stops.
+              if (searching) ...[
+                const SizedBox(height: 14),
+                const NoticeBox(
+                  key: Key('booking-sent'),
+                  text: 'Request sent. We are finding a Rakshak for this time and will send you a quote to accept. '
+                      'You will get a notification, so you can close this screen. Pull down to check for updates.',
+                  icon: Icons.check_circle_outline,
+                  color: AppColors.green,
+                  background: AppColors.greenSoft,
+                ),
+              ],
+              if (!b.finished && matching?.state == 'no_match') ...[
+                const SizedBox(height: 14),
+                NoticeBox(text: matching?.message ?? 'No Rakshak is free for this time yet. We will keep trying and tell you.'),
+              ],
+              if (b.history.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                AppCard(
+                  child: Column(children: [
+                    for (var i = 0; i < b.history.length; i++)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: i == b.history.length - 1 ? 0 : 14),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Padding(padding: EdgeInsets.only(top: 5), child: Icon(Icons.circle, size: 11, color: AppColors.red)),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(statusLabel(b.history[i].status), style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
+                              Text(dateTime(b.history[i].at), style: const TextStyle(color: AppColors.muted, fontSize: 14.5)),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                  ]),
+                ),
+              ],
+            ]),
+          ),
+        ),
+        if (quoted || (!b.finished && b.canCancel))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (quoted) ...[
+                BusyButton(label: 'Accept quote', onPressed: () => _act(() => _state.api.acceptQuote(b.id))),
+                const SizedBox(height: 8),
+                OutlinedButton(onPressed: () => _act(() => _state.api.declineQuote(b.id)), child: const Text('Decline')),
+              ],
+              if (!b.finished && b.canCancel)
+                TextButton(
+                  onPressed: _cancel,
+                  child: const Text('Cancel booking', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w700, fontSize: 17)),
+                ),
+            ]),
+          ),
+      ]),
     );
   }
-
-  Widget _line(IconData icon, String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 19, color: AppColors.muted),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 15.5, height: 1.35))),
-        ]),
-      );
 }

@@ -81,6 +81,20 @@ flutter:
 
   assets:
     - assets/images/logo.png
+    - assets/images/onb_photo1.jpg
+    - assets/images/onb_photo2.jpg
+    - assets/images/women_hero.jpg
+
+  # Helvetica-style font (Liberation Sans: same shapes and widths, free licence). Android has no
+  # Helvetica, so it is shipped with the app. Swap these files for licensed Helvetica to use the real one.
+  fonts:
+    - family: Helvetica
+      fonts:
+        - asset: assets/fonts/LiberationSans-Regular.ttf
+        - asset: assets/fonts/LiberationSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/LiberationSans-Italic.ttf
+          style: italic
 
   # To add assets to your application, add an assets section, like this:
   # assets:

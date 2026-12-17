@@ -10,7 +10,8 @@ import 'vault_screen.dart';
 
 /// A password box with a show / hide eye.
 class PasswordField extends StatefulWidget {
-  const PasswordField({super.key, required this.controller, required this.label, this.onSubmitted, this.autofocus = false});
+  const PasswordField({super.key, required this.controller, required this.label, this.onSubmitted, this.autofocus = false, this.hint});
+  final String? hint;
   final TextEditingController controller;
   final String label;
   final ValueChanged<String>? onSubmitted;
@@ -24,23 +25,25 @@ class _PasswordFieldState extends State<PasswordField> {
   bool _show = false;
 
   @override
-  Widget build(BuildContext context) => TextField(
-        controller: widget.controller,
-        obscureText: !_show,
-        autocorrect: false,
-        enableSuggestions: false,
-        autofocus: widget.autofocus,
-        onSubmitted: widget.onSubmitted,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          prefixIcon: const Icon(Icons.lock_outline),
-          suffixIcon: IconButton(
-            tooltip: _show ? 'Hide password' : 'Show password',
-            icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-            onPressed: () => setState(() => _show = !_show),
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FormLabel(widget.label),
+        TextField(
+          controller: widget.controller,
+          obscureText: !_show,
+          autocorrect: false,
+          enableSuggestions: false,
+          autofocus: widget.autofocus,
+          onSubmitted: widget.onSubmitted,
+          decoration: InputDecoration(
+            hintText: widget.hint ?? 'Enter your password',
+            suffixIcon: IconButton(
+              tooltip: _show ? 'Hide password' : 'Show password',
+              icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+              onPressed: () => setState(() => _show = !_show),
+            ),
           ),
         ),
-      );
+      ]);
 }
 
 /// Asks for the Mere Saboot password (e.g. before sharing evidence). Null if cancelled.
@@ -101,34 +104,48 @@ class _ResetConfirmDialogState extends State<_ResetConfirmDialog> {
     final n = widget.items;
     // Any case: the phone keyboard may not type capitals.
     final ok = _typed.text.trim().toUpperCase() == 'RESET';
-    return AlertDialog(
-      title: const Text('Reset Mere Saboot?'),
-      content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(
-            'Your $n item${n == 1 ? '' : 's'} will be deleted for good. They cannot be opened without the old '
-            'password, not even by us. Items protected from deletion stay locked and hidden, and are deleted when '
-            'their protection ends.\n\nType RESET to confirm.',
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('reset-confirm'),
-            controller: _typed,
-            autofocus: true,
-            textCapitalization: TextCapitalization.characters,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(hintText: 'RESET'),
-          ),
-        ]),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.red),
-          onPressed: ok ? () => Navigator.pop(context, true) : null,
-          child: const Text('Reset'),
+    return Scaffold(
+      appBar: AppBar(title: const Text('Reset Mere Saboot')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 40, 20, 16), children: [
+            Center(
+              child: Container(
+                width: 104,
+                height: 104,
+                decoration: BoxDecoration(color: AppColors.redSoft, borderRadius: BorderRadius.circular(28)),
+                child: const Icon(Icons.warning_amber_rounded, size: 48, color: AppColors.red),
+              ),
+            ),
+            const SizedBox(height: 22),
+            const Text('This deletes your evidence', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, height: 1.15)),
+            const SizedBox(height: 10),
+            Text(
+              'Your $n item${n == 1 ? '' : 's'} will be deleted for good. You can set a new password, but they cannot be opened without the old '
+              'one, not even by us. Items protected from deletion stay locked and hidden until their protection ends.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4),
+            ),
+            const SizedBox(height: 36),
+            const FormLabel('Confirm'),
+            TextField(
+              key: const Key('reset-confirm'),
+              controller: _typed,
+              textCapitalization: TextCapitalization.characters,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(hintText: 'Type RESET to confirm'),
+            ),
+          ]),
         ),
-      ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            FilledButton(onPressed: ok ? () => Navigator.pop(context, true) : null, child: const Text('Reset Mere Saboot')),
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep my evidence')),
+          ]),
+        ),
+      ]),
     );
   }
 }
@@ -185,32 +202,58 @@ class _VaultSetupViewState extends State<VaultSetupView> {
     }
   }
 
+  bool _understood = false;
+
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 32), children: [
-        const VaultHero(),
-        const SizedBox(height: 20),
-        ScreenTitle(widget.startOver ? 'Start a new vault' : 'Set a password',
-            subtitle: 'You will enter it every time you open Mere Saboot.'),
-        const SizedBox(height: 16),
-        PasswordField(controller: _password, label: 'Password'),
-        const SizedBox(height: 12),
-        PasswordField(controller: _again, label: 'Type it again', onSubmitted: (_) => _save()),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          key: const Key('setup-fingerprint'),
-          contentPadding: EdgeInsets.zero,
-          value: _fingerprint,
-          onChanged: (v) => setState(() => _fingerprint = v),
-          title: const Text('Also open with fingerprint', style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: const Text('On this phone. The password always works too.'),
+  Widget build(BuildContext context) => Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+            Text(widget.startOver ? 'Start a new vault. Your evidence, encrypted on your phone. Only you can open it.' : 'Your evidence, encrypted on your phone. Only you can open it.',
+                style: const TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4)),
+            PasswordField(controller: _password, label: 'Set a password', hint: 'Enter a password'),
+            PasswordField(controller: _again, label: 'Type it again', hint: 'Enter the same password', onSubmitted: (_) => _save()),
+            const SizedBox(height: 14),
+            AppCard(
+              padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+              child: Row(children: [
+                const IconTile(Icons.fingerprint, size: 46),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Open with fingerprint', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    Text('Your password always works too', style: TextStyle(fontSize: 14.5, color: AppColors.muted)),
+                  ]),
+                ),
+                Switch(key: const Key('setup-fingerprint'), value: _fingerprint, onChanged: (v) => setState(() => _fingerprint = v)),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            const NoticeBox(
+              text: 'If you forget your password, nobody can open your evidence. Not even Sarthi Rakshak. A longer password is harder for others to guess.',
+              icon: Icons.warning_amber_rounded,
+              color: AppColors.ink,
+              background: AppColors.redSoft,
+            ),
+            CheckboxListTile(
+              key: const Key('vault-understand'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _understood,
+              onChanged: (v) => setState(() => _understood = v ?? false),
+              title: const Text('I understand.'),
+            ),
+            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(_error!, key: const Key('vault-error'), style: const TextStyle(color: AppColors.red))),
+          ]),
         ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, key: const Key('vault-error'), style: const TextStyle(color: AppColors.red))),
-        const SizedBox(height: 8),
-        BusyButton(label: widget.startOver ? 'Start new vault' : 'Set password', onPressed: _save),
-        const SizedBox(height: 14),
-        const NoticeBox(
-          text: 'Remember this password. If you forget it, nobody can open your evidence, not even Sarthi Rakshak. '
-              'A longer password is harder for others to guess.',
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: BusyButton(label: widget.startOver ? 'Start new vault' : 'Set password', onPressed: () async {
+            if (!_understood) {
+              setState(() => _error = 'Tick "I understand" to continue.');
+              return;
+            }
+            await _save();
+          }),
         ),
       ]);
 }
@@ -351,18 +394,21 @@ class _VaultUnlockViewState extends State<VaultUnlockView> {
 
   /// The user must type RESET: this deletes evidence for good.
   Future<bool> _confirmReset(int items) async =>
-      await showDialog<bool>(context: context, builder: (_) => _ResetConfirmDialog(items: items)) == true;
+      await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => _ResetConfirmDialog(items: items))) == true;
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(20, 24, 20, 24), children: [
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(20, 40, 20, 24), children: [
         const VaultHero(),
-        const SizedBox(height: 24),
-        const ScreenTitle('Enter your password'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 22),
+        const Text('Your evidence is locked', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        Text(_fingerprint ? 'Open it with your fingerprint or password.' : 'Open it with your password.',
+            textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, color: AppColors.muted)),
+        const SizedBox(height: 40),
         PasswordField(controller: _password, label: 'Password', onSubmitted: (_) => _open()),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, key: const Key('vault-error'), style: const TextStyle(color: AppColors.red))),
-        const SizedBox(height: 20),
-        BusyButton(label: 'Open', icon: Icons.lock_open_outlined, onPressed: _open),
+        const SizedBox(height: 16),
+        BusyButton(label: 'Open', onPressed: _open),
         if (_fingerprint) ...[
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -373,7 +419,7 @@ class _VaultUnlockViewState extends State<VaultUnlockView> {
           ),
         ],
         const SizedBox(height: 8),
-        TextButton(onPressed: _forgot, child: const Text('Forgot password?')),
+        TextButton(onPressed: _forgot, child: const Text('Forgot password?', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w700, fontSize: 17))),
       ]);
 }
 

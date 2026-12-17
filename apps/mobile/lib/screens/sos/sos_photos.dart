@@ -146,49 +146,89 @@ class _SosPhotosState extends State<SosPhotos> {
   Widget build(BuildContext context) {
     if (!_state.feature('photos')) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SectionLabel('Photos for your guardians'),
-      AppCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (_shots.isEmpty)
-            Text(
-              _noCamera ? 'The camera is not allowed or not available.' : (_taking ? 'Taking photos…' : 'No photos yet.'),
-              style: const TextStyle(color: AppColors.muted),
-            )
-          else
-            SizedBox(
-              height: 84,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _shots.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => Stack(children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.file(File(_shots[i].path), width: 84, height: 84, fit: BoxFit.cover, cacheWidth: 200),
-                  ),
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: Icon(_shots[i].sent ? Icons.cloud_done : Icons.cloud_upload_outlined, size: 18, color: Colors.white),
-                  ),
-                ]),
-              ),
-            ),
-          if (widget.active && _pairs < _maxPairs) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              key: const Key('sos-photos-again'),
-              onPressed: _taking ? null : _takePair,
-              icon: _taking
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.photo_camera_outlined),
-              label: Text(_shots.isEmpty ? 'Take photos' : 'Take photos again'),
-            ),
+      if (_shots.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            _noCamera ? 'The camera is not allowed or not available.' : (_taking ? 'Taking photos…' : 'No photos yet.'),
+            style: const TextStyle(color: AppColors.muted, fontSize: 16),
+          ),
+        )
+      else
+        GridView.count(
+          crossAxisCount: 3,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (final shot in _shots)
+              Stack(fit: StackFit.expand, children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Image.file(File(shot.path), fit: BoxFit.cover, cacheWidth: 300),
+                ),
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: Icon(shot.sent ? Icons.cloud_done : Icons.cloud_upload_outlined, size: 18, color: Colors.white),
+                ),
+              ]),
           ],
-        ]),
-      ),
-      const SizedBox(height: 8),
+        ),
+      if (widget.active && _pairs < _maxPairs) ...[
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          key: const Key('sos-photos-again'),
+          onPressed: _taking ? null : _takePair,
+          icon: _taking
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.photo_camera_outlined),
+          label: Text(_shots.isEmpty ? 'Take photos' : 'Take photos again'),
+        ),
+      ],
     ]);
+  }
+}
+
+/// SOS photos (design 34): the photos taken during one SOS and a button to keep them in Mere Saboot.
+class SosPhotosScreen extends StatelessWidget {
+  const SosPhotosScreen({super.key, required this.sosId, required this.startedAt});
+  final String sosId;
+  final DateTime startedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('SOS photos')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 16), children: [
+            Text('Photos your phone took during the SOS on ${dateTime(startedAt)}.',
+                style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
+            const SizedBox(height: 16),
+            SosPhotos(sosId: sosId, active: false),
+            const SizedBox(height: 14),
+            const NoticeBox(
+              icon: Icons.group_outlined,
+              color: AppColors.ink,
+              background: AppColors.infoSoft,
+              text: 'Your guardians can see these photos.',
+            ),
+          ]),
+        ),
+        if (state.feature('vault'))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: FilledButton(
+              key: const Key('sos-to-vault'),
+              onPressed: () => saveSosToVault(context, sosId, startedAt),
+              child: const Text('Save to Mere Saboot'),
+            ),
+          ),
+      ]),
+    );
   }
 }
 

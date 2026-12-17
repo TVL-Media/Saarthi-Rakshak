@@ -15,28 +15,36 @@ class JourneyCompleteScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(children: [
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: const BoxDecoration(color: AppColors.greenSoft, shape: BoxShape.circle),
-              child: const CircleAvatar(
-                  radius: 40, backgroundColor: AppColors.green, child: Icon(Icons.check, color: Colors.white, size: 46)),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Spacer(flex: 3),
+            Center(
+              child: Container(
+                width: 104,
+                height: 104,
+                decoration: BoxDecoration(color: AppColors.greenSoft, borderRadius: BorderRadius.circular(32)),
+                child: const Icon(Icons.check, size: 44, color: AppColors.green),
+              ),
             ),
-            const SizedBox(height: 18),
-            const Text('Journey Completed!', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text('You reached ${journey.destination.label} safely.',
-                textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: AppColors.muted)),
-            const SizedBox(height: 22),
-            Row(children: [
-              Expanded(child: _Box(icon: Icons.timer_outlined, value: '$minutes min', label: 'Duration')),
-              const SizedBox(width: 12),
-              const Expanded(child: _Box(icon: Icons.people_outline, value: 'Told', label: 'Guardians')),
-            ]),
-            const Spacer(),
-            FilledButton(onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst), child: const Text('Back to Home')),
+            const SizedBox(height: 24),
+            const Text('Journey completed',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
+            const SizedBox(height: 12),
+            Text('You reached ${journey.destination.label}. Your guardians were told you are safe.',
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
+            const Spacer(flex: 4),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: IntrinsicHeight(
+                child: Row(children: [
+                  _Stat(value: '$minutes min', label: 'Time'),
+                  const VerticalDivider(width: 1, color: AppColors.line),
+                  const _Stat(value: 'Told', label: 'Guardians'),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 14),
+            FilledButton(onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst), child: const Text('Back to home')),
           ]),
         ),
       ),
@@ -44,21 +52,17 @@ class JourneyCompleteScreen extends StatelessWidget {
   }
 }
 
-class _Box extends StatelessWidget {
-  const _Box({required this.icon, required this.value, required this.label});
-  final IconData icon;
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
   final String value;
   final String label;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+  Widget build(BuildContext context) => Expanded(
         child: Column(children: [
-          IconTile(icon, color: AppColors.green, background: AppColors.greenSoft, size: 40),
-          const SizedBox(height: 10),
-          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(color: AppColors.muted)),
+          Text(label, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
         ]),
       );
 }

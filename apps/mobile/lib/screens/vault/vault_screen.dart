@@ -351,186 +351,258 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
         ),
       );
 
+  String? _filter; // null = all, else photo / audio / video / file
+
+  bool _matches(EvidenceItem i) => switch (_filter) {
+        null => true,
+        'file' => i.kind != 'photo' && i.kind != 'audio' && i.kind != 'video',
+        final k => i.kind == k,
+      };
+
+  void _addEvidence() => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (ctx) => _AddEvidenceScreen(actions: [
+            (Icons.mic_none, 'Record audio', 'Tap to start', () => _open(const AudioRecorderScreen())),
+            (Icons.photo_camera_outlined, 'Take photo', 'Opens the camera', () => _camera(false)),
+            (Icons.play_circle_outline, 'Record video', 'Opens the camera', () => _camera(true)),
+            (Icons.description_outlined, 'Add files', 'Up to 200 MB', _files),
+            (Icons.alternate_email, 'Add details', 'Number, email or profile', () => _open(AddDetailScreen(incidents: _incidents, incidentDetails: _incidentDetails))),
+            (Icons.create_new_folder_outlined, 'New incident', 'Group items', () => _open(const IncidentFormScreen())),
+          ]),
+        ),
+      );
+
   Widget _openView() {
-    final loose = _items.where((i) => i.incidentId == null && !i.hidden).toList();
+    final shown = _items.where((i) => !i.hidden && _matches(i)).toList();
     final hidden = _items.where((i) => i.hidden).length;
     final usage = _usage;
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-        const VaultHero(compact: true),
-        const SizedBox(height: 16),
-        if (usage != null) ...[
-          AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Text('Storage', style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text('${sizeText(usage.usedBytes)} of ${sizeText(usage.limitBytes)}',
-                      textAlign: TextAlign.end, style: const TextStyle(color: AppColors.muted)),
-                ),
+    return Column(children: [
+      Expanded(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+            const Text('Only you can open these files.', style: TextStyle(fontSize: 17, color: AppColors.muted)),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 48,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (final (k, label) in const [(null, 'All'), ('photo', 'Photos'), ('audio', 'Audio'), ('video', 'Video'), ('file', 'Files')])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: PillChoice(label: label, selected: _filter == k, onSelected: (_) => setState(() => _filter = k)),
+                  ),
               ]),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: usage.limitBytes == 0 ? 0 : (usage.usedBytes / usage.limitBytes).clamp(0, 1),
-                  minHeight: 6,
-                  backgroundColor: const Color(0xFFF0ECE7),
-                  color: AppColors.red,
+            ),
+            const SizedBox(height: 10),
+            if (_error != null) ...[
+              NoticeBox(text: _error!, icon: Icons.error_outline, color: AppColors.red, background: AppColors.redSoft),
+              const SizedBox(height: 14),
+            ],
+            if (_vault.uploadProblem != null) ...[
+              NoticeBox(text: _vault.uploadProblem!, icon: Icons.cloud_off_outlined),
+              const SizedBox(height: 14),
+            ],
+            if (_busy) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator(color: AppColors.red)),
+            if (_pending.isNotEmpty) ...[
+              const SectionLabel('Waiting to upload'),
+              MenuGroup(children: [
+                for (final p in _pending)
+                  MenuRow(
+                    icon: evidenceIcon(p.kind),
+                    title: evidenceLabel(p.kind),
+                    subtitle: _vault.isUploading(p.id)
+                        ? 'Saved on this phone · uploading…'
+                        : _vault.uploadErrors[p.id] != null
+                            ? 'Saved on this phone · ${_vault.uploadErrors[p.id]}'
+                            : 'Saved on this phone · uploads when online',
+                    trailing: _vault.isUploading(p.id)
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.cloud_upload_outlined, color: AppColors.muted),
+                    onTap: () => _waitingItem(p),
+                  ),
+              ]),
+              const SizedBox(height: 14),
+            ],
+            if (shown.isEmpty)
+              AppCard(
+                child: EmptyState(
+                  icon: Icons.lock_outline,
+                  text: _items.isEmpty ? '$vaultTagline. Record, photograph or add files. Only you can open them.' : 'Nothing here.',
+                ),
+              )
+            else
+              MenuGroup(children: [
+                for (final i in shown) EvidenceRow(item: i, onTap: () => _open(EvidenceItemScreen(item: i, incidents: _incidents, incidentDetails: _incidentDetails))),
+              ]),
+            const SizedBox(height: 14),
+            MenuGroup(children: [
+              MenuRow(
+                icon: Icons.description_outlined,
+                title: 'Incidents',
+                subtitle: _incidents.isEmpty ? 'Group items and make a report' : '${_incidents.length} incident${_incidents.length == 1 ? '' : 's'}. Group items and make a report',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (ctx) => _IncidentsListScreen(
+                      incidents: _incidents,
+                      details: _incidentDetails,
+                      onOpen: (i) => _open(IncidentScreen(incident: i, details: _incidentDetails[i.id]!, all: _items, incidents: _incidents, incidentDetails: _incidentDetails)),
+                      onNew: () => _open(const IncidentFormScreen()),
+                    ),
+                  ),
                 ),
               ),
+              if (hidden > 0)
+                MenuRow(
+                  icon: Icons.visibility_outlined,
+                  title: 'Hidden items',
+                  subtitle: '$hidden item${hidden == 1 ? '' : 's'}',
+                  onTap: () => _open(HiddenItemsScreen(items: _items.where((i) => i.hidden).toList(), incidents: _incidents, incidentDetails: _incidentDetails)),
+                ),
+              MenuRow(icon: Icons.history, title: 'Access history', subtitle: 'Every view, export and share', onTap: () => _open(const AccessHistoryScreen())),
+              MenuRow(icon: Icons.key_outlined, title: 'Password', subtitle: 'Change it, or open with fingerprint', onTap: () => _open(const VaultPasswordScreen())),
             ]),
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (_error != null) ...[
-          NoticeBox(text: _error!, icon: Icons.error_outline, color: AppColors.red, background: AppColors.redSoft),
-          const SizedBox(height: 16),
-        ],
-        if (_vault.uploadProblem != null) ...[
-          NoticeBox(text: _vault.uploadProblem!, icon: Icons.cloud_off_outlined),
-          const SizedBox(height: 16),
-        ],
-        const SectionLabel('Add evidence'),
-        GridView.count(
-          crossAxisCount: 3,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.05,
-          children: [
-            _Action(Icons.mic_none, 'Record audio', _busy ? null : () => _open(const AudioRecorderScreen())),
-            _Action(Icons.videocam_outlined, 'Record video', _busy ? null : () => _camera(true)),
-            _Action(Icons.photo_camera_outlined, 'Take photo', _busy ? null : () => _camera(false)),
-            _Action(Icons.upload_file_outlined, 'Add files', _busy ? null : _files),
-            _Action(Icons.alternate_email, 'Add details', _busy ? null : () => _open(AddDetailScreen(incidents: _incidents, incidentDetails: _incidentDetails))),
-            _Action(Icons.create_new_folder_outlined, 'New incident', _busy ? null : () => _open(const IncidentFormScreen())),
-          ],
+            if (usage != null) ...[
+              const SizedBox(height: 14),
+              AppCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Text('Storage', style: TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text('${sizeText(usage.usedBytes)} of ${sizeText(usage.limitBytes)}', textAlign: TextAlign.end, style: const TextStyle(color: AppColors.muted))),
+                  ]),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: usage.limitBytes == 0 ? 0 : (usage.usedBytes / usage.limitBytes).clamp(0, 1),
+                      minHeight: 6,
+                      backgroundColor: const Color(0xFFF0ECE7),
+                      color: AppColors.red,
+                    ),
+                  ),
+                ]),
+              ),
+            ],
+          ]),
         ),
-        if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator(color: AppColors.red)),
-        if (_pending.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          const SectionLabel('Waiting to upload'),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: Column(children: [
-              for (final p in _pending)
-                MenuRow(
-                  icon: evidenceIcon(p.kind),
-                  title: evidenceLabel(p.kind),
-                  subtitle: _vault.isUploading(p.id)
-                      ? 'Saved on this phone · uploading…'
-                      : _vault.uploadErrors[p.id] != null
-                          ? 'Saved on this phone · ${_vault.uploadErrors[p.id]}'
-                          : 'Saved on this phone · uploads when online',
-                  trailing: _vault.isUploading(p.id)
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.cloud_upload_outlined, color: AppColors.muted),
-                  onTap: () => _waitingItem(p),
-                ),
-            ]),
-          ),
-        ],
-        const SizedBox(height: 20),
-        const SectionLabel('Incidents'),
-        if (_incidents.isEmpty)
-          const AppCard(
-            child: EmptyState(icon: Icons.folder_open_outlined, text: 'No incidents yet. Group items into an incident to make a report.'),
-          )
-        else
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: Column(children: [
-              for (final (n, i) in _incidents.indexed) ...[
-                if (n > 0) const Divider(height: 1, thickness: 1, indent: 68, color: Color(0xFFF0ECE7)),
-                MenuRow(
-                  icon: i.kind == 'sos' ? Icons.sos : Icons.folder_outlined,
-                  accent: true,
-                  title: _incidentDetails[i.id]?.title ?? 'Incident',
-                  subtitle: '${incidentKinds[i.kind]} · ${i.itemsCount} item${i.itemsCount == 1 ? '' : 's'}',
-                  onTap: () => _open(IncidentScreen(incident: i, details: _incidentDetails[i.id]!, all: _items, incidents: _incidents, incidentDetails: _incidentDetails)),
-                ),
-              ],
-            ]),
-          ),
-        const SizedBox(height: 20),
-        const SectionLabel('Other items'),
-        if (loose.isEmpty)
-          AppCard(
-            child: EmptyState(
-              icon: Icons.lock_outline,
-              text: _items.isEmpty ? '$vaultTagline. Record, photograph or add files. Only you can open them.' : 'Everything is in an incident.',
-            ),
-          )
-        else
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: Column(children: [
-              for (final (n, i) in loose.indexed) ...[
-                if (n > 0) const Divider(height: 1, thickness: 1, indent: 68, color: Color(0xFFF0ECE7)),
-                EvidenceRow(item: i, onTap: () => _open(EvidenceItemScreen(item: i, incidents: _incidents, incidentDetails: _incidentDetails))),
-              ],
-            ]),
-          ),
-        const SizedBox(height: 20),
-        MenuGroup(label: 'Privacy', children: [
-          MenuRow(icon: Icons.history, title: 'Access history', subtitle: 'Every view, export and share', onTap: () => _open(const AccessHistoryScreen())),
-          if (hidden > 0)
-            MenuRow(
-              icon: Icons.visibility_off_outlined,
-              title: 'Hidden items',
-              subtitle: '$hidden hidden',
-              onTap: () => _open(HiddenItemsScreen(items: _items.where((i) => i.hidden).toList(), incidents: _incidents, incidentDetails: _incidentDetails)),
-            ),
-          MenuRow(icon: Icons.key_outlined, title: 'Password', subtitle: 'Change it, or open with fingerprint', onTap: () => _open(const VaultPasswordScreen())),
-        ]),
-      ]),
-    );
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: FilledButton.icon(
+          key: const Key('add-evidence'),
+          onPressed: _busy ? null : _addEvidence,
+          icon: const Icon(Icons.add),
+          label: const Text('Add evidence'),
+        ),
+      ),
+    ]);
   }
 }
 
-class _Action extends StatelessWidget {
-  const _Action(this.icon, this.label, this.onTap);
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
+/// Add evidence (design 69): the ways to put something into Mere Saboot.
+class _AddEvidenceScreen extends StatelessWidget {
+  const _AddEvidenceScreen({required this.actions});
+  final List<(IconData, String, String, VoidCallback)> actions;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-        onTap: onTap,
-        padding: const EdgeInsets.all(8),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconTile(icon, size: 40),
-          const SizedBox(height: 8),
-          Text(label, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.2)),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Add evidence')),
+        body: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.0,
+            children: [
+              for (final (icon, title, sub, cb) in actions)
+                AppCard(
+                  onTap: () {
+                    Navigator.pop(context);
+                    cb();
+                  },
+                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    IconTile(icon, size: 46),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                      Text(sub, style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+                    ]),
+                  ]),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const NoticeBox(text: 'Everything is encrypted on this phone. Title and note too.', icon: Icons.lock_outline, color: AppColors.green, background: AppColors.greenSoft),
         ]),
       );
 }
 
-/// The vault's header: tagline and what the vault is.
+/// Incidents (design 71): groups of items you can turn into one report.
+class _IncidentsListScreen extends StatelessWidget {
+  const _IncidentsListScreen({required this.incidents, required this.details, required this.onOpen, required this.onNew});
+  final List<Incident> incidents;
+  final Map<String, IncidentDetails> details;
+  final void Function(Incident) onOpen;
+  final VoidCallback onNew;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Incidents')),
+        body: Column(children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+              const Text('Group items together to make one report.', style: TextStyle(fontSize: 17, color: AppColors.muted)),
+              const SizedBox(height: 14),
+              if (incidents.isEmpty)
+                const AppCard(child: EmptyState(icon: Icons.folder_open_outlined, text: 'No incidents yet. Group items into an incident to make a report.'))
+              else
+                MenuGroup(children: [
+                  for (final i in incidents)
+                    MenuRow(
+                      icon: Icons.description_outlined,
+                      title: details[i.id]?.title ?? 'Incident',
+                      subtitle: '${incidentKinds[i.kind]}. ${i.itemsCount} item${i.itemsCount == 1 ? '' : 's'}',
+                      onTap: () {
+                        Navigator.pop(context);
+                        onOpen(i);
+                      },
+                    ),
+                ]),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: FilledButton.icon(
+              key: const Key('new-incident'),
+              onPressed: () {
+                Navigator.pop(context);
+                onNew();
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('New incident'),
+            ),
+          ),
+        ]),
+      );
+}
+
+/// The vault's header: the lock tile and what the vault is (setup and unlock screens).
 class VaultHero extends StatelessWidget {
   const VaultHero({super.key, this.compact = false});
   final bool compact;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.all(compact ? 16 : 22),
-        decoration: BoxDecoration(color: AppColors.night, borderRadius: BorderRadius.circular(20)),
-        child: Row(children: [
-          IconTile(Icons.shield_outlined, color: Colors.white, background: Colors.white.withValues(alpha: 0.12), size: compact ? 44 : 56),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(vaultTagline, style: TextStyle(color: Colors.white, fontSize: compact ? 17 : 20, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              const Text('Your evidence, encrypted on your phone. Only you can open it.',
-                  style: TextStyle(color: Color(0xFFB8BEC6), fontSize: 13.5, height: 1.35)),
-            ]),
-          ),
-        ]),
+  Widget build(BuildContext context) => Center(
+        child: Container(
+          width: compact ? 72 : 104,
+          height: compact ? 72 : 104,
+          decoration: BoxDecoration(color: AppColors.redSoft, borderRadius: BorderRadius.circular(28)),
+          child: Icon(Icons.lock_outline, size: compact ? 32 : 48, color: AppColors.red),
+        ),
       );
 }
 

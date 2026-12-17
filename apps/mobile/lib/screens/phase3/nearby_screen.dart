@@ -148,9 +148,12 @@ class _NearbyScreenState extends State<NearbyScreen> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Rakshaks near me'), actions: [
+        appBar: AppBar(title: const Text('Rakshaks near you'), actions: [
           if (_consent == true)
-            IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _refresh, icon: const Icon(Icons.refresh)),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _refresh, icon: const Icon(Icons.refresh)),
+            ),
         ]),
         body: _body(),
       );
@@ -178,51 +181,59 @@ class _NearbyScreenState extends State<NearbyScreen> with WidgetsBindingObserver
     if (reply == null) return const Center(child: CircularProgressIndicator());
 
     final radii = _radii.where((r) => r <= reply.maxRadiusM).toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
-      if (AppConfig.mapsApiKey.isNotEmpty && _pos != null) ...[
-        ClipRRect(borderRadius: BorderRadius.circular(16), child: SizedBox(height: 260, child: _mapView(reply))),
-        const SizedBox(height: 14),
-      ],
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final r in radii) PillChoice(label: '${r ~/ 1000} km', selected: r == _radius, onSelected: (_) => _setRadius(r)),
-      ]),
-      const SizedBox(height: 14),
-      if (_error != null) const Padding(padding: EdgeInsets.only(bottom: 10), child: NoticeBox(text: 'Could not refresh. Showing the last list.')),
-      if (reply.items.isEmpty)
-        EmptyState(
-          icon: Icons.shield_outlined,
-          text: 'No verified Rakshak is online within ${_radius ~/ 1000} km right now. Try a bigger distance.',
-        )
-      else ...[
-        SectionLabel('${reply.items.length} nearby'),
-        for (final r in reply.items)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: AppCard(
-              child: Row(children: [
-                Initials(r.firstName, size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(r.firstName, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-                    Text('${distanceText(r.distanceM)} away', style: const TextStyle(color: AppColors.muted)),
+    return Column(children: [
+      Expanded(
+        child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+          if (AppConfig.mapsApiKey.isNotEmpty && _pos != null) ...[
+            ClipRRect(borderRadius: BorderRadius.circular(24), child: SizedBox(height: 264, child: _mapView(reply))),
+            const SizedBox(height: 14),
+          ],
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final r in radii) PillChoice(label: '${r ~/ 1000} km', selected: r == _radius, onSelected: (_) => _setRadius(r)),
+          ]),
+          const SizedBox(height: 14),
+          if (_error != null) const Padding(padding: EdgeInsets.only(bottom: 10), child: NoticeBox(text: 'Could not refresh. Showing the last list.')),
+          if (reply.items.isEmpty)
+            EmptyState(
+              icon: Icons.shield_outlined,
+              text: 'No verified Rakshak is online within ${_radius ~/ 1000} km right now. Try a bigger distance.',
+            )
+          else
+            MenuGroup(children: [
+              for (final r in reply.items)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                  child: Row(children: [
+                    Initials(r.firstName, size: 54),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(r.firstName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                        Text(
+                          'About ${distanceText(r.distanceM)} away. Verified${r.etaMinutes == null ? '' : ' · ~${r.etaMinutes} min'}',
+                          style: const TextStyle(fontSize: 14.5, color: AppColors.muted),
+                        ),
+                      ]),
+                    ),
+                    const StatusPill('Online', color: AppColors.green),
                   ]),
                 ),
-                if (r.etaMinutes != null) StatusPill('~${r.etaMinutes} min', color: AppColors.green),
-              ]),
-            ),
+            ]),
+          const SizedBox(height: 14),
+          const NoticeBox(
+            text: 'You see first names and approximate positions only. They see where you are after you send a request.',
+            icon: Icons.visibility_outlined,
+            color: AppColors.navy,
+            background: AppColors.infoSoft,
           ),
-      ],
-      const SizedBox(height: 8),
-      const Text(
-        'Shown: verified Rakshaks who are online. Names are first names only and positions are approximate.',
-        style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.4),
+        ]),
       ),
-      const SizedBox(height: 16),
-      FilledButton.icon(
-        onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const BookScreen())),
-        icon: const Icon(Icons.add_task),
-        label: const Text('Book a Rakshak'),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        child: FilledButton(
+          onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const BookScreen())),
+          child: const Text('Book a Rakshak'),
+        ),
       ),
     ]);
   }

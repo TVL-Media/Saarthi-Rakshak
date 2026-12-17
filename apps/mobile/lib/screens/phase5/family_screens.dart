@@ -24,13 +24,21 @@ class FamilyHubScreen extends StatelessWidget {
   const FamilyHubScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Family Safety')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
+        appBar: AppBar(title: const Text('Family safety')),
+        body: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+          const Text("Manage your children's phones in one place.", style: TextStyle(fontSize: 17, color: AppColors.muted)),
+          const SizedBox(height: 14),
           MenuGroup(children: [
-            MenuRow(icon: Icons.family_restroom, title: "I'm a parent", subtitle: 'Devices, screen time, websites', accent: true, onTap: () => _push(context, const ParentFamilyScreen())),
-            MenuRow(icon: Icons.phone_android, title: 'This is my child phone', subtitle: 'Pair this phone with a parent', accent: true, onTap: () => _push(context, const ChildPhoneScreen())),
+            MenuRow(icon: Icons.family_restroom, title: "I'm a parent", subtitle: 'Devices, screen time, websites', onTap: () => _push(context, const ParentFamilyScreen())),
+            MenuRow(icon: Icons.phone_android, title: 'This is my child phone', subtitle: 'Pair this phone with a parent', onTap: () => _push(context, const ChildPhoneScreen())),
           ]),
-          const NoticeBox(text: 'Everything here is set up by a parent and is shown to the child on their phone. Nothing is hidden. Locations and results can be late or wrong and are never a guarantee.'),
+          const SizedBox(height: 14),
+          const NoticeBox(
+            text: 'Everything here is set up by a parent and is shown to the child on their phone. Nothing is hidden. Locations and results can be late or wrong and are never a guarantee.',
+            icon: Icons.warning_amber_rounded,
+            color: AppColors.navy,
+            background: AppColors.infoSoft,
+          ),
         ]),
       );
 }
@@ -48,19 +56,24 @@ class ParentFamilyScreen extends StatelessWidget {
           final active = links.where((l) => l['status'] == 'active' || l['status'] == 'accepted').toList();
           return RefreshIndicator(
             onRefresh: reload,
-            child: ListView(padding: const EdgeInsets.all(16), children: [
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
               if (active.isEmpty) const EmptyState(icon: Icons.child_care, text: 'Link a child first in Child Safety. They must accept on their own phone.'),
-              for (final l in active)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: AppCard(
-                    onTap: () => _push(context, ChildFamilyScreen(linkId: '${l['id']}', name: '${l['childName']}')),
-                    child: Row(children: [
-                      Expanded(child: Text('${l['childName']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-                      const Icon(Icons.chevron_right),
-                    ]),
-                  ),
-                ),
+              if (active.isNotEmpty)
+                MenuGroup(children: [
+                  for (final l in active)
+                    InkWell(
+                      onTap: () => _push(context, ChildFamilyScreen(linkId: '${l['id']}', name: '${l['childName']}')),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                        child: Row(children: [
+                          Initials('${l['childName']}', size: 54),
+                          const SizedBox(width: 14),
+                          Expanded(child: Text('${l['childName']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                          const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                        ]),
+                      ),
+                    ),
+                ]),
             ]),
           );
         },
@@ -78,7 +91,7 @@ class ChildFamilyScreen extends StatelessWidget {
     final s = AppScope.read(context);
     return Scaffold(
       appBar: AppBar(title: Text(name)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
         MenuGroup(children: [
           if (s.feature4('family_devices')) MenuRow(icon: Icons.devices_other, title: 'Devices and permissions', subtitle: 'Pair a phone, see what is on or off', accent: true, onTap: () => _push(context, DevicesScreen(linkId: linkId))),
           if (s.feature4('screen_time')) MenuRow(icon: Icons.timer_outlined, title: 'Screen time and gaming', subtitle: 'Daily time, limits, bedtime', accent: true, onTap: () => _push(context, ScreenTimeScreen(linkId: linkId))),
@@ -116,20 +129,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
     try {
       final r = await _state.api.newPairingCode(widget.linkId);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('Pairing code'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            SelectableText('${r['code']}', style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: 6)),
-            const SizedBox(height: 8),
-            Text('On your child\'s phone open Family Safety → "This is my child phone" and enter this code. It works once, for ${r['minutes'] ?? 15} minutes.', style: const TextStyle(fontSize: 13, color: AppColors.muted)),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: '${r['code']}')), child: const Text('Copy')),
-            FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Done')),
-          ],
-        ),
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => PairPhoneScreen(code: '${r['code']}', minutes: (r['minutes'] as num?)?.toInt() ?? 15, onNewCode: () => _state.api.newPairingCode(widget.linkId))),
       );
       if (mounted) setState(() => _k = UniqueKey());
     } catch (e) {
@@ -150,25 +152,91 @@ class _DevicesScreenState extends State<DevicesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Devices')),
-        floatingActionButton: FloatingActionButton.extended(onPressed: _code, icon: const Icon(Icons.link), label: const Text('Pair a phone')),
         body: P4Loader<Map<String, dynamic>>(
           key: _k,
           load: () => _state.api.familyDevices(widget.linkId),
           builder: (c, data, reload) {
             final items = ((data['items'] as List?) ?? const []).map((e) => (e as Map).cast<String, dynamic>()).where((d) => d['status'] != 'revoked').toList();
             final attention = ((data['needsAttention'] as List?) ?? const []).map((e) => '$e').toList();
-            return RefreshIndicator(
-              onRefresh: reload,
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
-                if (attention.isNotEmpty) NoticeBox(text: attention.join('\n'), color: AppColors.red, background: AppColors.redSoft, icon: Icons.warning_amber_rounded),
-                if (attention.isNotEmpty) const SizedBox(height: 12),
-                if (items.isEmpty) const EmptyState(icon: Icons.phone_android, text: 'No phone paired yet. Tap "Pair a phone" and enter the code on your child\'s phone.'),
-                for (final d in items) _DeviceCard(d: d, onRemove: () => _remove(d)),
-              ]),
-            );
+            return Column(children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: reload,
+                  child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+                    if (attention.isNotEmpty) NoticeBox(text: attention.join('\n'), color: AppColors.red, background: AppColors.redSoft, icon: Icons.warning_amber_rounded),
+                    if (attention.isNotEmpty) const SizedBox(height: 12),
+                    if (items.isEmpty) const EmptyState(icon: Icons.phone_android, text: 'No phone paired yet. Tap "Pair a phone" and enter the code on your child\'s phone.'),
+                    for (final d in items) _DeviceCard(d: d, onRemove: () => _remove(d)),
+                  ]),
+                ),
+              ),
+              Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), child: FilledButton(key: const Key('pair-phone'), onPressed: _code, child: const Text('Pair a phone'))),
+            ]);
           },
         ),
       );
+}
+
+/// Pair a phone (design 82): the one-time code the child enters on their phone.
+class PairPhoneScreen extends StatefulWidget {
+  const PairPhoneScreen({super.key, required this.code, required this.minutes, required this.onNewCode});
+  final String code;
+  final int minutes;
+  final Future<Map<String, dynamic>> Function() onNewCode;
+  @override
+  State<PairPhoneScreen> createState() => _PairPhoneScreenState();
+}
+
+class _PairPhoneScreenState extends State<PairPhoneScreen> {
+  late String _code = widget.code;
+  late int _minutes = widget.minutes;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _code.length == 6 ? '${_code.substring(0, 3)} ${_code.substring(3)}' : _code;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pair a phone')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+            const Text('Open Sarthi Rakshak on the child\'s phone, choose "This is my child\'s phone" and enter this code.',
+                style: TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4)),
+            const SizedBox(height: 14),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Column(children: [
+                SelectableText(shown, key: const Key('pair-code'), style: const TextStyle(fontSize: 52, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.ink)),
+                const SizedBox(height: 6),
+                Text('Valid for $_minutes minutes', style: const TextStyle(color: AppColors.muted, fontSize: 16)),
+              ]),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
+              onPressed: () => Navigator.pop(context),
+              child: const Text("This is my child's phone"),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () async {
+                try {
+                  final r = await widget.onNewCode();
+                  if (mounted) setState(() { _code = '${r['code']}'; _minutes = (r['minutes'] as num?)?.toInt() ?? 15; });
+                } catch (e) {
+                  if (mounted) showError(context, e);
+                }
+              },
+              child: const Text('Get a new code'),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 class _DeviceCard extends StatelessWidget {
@@ -181,32 +249,43 @@ class _DeviceCard extends StatelessWidget {
     final perms = ((d['permissions'] as List?) ?? const []).map((e) => (e as Map).cast<String, dynamic>()).toList();
     final caps = ((d['capabilities'] as Map?) ?? const {}).cast<String, dynamic>();
     final unavailable = caps.entries.where((e) => (e.value as Map?)?['available'] == false).toList();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AppCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('${d['model'] ?? (d['platform'] == 'ios' ? 'iPhone' : 'Android phone')}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-            StatusPill(d['status'] == 'online' ? 'Online' : 'Not seen lately', color: d['status'] == 'online' ? AppColors.green : AppColors.amber),
-          ]),
-          Text('Last seen ${_ago('${d['lastSeenAt']}')}', style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-          const SizedBox(height: 8),
-          for (final p in perms.where((p) => p['applicable'] == true))
-            Row(children: [
-              Icon(p['status'] == 'granted' ? Icons.check_circle : (p['status'] == 'unknown' ? Icons.help_outline : Icons.cancel), size: 18, color: p['status'] == 'granted' ? AppColors.green : (p['status'] == 'unknown' ? AppColors.muted : AppColors.red)),
-              const SizedBox(width: 8),
-              Expanded(child: Text('${p['label']}')),
-              Text(p4Label('${p['status']}'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+    final online = d['status'] == 'online';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      AppCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        child: Row(children: [
+          const IconTile(Icons.phone_outlined, size: 46),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${d['model'] ?? (d['platform'] == 'ios' ? 'iPhone' : 'Android phone')}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              Text('${d['platform'] == 'ios' ? 'iOS' : 'Android'}. Seen ${_ago('${d['lastSeenAt']}')}', style: const TextStyle(color: AppColors.muted, fontSize: 14.5)),
             ]),
-          for (final u in unavailable)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text('${p4Label(u.key.replaceAllMapped(RegExp(r'[A-Z]'), (m) => '_${m[0]!.toLowerCase()}'))}: not available on this phone. ${(u.value as Map)['note'] ?? ''}', style: const TextStyle(fontSize: 13, color: AppColors.muted)),
-            ),
-          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: onRemove, child: const Text('Remove this phone'))),
+          ),
+          StatusPill(online ? 'Active' : 'Not seen lately', color: online ? AppColors.green : AppColors.amber),
         ]),
       ),
-    );
+      const SizedBox(height: 18),
+      const Text('On this phone', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 10),
+      MenuGroup(children: [
+        for (final p in perms.where((p) => p['applicable'] == true))
+          MenuRow(
+            icon: Icons.check_circle_outline,
+            title: '${p['label']}',
+            trailing: StatusPill(
+              p['status'] == 'granted' ? 'On' : p4Label('${p['status']}') == 'Unknown' ? 'Unknown' : 'Off',
+              color: p['status'] == 'granted' ? AppColors.green : (p['status'] == 'unknown' ? AppColors.muted : AppColors.amber),
+            ),
+          ),
+      ]),
+      for (final u in unavailable)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('${p4Label(u.key.replaceAllMapped(RegExp(r'[A-Z]'), (m) => '_${m[0]!.toLowerCase()}'))}: not available on this phone. ${(u.value as Map)['note'] ?? ''}', style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
+        ),
+      Center(child: TextButton(onPressed: onRemove, child: const Text('Remove this phone', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w700, fontSize: 17)))),
+    ]);
   }
 }
 

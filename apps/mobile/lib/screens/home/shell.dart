@@ -5,32 +5,13 @@ import 'package:flutter/services.dart';
 
 import '../../state/app_state.dart';
 import '../../theme.dart';
-import '../../widgets/common.dart';
-import '../community/community_screen.dart';
-import '../community/rakshak_screen.dart';
-import '../daily/daily_location_screen.dart';
-import '../phase3/book_screen.dart';
-import '../phase3/bookings_screen.dart';
-import '../phase3/nearby_screen.dart';
-import '../phase5/ai_check_screen.dart';
-import '../phase5/family_screens.dart';
-import '../phase5/meetings_screen.dart';
-import '../phase4/child_screens.dart';
-import '../phase4/safe_places_screen.dart';
-import '../phase4/services_screens.dart';
-import '../phase4/support_screens.dart';
-import '../phase4/tools_screen.dart';
-import '../vault/vault_screen.dart';
-import '../../widgets/format.dart';
-import '../auth/profile_screen.dart';
-import '../fakecall/fake_call_screen.dart';
 import '../guardians/guardians_screen.dart';
 import '../history/history_screen.dart';
-import '../settings/settings_screen.dart';
-import '../setup/safety_setup_screen.dart';
 import '../sos/sos_active_screen.dart';
 import '../sos/sos_countdown_screen.dart';
+import '../journey/start_journey_screen.dart';
 import 'home_screen.dart';
+import 'profile_tab.dart';
 
 /// Tabs: Home · History · SOS (hold) · Guardians · Settings (design: bottom bar with the red SOS).
 class Shell extends StatefulWidget {
@@ -47,10 +28,11 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final pages = [
       HomeScreen(onOpenTab: (i) => setState(() => _tab = i)),
-      const HistoryScreen(),
+      StartJourneyScreen(embedded: true, onMyJourneys: () => setState(() => _tab = 5)),
       const SizedBox.shrink(),
       const GuardiansScreen(),
-      const SettingsScreen(),
+      const ProfileTab(),
+      HistoryScreen(standalone: false, onBack: () => setState(() => _tab = 1)),
     ];
     // Back on another tab goes to Home first. On Home, Back must be pressed twice (within 2 s) to
     // leave the app, so a single accidental press never closes it.
@@ -82,129 +64,46 @@ class _ShellState extends State<Shell> {
 
   Widget _scaffold(List<Widget> pages) {
     return Scaffold(
-      drawer: _Menu(onOpenTab: (i) => setState(() => _tab = i)),
-      drawerEnableOpenDragGesture: false,
       body: IndexedStack(index: _tab, children: pages),
       // Fixed height: the bar never grows over the page. The red SOS rises above the white bar
       // inside this area, so all of it can be pressed.
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: _navHeight,
-          child: Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 8,
-                height: _barHeight,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.07), blurRadius: 18, offset: const Offset(0, 4))],
-                  ),
-                  child: Row(
-                    children: [
-                      _NavItem(icon: Icons.home_outlined, active: Icons.home_rounded, label: 'Home', selected: _tab == 0, onTap: () => setState(() => _tab = 0)),
-                      _NavItem(icon: Icons.history, active: Icons.history, label: 'History', selected: _tab == 1, onTap: () => setState(() => _tab = 1)),
-                      const Expanded(child: SizedBox()),
-                      _NavItem(icon: Icons.group_outlined, active: Icons.group, label: 'Guardians', selected: _tab == 3, onTap: () => setState(() => _tab = 3)),
-                      _NavItem(icon: Icons.settings_outlined, active: Icons.settings, label: 'Settings', selected: _tab == 4, onTap: () => setState(() => _tab = 4)),
-                    ],
-                  ),
+      bottomNavigationBar: SizedBox(
+        height: _navHeight + MediaQuery.paddingOf(context).bottom,
+        child: Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: _barHeight + MediaQuery.paddingOf(context).bottom,
+              child: Container(
+                padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+                  boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, -6))],
+                ),
+                child: Row(
+                  children: [
+                    _NavItem(icon: Icons.home_outlined, active: Icons.home_rounded, label: 'Home', selected: _tab == 0, onTap: () => setState(() => _tab = 0)),
+                    _NavItem(icon: Icons.route_outlined, active: Icons.route_outlined, label: 'Journey', selected: _tab == 1 || _tab == 5, onTap: () => setState(() => _tab = 1)),
+                    const Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Text('Hold 1 sec', style: TextStyle(color: AppColors.muted, fontSize: 14)),
+                        ),
+                      ),
+                    ),
+                    _NavItem(icon: Icons.group_outlined, active: Icons.group, label: 'Guardians', selected: _tab == 3, onTap: () => setState(() => _tab = 3)),
+                    _NavItem(icon: Icons.person_outline, active: Icons.person, label: 'Profile', selected: _tab == 4, onTap: () => setState(() => _tab = 4)),
+                  ],
                 ),
               ),
-              const Positioned(top: 0, child: SosHoldButton(size: _sosSize)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-const double _barHeight = 66;
-const double _sosSize = 64;
-const double _navHeight = 8 + _barHeight + 26; // bottom gap + bar + how far the SOS rises above it
-
-/// Side menu from the Home menu button (design frame 6, Phase 1 items only).
-class _Menu extends StatelessWidget {
-  const _Menu({required this.onOpenTab});
-  final void Function(int tab) onOpenTab;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final me = state.me;
-    void tab(int i) {
-      Navigator.pop(context);
-      onOpenTab(i);
-    }
-
-    void open(Widget w) {
-      Navigator.pop(context);
-      Navigator.push(context, MaterialPageRoute(builder: (_) => w));
-    }
-
-    return Drawer(
-      backgroundColor: AppColors.night,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.horizontal(right: Radius.circular(24))),
-      child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
-          children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => open(const ProfileScreen(fromSettings: true)),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(children: [
-                  ProfileAvatar(name: me?.name ?? '', photoUrl: me?.photoUrl, localPhoto: state.localPhoto, size: 56),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(me?.name ?? '', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-                      if (me != null) Text(prettyPhone(me.phone), style: const TextStyle(color: Color(0xFF9CA3AF))),
-                    ]),
-                  ),
-                  const Icon(Icons.chevron_right, color: Colors.white),
-                ]),
-              ),
             ),
-            const SizedBox(height: 12),
-            _MenuItem(Icons.home_rounded, 'Home', () => tab(0), selected: true),
-            _MenuItem(Icons.route_outlined, 'My Journeys', () => tab(1)),
-            _MenuItem(Icons.group, 'Guardians', () => tab(3)),
-            _MenuItem(Icons.phone_in_talk_outlined, 'Fake Call', () => open(const FakeCallScreen())),
-            _MenuItem(Icons.place_outlined, 'Saved Places', () => open(const SavedPlacesScreen())),
-            if (state.feature('vault')) _MenuItem(Icons.lock_outline, 'Mere Saboot', () => open(const VaultScreen())),
-            if (state.feature('daily_location')) _MenuItem(Icons.timeline, 'My Timeline', () => open(const TimelineScreen())),
-            if (state.feature('community')) _MenuItem(Icons.groups_outlined, 'Community', () => open(const CommunityScreen())),
-            if (state.feature3('bookings')) _MenuItem(Icons.event_available_outlined, 'Book a Rakshak', () => open(const BookScreen())),
-            if (state.feature3('bookings')) _MenuItem(Icons.event_note_outlined, 'My Bookings', () => open(const BookingsScreen())),
-            if (state.feature3('nearby')) _MenuItem(Icons.shield_moon_outlined, 'Rakshaks Near Me', () => open(const NearbyScreen())),
-            if (state.feature4('night_mode')) _MenuItem(Icons.nightlight_outlined, 'Night Mode & Tools', () => open(const ToolsScreen())),
-            if (state.feature4('safe_places')) _MenuItem(Icons.local_police_outlined, 'Safe Places', () => open(const SafePlacesScreen())),
-            if (state.feature4('women_safety')) _MenuItem(Icons.woman, 'Women Safety', () => open(const WomenSafetyScreen())),
-            if (state.feature4('legal_support')) _MenuItem(Icons.balance, "Men's Safety & Legal", () => open(const LegalSupportScreen())),
-            if (state.feature4('safe_route')) _MenuItem(Icons.alt_route, 'Safer route', () => open(const SafeRouteScreen())),
-            if (state.feature4('school')) _MenuItem(Icons.school_outlined, 'School Monitoring', () => open(const SchoolsScreen())),
-            if (state.feature4('smart_glasses')) _MenuItem(Icons.videocam_outlined, 'Smart Glasses', () => open(const GlassesScreen())),
-            if (state.feature4('child_safety')) _MenuItem(Icons.child_care, 'Child Safety', () => open(const ChildSafetyScreen())),
-            if (state.feature4('safe_meetings')) _MenuItem(Icons.event_available_outlined, 'Safe Meetings', () => open(const SafeMeetingsScreen())),
-            if (state.feature4('family_devices') || state.feature4('screen_time') || state.feature4('web_protection')) _MenuItem(Icons.family_restroom, 'Family Safety', () => open(const FamilyHubScreen())),
-            if (state.feature4('ai_safety')) _MenuItem(Icons.fact_check_outlined, 'Check a message or link', () => open(const AiCheckScreen())),
-            if (state.feature('rakshak')) _MenuItem(Icons.volunteer_activism_outlined, 'Become a Rakshak', () => open(const RakshakScreen())),
-            _MenuItem(Icons.health_and_safety_outlined, 'Safety Setup', () => open(const SafetySetupScreen())),
-            _MenuItem(Icons.settings, 'Settings', () => tab(4)),
-            _MenuItem(Icons.help, 'Help & Support', () => open(const ReportProblemScreen())),
-            _MenuItem(Icons.logout, 'Logout', () async {
-              if (await confirm(context, 'Log out?', 'Protection stops on this phone until you log in again.', yes: 'Log out')) {
-                await state.logout();
-              }
-            }, danger: true),
+            const Positioned(top: 0, child: SosHoldButton(size: _sosSize)),
           ],
         ),
       ),
@@ -212,41 +111,9 @@ class _Menu extends StatelessWidget {
   }
 }
 
-class _MenuItem extends StatelessWidget {
-  const _MenuItem(this.icon, this.label, this.onTap, {this.selected = false, this.danger = false});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool selected;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = danger ? AppColors.red : Colors.white;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? const Color(0xFF1F2937) : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            child: Row(children: [
-              Icon(icon, color: color, size: 22),
-              const SizedBox(width: 18),
-              Flexible(
-                child: Text(label,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 16, fontWeight: FontWeight.w500)),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-}
+const double _barHeight = 78;
+const double _sosSize = 64;
+const double _navHeight = _barHeight + 28; // bar + how far the SOS rises above it
 
 class _NavItem extends StatelessWidget {
   const _NavItem({required this.icon, required this.active, required this.label, required this.selected, required this.onTap});
@@ -258,15 +125,15 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.red : const Color(0xFF4B5563);
+    final color = selected ? AppColors.redDark : const Color(0xFF5E6C80);
     return Expanded(
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(selected ? active : icon, color: color, size: 25),
-          const SizedBox(height: 3),
-          Text(label, maxLines: 1, style: TextStyle(color: color, fontSize: 11.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+          Icon(selected ? active : icon, color: color, size: 27),
+          const SizedBox(height: 4),
+          Text(label, maxLines: 1, style: TextStyle(color: color, fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w400)),
         ]),
       ),
     );
@@ -326,15 +193,20 @@ class _SosHoldButtonState extends State<SosHoldButton> with SingleTickerProvider
               child: CircularProgressIndicator(value: _hold.value, strokeWidth: 4, color: AppColors.redDark, backgroundColor: Colors.transparent),
             ),
             Container(
+              width: widget.size + 12,
+              height: widget.size + 12,
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            ),
+            Container(
               width: widget.size,
               height: widget.size,
               decoration: BoxDecoration(
-                color: AppColors.red,
+                gradient: const RadialGradient(center: Alignment(-0.3, -0.4), radius: 0.9, colors: [Color(0xFFF0415A), AppColors.red]),
                 shape: BoxShape.circle,
                 boxShadow: [BoxShadow(color: AppColors.red.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 4))],
               ),
               alignment: Alignment.center,
-              child: Text('SOS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: widget.size * 0.27)),
+              child: Text('SOS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: widget.size * 0.34)),
             ),
           ]),
         ),

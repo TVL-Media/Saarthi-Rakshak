@@ -7,58 +7,127 @@ import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/format.dart';
-import '../sos/sos_countdown_screen.dart';
 import 'phase4_common.dart';
+import '../phase5/family_screens.dart' show FamilyHubScreen;
 import 'services_screens.dart';
 
 void _push(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute(builder: (_) => w));
 
-/// Child Safety hub: a parent watches over linked children; a child accepts a link and shares location.
-class ChildSafetyScreen extends StatelessWidget {
+const _chev = Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26);
+
+/// Child Safety (design 75): the children you watch over, school updates and family safety.
+/// A child accepts a link on their own phone ("I'm the child" below).
+class ChildSafetyScreen extends StatefulWidget {
   const ChildSafetyScreen({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Child Safety')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          MenuGroup(children: [
-            MenuRow(icon: Icons.family_restroom, title: "I'm a parent", subtitle: 'Link a child, set places, see alerts', accent: true, onTap: () => _push(context, const ParentScreen())),
-            MenuRow(icon: Icons.child_care, title: "I'm the child", subtitle: 'Accept a link from your parent', accent: true, onTap: () => _push(context, const ChildModeScreen())),
-          ]),
-          const NoticeBox(text: 'A child is only linked after they accept on their own phone. Either side can end the link at any time. Locations can be late or approximate and are never a guarantee.'),
-        ]),
-      );
+  State<ChildSafetyScreen> createState() => _ChildSafetyScreenState();
 }
 
-class ParentScreen extends StatefulWidget {
-  const ParentScreen({super.key});
-  @override
-  State<ParentScreen> createState() => _ParentScreenState();
-}
-
-class _ParentScreenState extends State<ParentScreen> {
+class _ChildSafetyScreenState extends State<ChildSafetyScreen> {
   late final AppState _state = AppScope.read(context);
   Key _k = UniqueKey();
 
   Future<void> _add() async {
-    final name = TextEditingController();
-    final phone = TextEditingController(text: '+91');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Link a child'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Child name')),
-          TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Child phone, with +91')),
-          const SizedBox(height: 8),
-          const Text('Your child will get a request and must accept it on their phone.', style: TextStyle(fontSize: 13, color: AppColors.muted)),
-        ]),
-        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Send request'))],
-      ),
-    );
-    if (ok != true) return;
+    final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const LinkChildScreen()));
+    if (ok == true && mounted) setState(() => _k = UniqueKey());
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Child safety')),
+        body: P4Loader(
+          key: _k,
+          load: () => _state.api.childLinks(),
+          builder: (c, items, reload) => Column(children: [
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: reload,
+                child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+                  if (items.isEmpty)
+                    const AppCard(child: EmptyState(icon: Icons.child_care, text: 'No children linked yet.'))
+                  else
+                    MenuGroup(children: [
+                      for (final l in items)
+                        InkWell(
+                          onTap: () async {
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => ChildDetailScreen(link: l)));
+                            if (mounted) setState(() => _k = UniqueKey());
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                            child: Row(children: [
+                              Initials('${l['childName']}', size: 54),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text('${l['childName']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                                  Text(l['status'] == 'invited' ? 'Waiting for them to accept' : 'Phone ending ${l['childPhoneLast4']}', style: const TextStyle(fontSize: 14.5, color: AppColors.muted)),
+                                ]),
+                              ),
+                              if ((l['unseenAlerts'] as num? ?? 0) > 0) ...[
+                                StatusPill('${l['unseenAlerts']} alert(s)', color: AppColors.red),
+                                const SizedBox(width: 6),
+                              ],
+                              StatusPill(l['status'] == 'active' ? 'Linked' : p4Label('${l['status']}'), color: l['status'] == 'active' ? AppColors.green : AppColors.amber),
+                              const SizedBox(width: 4),
+                              _chev,
+                            ]),
+                          ),
+                        ),
+                    ]),
+                  const SizedBox(height: 14),
+                  MenuGroup(children: [
+                    MenuRow(icon: Icons.school_outlined, title: 'School updates', subtitle: 'Arrival and attendance', onTap: () => _push(context, const SchoolsScreen())),
+                    MenuRow(icon: Icons.groups_outlined, title: 'Family safety', subtitle: 'Devices, screen time, websites', onTap: () => _push(context, const FamilyHubScreen())),
+                    MenuRow(icon: Icons.child_care, title: "I'm the child", subtitle: 'Accept a link from your parent', onTap: () => _push(context, const ChildModeScreen())),
+                  ]),
+                  const SizedBox(height: 14),
+                  const NoticeBox(
+                    text: "Alerts depend on the child phone's signal and battery. A child is only linked after they accept on their own phone.",
+                    icon: Icons.warning_amber_rounded,
+                    color: AppColors.navy,
+                    background: AppColors.infoSoft,
+                  ),
+                ]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              child: FilledButton.icon(key: const Key('link-child'), onPressed: _add, icon: const Icon(Icons.add), label: const Text('Link a child')),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Link a child (design 76): the child gets a request and must accept it on their phone.
+class LinkChildScreen extends StatefulWidget {
+  const LinkChildScreen({super.key});
+  @override
+  State<LinkChildScreen> createState() => _LinkChildScreenState();
+}
+
+class _LinkChildScreenState extends State<LinkChildScreen> {
+  late final AppState _state = AppScope.read(context);
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
+    if (_name.text.trim().isEmpty) return setState(() => _error = 'Enter your child\'s name.');
+    if (digits.length < 10) return setState(() => _error = 'Enter a 10-digit mobile number.');
+    setState(() => _error = null);
     try {
-      await _state.api.createChildLink(_state.newId(), name.text.trim(), phone.text.trim());
-      if (mounted) setState(() => _k = UniqueKey());
+      await _state.api.createChildLink(_state.newId(), _name.text.trim(), '+91${digits.substring(digits.length - 10)}');
+      if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -66,39 +135,47 @@ class _ParentScreenState extends State<ParentScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('My children')),
-        floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.person_add), label: const Text('Link a child')),
-        body: P4Loader(
-          key: _k,
-          load: () => _state.api.childLinks(),
-          builder: (c, items, reload) => RefreshIndicator(
-            onRefresh: reload,
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
-              if (items.isEmpty) const EmptyState(icon: Icons.child_care, text: 'No children linked yet.'),
-              for (final l in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: AppCard(
-                    onTap: () async {
-                      await Navigator.push(context, MaterialPageRoute(builder: (_) => ChildDetailScreen(link: l)));
-                      if (mounted) setState(() => _k = UniqueKey());
-                    },
-                    child: Row(children: [
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${l['childName']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                        Text('Phone ending ${l['childPhoneLast4']}', style: const TextStyle(color: AppColors.muted)),
-                      ])),
-                      if ((l['unseenAlerts'] as num? ?? 0) > 0) StatusPill('${l['unseenAlerts']} alert(s)', color: AppColors.red),
-                      const SizedBox(width: 6),
-                      StatusPill(p4Label('${l['status']}')),
-                    ]),
-                  ),
+        appBar: AppBar(title: const Text('Link a child')),
+        body: Column(children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+              const Text('Your child gets a request and must accept it on their phone.', style: TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4)),
+              const SizedBox(height: 16),
+              Row(children: [
+                const PillChoice(label: "I'm a parent", selected: true, onSelected: _noop),
+                const SizedBox(width: 8),
+                PillChoice(label: "I'm the child", selected: false, onSelected: (_) => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ChildModeScreen()))),
+              ]),
+              const FormLabel('Child name'),
+              TextField(key: const Key('child-name'), controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(hintText: 'Enter their name')),
+              const FormLabel("Child's mobile number"),
+              Row(children: [
+                Container(
+                  height: 54,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: AppColors.line)),
+                  child: const Text('+91', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 ),
+                const SizedBox(width: 10),
+                Expanded(child: TextField(key: const Key('child-phone'), controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(hintText: '98765 43210'))),
+              ]),
+              const SizedBox(height: 14),
+              const NoticeBox(
+                text: 'Your child always sees when location is shared and can stop it. This is not for watching someone in secret.',
+                icon: Icons.visibility_outlined,
+                color: AppColors.ink,
+                background: AppColors.redSoft,
+              ),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: AppColors.red))),
             ]),
           ),
-        ),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), child: BusyButton(label: 'Send request', onPressed: _send)),
+        ]),
       );
 }
+
+void _noop(bool _) {}
 
 class ChildDetailScreen extends StatefulWidget {
   const ChildDetailScreen({super.key, required this.link});
@@ -156,50 +233,69 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
         builder: (c, d, reload) {
           final (link, zones, alerts) = d;
           final last = link['lastLocation'] as Map<String, dynamic>?;
-          return ListView(padding: const EdgeInsets.all(16), children: [
-            StatusPill(p4Label('${link['status']}')),
-            if (link['status'] == 'invited') const Padding(padding: EdgeInsets.only(top: 8), child: NoticeBox(text: 'Waiting for your child to accept on their phone.')),
+          return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+            if (link['status'] == 'invited') const NoticeBox(text: 'Waiting for your child to accept on their phone.'),
+            if (link['status'] != 'active' && link['status'] != 'invited') StatusPill(p4Label('${link['status']}')),
             if (link['status'] == 'active') ...[
-              const SectionLabel('Last known location'),
               AppCard(
                 child: last == null
-                    ? const Text('No location received yet.')
+                    ? const Text('No location received yet.', style: TextStyle(fontSize: 16))
                     : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Updated ${ago(DateTime.parse(last['recordedAt'] as String))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text('Updated ${ago(DateTime.parse(last['recordedAt'] as String))}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                         if (last['stale'] == true) const Text('This is old. Do not treat it as where they are now.', style: TextStyle(color: AppColors.red)),
                         if (last['approximate'] == true) const Text('Approximate: the phone had weak GPS.', style: TextStyle(color: AppColors.muted)),
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(onPressed: () => p4Directions(context, (last['lat'] as num).toDouble(), (last['lng'] as num).toDouble()), icon: const Icon(Icons.map), label: const Text('Open in maps')),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(onPressed: () => p4Directions(context, (last['lat'] as num).toDouble(), (last['lng'] as num).toDouble()), icon: const Icon(Icons.map_outlined), label: const Text('Open in maps')),
                       ]),
               ),
-              const SizedBox(height: 12),
-              SectionLabel('Alerts (${alerts.length})'),
-              if (alerts.isEmpty) const Text('No alerts.', style: TextStyle(color: AppColors.muted)),
-              for (final a in alerts)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(a['acknowledged'] == true ? Icons.check_circle_outline : Icons.warning_amber_rounded, color: a['acknowledged'] == true ? AppColors.muted : AppColors.red),
-                  title: Text('${a['title']}'),
-                  subtitle: Text(a['approximate'] == true ? '${a['createdAt']} · approximate' : '${a['createdAt']}'),
-                  trailing: a['acknowledged'] == true ? null : TextButton(onPressed: () async { try { await _state.api.acknowledgeChildAlert('${a['id']}'); _refresh(); } catch (e) { if (context.mounted) showError(context, e); } }, child: const Text('Got it')),
+              const SizedBox(height: 18),
+              const Text('Places', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              MenuGroup(children: [
+                for (final z in zones)
+                  MenuRow(
+                    icon: Icons.place_outlined,
+                    title: '${z['name']}',
+                    subtitle: '${z['radiusM']} m${z['inside'] == true ? ' · child is inside' : ''}',
+                    trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { try { await _state.api.deleteChildZone(_id, '${z['id']}'); _refresh(); } catch (e) { if (context.mounted) showError(context, e); } }),
+                  ),
+                MenuRow(icon: Icons.add, title: 'Add a place here', subtitle: '200 m circle', onTap: _addZone),
+              ]),
+              const SizedBox(height: 18),
+              Text('Alerts (${alerts.length})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              if (alerts.isEmpty)
+                const AppCard(child: Text('No alerts.', style: TextStyle(color: AppColors.muted, fontSize: 16)))
+              else
+                AppCard(
+                  child: Column(children: [
+                    for (final a in alerts)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Padding(padding: const EdgeInsets.only(top: 5), child: Icon(Icons.circle, size: 11, color: a['acknowledged'] == true ? AppColors.muted : AppColors.red)),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('${a['title']}', style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
+                              Text(a['approximate'] == true ? '${a['createdAt']} · approximate' : '${a['createdAt']}', style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+                            ]),
+                          ),
+                          if (a['acknowledged'] != true)
+                            TextButton(onPressed: () async { try { await _state.api.acknowledgeChildAlert('${a['id']}'); _refresh(); } catch (e) { if (context.mounted) showError(context, e); } }, child: const Text('Got it')),
+                        ]),
+                      ),
+                  ]),
                 ),
-              const SizedBox(height: 12),
-              const SectionLabel('Places'),
-              for (final z in zones)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.place_outlined),
-                  title: Text('${z['name']}'),
-                  subtitle: Text('${z['radiusM']} m${z['inside'] == true ? ' · child is inside' : ''}'),
-                  trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { try { await _state.api.deleteChildZone(_id, '${z['id']}'); _refresh(); } catch (e) { if (context.mounted) showError(context, e); } }),
-                ),
-              OutlinedButton.icon(onPressed: _addZone, icon: const Icon(Icons.add_location_alt_outlined), label: const Text('Add a place at my position')),
+              const SizedBox(height: 14),
               if (_state.feature4('chhupa_rakshak'))
-                ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.visibility_outlined), title: const Text('Chhupa Rakshak'), subtitle: const Text('Ask for a short location check'), trailing: const Icon(Icons.chevron_right), onTap: () => _push(context, ChhupaScreen(linkId: _id, childName: '${link['childName'] ?? 'your child'}'))),
-              if (_state.feature4('cyber_safety'))
-                ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.shield_outlined), title: const Text('Cyberbullying check'), subtitle: const Text('Only messages you choose to share'), trailing: const Icon(Icons.chevron_right), onTap: () => _push(context, CyberScreen(linkId: _id))),
+                OutlinedButton(onPressed: () => _push(context, ChhupaScreen(linkId: _id, childName: '${link['childName'] ?? 'your child'}')), child: const Text('Ask for a location check')),
+              if (_state.feature4('cyber_safety')) ...[
+                const SizedBox(height: 10),
+                OutlinedButton(onPressed: () => _push(context, CyberScreen(linkId: _id)), child: const Text('Cyberbullying check')),
+              ],
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 10),
             if (linkActive || link['status'] == 'invited')
               TextButton(
                 onPressed: () async {
@@ -211,7 +307,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                     if (context.mounted) showError(context, e);
                   }
                 },
-                child: const Text('End link', style: TextStyle(color: AppColors.red)),
+                child: const Text('End this link', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w700, fontSize: 17)),
               ),
             const P4Disclaimer('Alerts depend on the child phone\'s signal and battery. They are not a guarantee of safety.'),
           ]);
@@ -276,25 +372,41 @@ class _ChildModeScreenState extends State<ChildModeScreen> {
             final invites = ((d['invitations'] as List?) ?? const []).cast<Map>();
             final parents = ((d['linkedParents'] as List?) ?? const []).cast<Map>();
             WidgetsBinding.instance.addPostFrameCallback((_) => _syncTimer(d['sharing'] == true));
-            return ListView(padding: const EdgeInsets.all(16), children: [
-              SizedBox(
-                height: 90,
-                // Just the word: the "sos" icon is itself the letters SOS, which showed "SOS SOS".
-                child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.red, textStyle: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 2)),
-                  onPressed: () => _push(context, const SosCountdownScreen(trigger: 'button')),
-                  child: const Text('SOS'),
+            return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+              if (parents.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Center(
+                  child: Container(
+                    width: 104,
+                    height: 104,
+                    decoration: BoxDecoration(color: AppColors.redSoft, borderRadius: BorderRadius.circular(28)),
+                    child: const Icon(Icons.groups_outlined, size: 48, color: AppColors.red),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 20),
+                Text('Linked with ${parents.first['parentName']}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                const Text('Your parent can see your location while this screen is open. You can stop this at any time.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4)),
+                const SizedBox(height: 24),
+                MenuGroup(children: [
+                  MenuRow(icon: Icons.place_outlined, title: 'Location', subtitle: 'Shared with your parent', trailing: const StatusPill('On', color: AppColors.green)),
+                  if (_state.feature4('cyber_safety'))
+                    for (final p in parents)
+                      MenuRow(icon: Icons.shield_outlined, title: 'Cyberbullying check', subtitle: 'With ${p['parentName']}', onTap: () => _push(context, CyberScreen(linkId: '${p['id']}'))),
+                ]),
+                const SizedBox(height: 14),
+              ] else
+                const SizedBox(height: 8),
               for (final i in invites)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: AppCard(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${i['parentName']} wants to see where you are.', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                      const Text('If you accept, your location is shared with them. You can stop any time.'),
-                      const SizedBox(height: 8),
+                      Text('${i['parentName']} wants to see where you are.', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                      const SizedBox(height: 4),
+                      const Text('If you accept, your location is shared with them. You can stop any time.', style: TextStyle(color: AppColors.muted, height: 1.35)),
+                      const SizedBox(height: 12),
                       // Expanded: the app's buttons are full width by default; two in a row without
                       // it broke the layout and left this whole screen blank.
                       Row(children: [
@@ -306,13 +418,6 @@ class _ChildModeScreenState extends State<ChildModeScreen> {
                   ),
                 ),
               if (_state.feature4('chhupa_rakshak')) const ChildMonitoringPanel(),
-              if (_state.feature4('cyber_safety'))
-                for (final p in parents)
-                  ListTile(leading: const Icon(Icons.shield_outlined), title: Text('Cyberbullying check · ${p['parentName']}'), trailing: const Icon(Icons.chevron_right), onTap: () => _push(context, CyberScreen(linkId: '${p['id']}'))),
-              if (parents.isNotEmpty) ...[
-                const NoticeBox(icon: Icons.visibility_outlined, text: 'Your location is being shared with your linked parent while this screen is open.'),
-                for (final p in parents) ListTile(leading: const Icon(Icons.family_restroom), title: Text('${p['parentName']}')),
-              ],
               if (invites.isEmpty && parents.isEmpty) const EmptyState(icon: Icons.child_care, text: 'No link requests.'),
               const P4Disclaimer('Sarthi Rakshak alerts your guardians and helps you call 112. It is not a 24/7 monitoring service.'),
             ]);

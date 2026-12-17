@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart' show openAppSettings;
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../api/api_client.dart';
 import '../../api/maps_service.dart';
@@ -12,90 +12,117 @@ import '../../config.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
-import '../../widgets/format.dart';
 import '../auth/phone_otp.dart';
-import '../auth/profile_screen.dart';
-import '../guardians/guardians_screen.dart';
 import '../legal/legal_screen.dart';
-import '../setup/safety_setup_screen.dart';
 import '../sos/recordings_screen.dart';
-import '../daily/daily_location_screen.dart';
-import '../vault/vault_screen.dart';
-import 'plans_screen.dart';
 import 'sos_triggers_screen.dart';
 
-/// Settings tab (design frame 42 / "My Profile", Phase 1 items only).
-class SettingsScreen extends StatelessWidget {
+/// Settings (design 89): language, notifications, discreet mode, permissions, saved places,
+/// recordings, legal pages and deleting the account.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
+  bool _notificationsOn = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final on = await Permission.notification.isGranted;
+    if (mounted) setState(() => _notificationsOn = on);
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final me = state.me;
+    final t = state.triggers;
     void open(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
 
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
-          const TabHeader('Settings'),
-          if (me != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: AppCard(
-                onTap: () => open(const ProfileScreen(fromSettings: true)),
-                padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
-                child: Row(children: [
-                  ProfileAvatar(name: me.name ?? '', photoUrl: me.photoUrl, localPhoto: state.localPhoto, size: 58),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(me.name ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 3),
-                      Text(prettyPhone(me.phone), style: const TextStyle(color: AppColors.muted, fontSize: 14.5)),
-                    ]),
-                  ),
-                  const Icon(Icons.chevron_right, color: Color(0xFF9CA3AF)),
-                ]),
-              ),
-            ),
-          MenuGroup(label: 'Safety', children: [
-            MenuRow(icon: Icons.health_and_safety_outlined, title: 'Safety Setup', onTap: () => open(const SafetySetupScreen())),
-            const MenuRow(icon: Icons.admin_panel_settings_outlined, title: 'App Permissions', onTap: openAppSettings),
-            MenuRow(icon: Icons.headphones_outlined, title: 'My Recordings', onTap: () => open(const RecordingsScreen())),
-            MenuRow(icon: Icons.people_outline, title: 'Guardians', onTap: () => open(const GuardiansScreen())),
-            MenuRow(icon: Icons.location_on_outlined, title: 'Saved Places', onTap: () => open(const SavedPlacesScreen())),
-
-          ]),
-          MenuGroup(label: 'More protection', children: [
-            MenuRow(icon: Icons.touch_app_outlined, title: 'SOS Triggers', onTap: () => open(const SosTriggersScreen())),
-            if (state.feature('daily_location'))
-              MenuRow(icon: Icons.my_location, title: 'Full-day Location', onTap: () => open(const DailyLocationScreen())),
-            if (state.feature('vault')) MenuRow(icon: Icons.lock_outline, title: 'Mere Saboot', onTap: () => open(const VaultScreen())),
-            if (state.feature('plans')) MenuRow(icon: Icons.workspace_premium_outlined, title: 'Plans', onTap: () => open(const PlansScreen())),
-          ]),
-          MenuGroup(label: 'About', children: [
-            MenuRow(icon: Icons.shield_outlined, title: 'Privacy Policy', onTap: () => LegalScreen.open(context, LegalPage.privacy)),
-            MenuRow(icon: Icons.description_outlined, title: 'Terms & Conditions', onTap: () => LegalScreen.open(context, LegalPage.terms)),
-            MenuRow(icon: Icons.help_outline, title: 'Help & Support', onTap: () => open(const ReportProblemScreen())),
-          ]),
-          MenuGroup(label: 'Account', children: [
+          MenuGroup(children: [
             MenuRow(
-              icon: Icons.logout,
-              title: 'Log Out',
-              danger: true,
-              onTap: () async {
-                if (await confirm(context, 'Log out?', 'Protection stops on this phone until you log in again.', yes: 'Log out')) {
-                  await state.logout();
-                }
-              },
+              icon: Icons.language,
+              title: 'Language',
+              trailing: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('English', style: TextStyle(fontSize: 16, color: AppColors.muted)),
+                SizedBox(width: 6),
+                Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+              ]),
+              onTap: () => showInfo(context, 'English is the only language for now.'),
             ),
-            MenuRow(icon: Icons.delete_outline, title: 'Delete My Account', danger: true, onTap: () => open(const DeleteAccountScreen())),
+            MenuRow(
+              icon: Icons.notifications_none,
+              title: 'Notifications',
+              subtitle: 'Check-ins and replies',
+              trailing: Switch(
+                key: const Key('notifications-switch'),
+                value: _notificationsOn,
+                onChanged: (_) => openAppSettings(),
+              ),
+              onTap: openAppSettings,
+            ),
+            MenuRow(
+              icon: Icons.nightlight_outlined,
+              title: 'Discreet mode',
+              subtitle: 'Darker, quieter screens',
+              trailing: Switch(
+                key: const Key('discreet-switch'),
+                value: t.quietCountdown,
+                onChanged: (v) => state.saveTriggers({'quietCountdown': v}).catchError((Object e) {
+                  if (context.mounted) showError(context, e);
+                }),
+              ),
+              onTap: () => open(const DiscreetModeScreen()),
+            ),
+          ]),
+          MenuGroup(children: [
+            MenuRow(
+              icon: Icons.lock_outline,
+              title: 'App permissions',
+              subtitle: 'What the app can use',
+              onTap: () => open(const AppPermissionsScreen()),
+            ),
+            MenuRow(icon: Icons.location_on_outlined, title: 'Saved places', subtitle: 'Home, Office, Gym', onTap: () => open(const SavedPlacesScreen())),
+            MenuRow(icon: Icons.mic_none, title: 'My recordings', subtitle: 'Audio from SOS', onTap: () => open(const RecordingsScreen())),
+          ]),
+          MenuGroup(children: [
+            MenuRow(icon: Icons.description_outlined, title: 'Privacy Policy', onTap: () => LegalScreen.open(context, LegalPage.privacy)),
+            MenuRow(icon: Icons.description_outlined, title: 'Terms and Conditions', onTap: () => LegalScreen.open(context, LegalPage.terms)),
           ]),
           const SizedBox(height: 4),
+          Center(
+            child: TextButton(
+              key: const Key('delete-account'),
+              onPressed: () => open(const DeleteAccountScreen()),
+              child: const Text('Delete my account',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.redDark)),
+            ),
+          ),
+          const SizedBox(height: 12),
           // The app version and phone, so testers can tell which build each phone has.
           FutureBuilder<Map<dynamic, dynamic>>(
             future: state.engine.deviceInfo().catchError((_) => <dynamic, dynamic>{}),
@@ -116,6 +143,102 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// App permissions (design 90): what is on and what is missing, with a button to the phone's settings.
+class AppPermissionsScreen extends StatefulWidget {
+  const AppPermissionsScreen({super.key});
+
+  @override
+  State<AppPermissionsScreen> createState() => _AppPermissionsScreenState();
+}
+
+class _AppPermissionsScreenState extends State<AppPermissionsScreen> with WidgetsBindingObserver {
+  Map<String, bool> _on = {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final engine = AppScope.read(context).engine;
+    final r = await Future.wait([
+      Permission.locationAlways.isGranted,
+      Permission.notification.isGranted,
+      Permission.microphone.isGranted,
+      Permission.camera.isGranted,
+      Permission.sms.isGranted,
+      engine.batteryOptimisationOff(),
+    ]);
+    if (!mounted) return;
+    setState(() => _on = {
+          'location': r[0],
+          'notifications': r[1],
+          'microphone': r[2],
+          'camera': r[3],
+          'sms': r[4],
+          'battery': r[5],
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(IconData icon, String title, String text, String key, {String off = 'Off'}) {
+      final on = _on[key] ?? false;
+      return MenuRow(
+        icon: icon,
+        title: title,
+        subtitle: text,
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          StatusPill(on ? 'On' : off, color: on ? AppColors.green : AppColors.amber),
+          const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+        ]),
+        onTap: openAppSettings,
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('App permissions')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            children: [
+              const Text('These help SOS work with the screen off or no internet.',
+                  style: TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
+              const SizedBox(height: 16),
+              MenuGroup(children: [
+                row(Icons.location_on_outlined, 'Location all the time', 'So guardians can find you', 'location'),
+                row(Icons.notifications_none, 'Notifications', 'Check-ins and replies', 'notifications'),
+                row(Icons.mic_none, 'Microphone', 'Voice SOS and recording', 'microphone'),
+                row(Icons.photo_camera_outlined, 'Camera', 'Photos in an SOS', 'camera'),
+                row(Icons.sms_outlined, 'SMS', 'SOS without internet', 'sms'),
+                row(Icons.battery_saver_outlined, 'Battery saving off', 'Keeps protection running', 'battery', off: 'Needed'),
+              ]),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: FilledButton(onPressed: openAppSettings, child: const Text('Open phone settings')),
+        ),
+      ]),
     );
   }
 }
@@ -465,16 +588,22 @@ class ReportProblemScreen extends StatefulWidget {
 class _ReportProblemScreenState extends State<ReportProblemScreen> {
   String _category = 'otp';
   final _message = TextEditingController();
+  bool _device = true;
   String? _error;
+
+  @override
+  void dispose() {
+    _message.dispose();
+    super.dispose();
+  }
 
   Future<void> _send() async {
     final text = _message.text.trim();
     if (text.length < 10 || text.length > 2000) return setState(() => _error = 'Write 10–2000 characters.');
     final state = AppScope.read(context);
     try {
-      final info = await state.engine.deviceInfo();
-      await state.api.reportProblem(_category, text,
-          appVersion: info['appVersion'] as String?, deviceModel: info['model'] as String?);
+      final info = _device ? await state.engine.deviceInfo() : const <String, dynamic>{};
+      await state.api.reportProblem(_category, text, appVersion: info['appVersion'] as String?, deviceModel: info['model'] as String?);
       if (!mounted) return;
       showInfo(context, 'Thank you. Our team will reply within 1 working day.');
       Navigator.pop(context);
@@ -485,41 +614,44 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Report a problem')),
-        body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
-          const SectionLabel('What is the problem?'),
-          AppCard(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: RadioGroup<String>(
-              groupValue: _category,
-              onChanged: (v) => setState(() => _category = v ?? _category),
-              child: Column(children: [
-                for (final (value, label) in [
-                  ('otp', 'OTP not received'),
-                  ('guardian_sms', 'Guardian didn’t get SMS'),
-                  ('app_stopped', 'App stopped working'),
+        appBar: AppBar(title: const Text('Help and support')),
+        body: Column(children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+              const NoticeBox(text: 'In an emergency, call 112. This is not an emergency service.', icon: Icons.phone_outlined, color: AppColors.ink, background: AppColors.redSoft),
+              const SizedBox(height: 18),
+              const Text('Report a problem', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final (value, label) in const [
+                  ('otp', 'Login'),
+                  ('guardian_sms', 'Guardian SMS'),
+                  ('app_stopped', 'App stopped'),
                   ('other', 'Other'),
                 ])
-                  RadioListTile<String>(
-                    value: value,
-                    activeColor: AppColors.red,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    title: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-                  ),
+                  PillChoice(key: Key('problem-$value'), label: label, selected: _category == value, onSelected: (_) => setState(() => _category = value)),
               ]),
-            ),
+              const FormLabel('What is wrong?'),
+              TextField(controller: _message, minLines: 4, maxLines: 8, maxLength: 2000, decoration: const InputDecoration(hintText: 'Tell us what happened', counterText: '')),
+              const SizedBox(height: 14),
+              AppCard(
+                padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                child: Row(children: [
+                  const IconTile(Icons.description_outlined, size: 46),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Add device details', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      Text('Phone model and app version', style: TextStyle(fontSize: 14.5, color: AppColors.muted)),
+                    ]),
+                  ),
+                  Switch(key: const Key('device-details'), value: _device, onChanged: (v) => setState(() => _device = v)),
+                ]),
+              ),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: AppColors.red))),
+            ]),
           ),
-          const SizedBox(height: 20),
-          const SectionLabel('Tell us more'),
-          TextField(
-            controller: _message,
-            maxLines: 6,
-            maxLength: 2000,
-            decoration: const InputDecoration(hintText: 'What happened?'),
-          ),
-          if (_error != null) Text(_error!, style: const TextStyle(color: AppColors.red)),
-          const SizedBox(height: 12),
-          BusyButton(label: 'Send', onPressed: _send),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), child: BusyButton(label: 'Send', onPressed: _send)),
         ]),
       );
 }
@@ -578,67 +710,46 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Delete my account')),
-        body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
-          const AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _DeleteFact(
-                icon: Icons.delete_outline,
-                color: AppColors.red,
-                title: 'What is deleted',
-                text: 'Your profile and photo, guardians, saved places, journeys, location history and audio recordings, and your login.',
-              ),
-              Divider(height: 28, color: Color(0xFFF0ECE7)),
-              _DeleteFact(
-                icon: Icons.inventory_2_outlined,
-                color: AppColors.muted,
-                title: 'What is kept',
-                text: 'Past SOS alerts are kept without your name or number, for safety reports.',
-              ),
+        body: Column(children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+              const Text('This cannot be undone.', style: TextStyle(fontSize: 17, color: AppColors.muted)),
+              const SizedBox(height: 18),
+              const Text('What is deleted', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              const MenuGroup(children: [
+                MenuRow(icon: Icons.person_outline, title: 'Profile and photo', trailing: SizedBox.shrink()),
+                MenuRow(icon: Icons.groups_outlined, title: 'Guardians and saved places', trailing: SizedBox.shrink()),
+                MenuRow(icon: Icons.route_outlined, title: 'Journeys and location history', trailing: SizedBox.shrink()),
+                MenuRow(icon: Icons.mic_none, title: 'Audio recordings and login', trailing: SizedBox.shrink()),
+              ]),
+              const SizedBox(height: 14),
+              const NoticeBox(text: 'Past SOS alerts are kept without your name or number, for safety reports.', icon: Icons.description_outlined, color: AppColors.navy, background: AppColors.infoSoft),
+              const SizedBox(height: 8),
+              if (!_codeSent) ...[
+                const FormLabel('Confirm'),
+                TextField(key: const Key('delete-confirm'), controller: _typed, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Type DELETE to confirm')),
+              ] else ...[
+                const FormLabel('Enter the OTP we just sent to your phone.'),
+                TextField(
+                  controller: _code,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                  decoration: const InputDecoration(hintText: '6-digit OTP'),
+                ),
+              ],
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: AppColors.red))),
             ]),
           ),
-          const SizedBox(height: 20),
-          if (!_codeSent) ...[
-            TextField(
-              controller: _typed,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(hintText: 'Type DELETE to confirm'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: BusyButton(
+              label: _codeSent ? 'Delete my account' : 'Send OTP',
+              color: AppColors.red,
+              onPressed: _codeSent ? _verify : (_typed.text.trim() == 'DELETE' ? _sendCode : null),
             ),
-            const SizedBox(height: 14),
-            BusyButton(label: 'Send OTP', color: AppColors.red, onPressed: _typed.text.trim() == 'DELETE' ? _sendCode : null),
-          ] else ...[
-            const Text('Enter the OTP we just sent to your phone.'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _code,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-              decoration: const InputDecoration(hintText: '6-digit OTP'),
-            ),
-            const SizedBox(height: 14),
-            BusyButton(label: 'Delete my account', color: AppColors.red, onPressed: _verify),
-          ],
-          if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: AppColors.red))),
+          ),
         ]),
       );
 }
 
-class _DeleteFact extends StatelessWidget {
-  const _DeleteFact({required this.icon, required this.color, required this.title, required this.text});
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        IconTile(icon, color: color),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(text, style: const TextStyle(color: AppColors.muted, height: 1.4)),
-          ]),
-        ),
-      ]);
-}

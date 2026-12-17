@@ -212,6 +212,14 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// The onboarding's "Get started" opens the Create account page, "Log in" opens Log in.
+  bool preferSignUp = false;
+
+  void backToWelcome() {
+    stage = Stage.welcome;
+    notifyListeners();
+  }
+
   Future<void> markWelcomeSeen() async {
     (await SharedPreferences.getInstance()).setBool(_seenWelcomeKey, true);
     stage = Stage.login;

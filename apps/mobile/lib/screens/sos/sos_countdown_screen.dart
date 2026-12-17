@@ -158,63 +158,63 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> {
   @override
   Widget build(BuildContext context) {
     if (_quiet) return _quietScreen();
+    final n = AppScope.of(context).guardians.where((g) => g.status != 'declined').length;
+    final title = widget.trigger == 'crash'
+        ? 'Did you crash?'
+        : widget.trigger == 'fall'
+            ? 'Did you fall?'
+            : 'Sending SOS';
+    final sub = widget.trigger == 'crash'
+        ? 'Your phone felt a hard impact. SOS will be sent if you do not answer.'
+        : widget.trigger == 'fall'
+            ? 'Your phone felt a hard fall. SOS will be sent if you do not answer.'
+            : (n > 0
+                ? 'Your $n ${n == 1 ? 'guardian' : 'guardians'} will get your live location.'
+                : 'Your guardians will get your live location.');
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _cancel();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF3A0204),
+        backgroundColor: const Color(0xFF13040A),
         body: Container(
           decoration: const BoxDecoration(
             gradient: RadialGradient(
-              center: Alignment(0, -0.2),
-              radius: 1.1,
-              colors: [Color(0xFFB0090F), Color(0xFF3A0204)],
+              center: Alignment(0, 0.25),
+              radius: 1.05,
+              colors: [Color(0xFF7A0A1D), Color(0xFF4A0612), Color(0xFF13040A)],
+              stops: [0, 0.55, 1],
             ),
           ),
           child: SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
               child: Column(children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(onPressed: _cancel, icon: const Icon(Icons.chevron_left, color: Colors.white, size: 30)),
-                ),
-                Text(
-                    widget.trigger == 'crash'
-                        ? 'Did you crash?'
-                        : widget.trigger == 'fall'
-                            ? 'Did you fall?'
-                            : 'Emergency Activating',
-                    style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
+                const Flexible(child: SizedBox(height: 56)),
+                Text(title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
+                const SizedBox(height: 10),
+                Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFD9DE), fontSize: 18, height: 1.3)),
                 if (_source.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(_source, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 14.5)),
                 ],
-                const Spacer(),
-                SizedBox(
-                  width: 230,
-                  height: 230,
-                  child: Stack(alignment: Alignment.center, children: [
-                    SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: _left / _total,
-                        strokeWidth: 14,
-                        color: Colors.white,
-                        backgroundColor: AppColors.red,
-                      ),
-                    ),
-                    Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text('${_left.clamp(0, _total)}',
-                          style: const TextStyle(color: Colors.white, fontSize: 88, fontWeight: FontWeight.w800, height: 1)),
-                      const Text('seconds', style: TextStyle(color: Colors.white, fontSize: 18)),
-                    ]),
-                  ]),
+                const Flexible(child: SizedBox(height: 70)),
+                Container(
+                  width: 190,
+                  height: 190,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.red,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFE84C60), width: 8),
+                  ),
+                  child: Text('${_left.clamp(0, _total)}',
+                      key: const Key('countdown-number'),
+                      style: const TextStyle(color: Colors.white, fontSize: 92, fontWeight: FontWeight.w700, height: 1)),
                 ),
-                const SizedBox(height: 22),
-                const Text('Your guardians will get your live location.',
-                    textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 15)),
                 const Spacer(),
                 FilledButton(
                   key: const Key('cancel-sos'),
@@ -222,13 +222,12 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> {
                     backgroundColor: Colors.white,
                     foregroundColor: AppColors.ink,
                     minimumSize: Size.fromHeight(widget.detection ? 72 : 54),
-                    textStyle: TextStyle(fontSize: widget.detection ? 22 : 17, fontWeight: FontWeight.w800),
                   ),
                   onPressed: _cancel,
-                  child: Text(widget.detection ? 'I’m OK' : 'I’m Safe — cancel'),
+                  child: Text(widget.detection ? 'I’m fine' : 'I’m safe, cancel'),
                 ),
                 const SizedBox(height: 12),
-                FilledButton(onPressed: _send, child: const Text('Send SOS Now')),
+                FilledButton(onPressed: _send, child: const Text('Send SOS now')),
               ]),
             ),
           ),

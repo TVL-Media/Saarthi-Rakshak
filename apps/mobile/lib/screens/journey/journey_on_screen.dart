@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../api/api_client.dart';
@@ -83,78 +84,88 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
       _ => ('On route', AppColors.green),
     };
 
+    final names = accepted.map((g) => g.name.split(' ').first).toList();
+    final following = names.isEmpty
+        ? 'No guardian is following yet.'
+        : names.length == 1
+            ? '${names.first} is following.'
+            : '${names.take(names.length - 1).join(', ')} and ${names.last} are following.';
+    String togo = '—';
+    if (j != null && engine.lastLat != null && engine.lastLng != null) {
+      final m = Geolocator.distanceBetween(engine.lastLat!, engine.lastLng!, j.destination.lat, j.destination.lng);
+      togo = (m / 1000).toStringAsFixed(m < 10000 ? 1 : 0);
+    }
+
     return Scaffold(
       body: j == null
           ? const Center(child: CircularProgressIndicator())
           : Stack(children: [
               Positioned.fill(child: _mapOrFallback(j, engine.lastLat, engine.lastLng)),
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(4, 10, 14, 10),
-                    decoration: BoxDecoration(color: AppColors.night.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(16)),
-                    child: Row(children: [
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.chevron_left, color: Colors.white),
-                      ),
-                      Expanded(
-                        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Text('Journey in Progress', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-                          Text('To ${j.destination.label} · reach by ${clock(j.expectedArrivalAt)}',
-                              style: const TextStyle(color: Colors.white70)),
-                        ]),
-                      ),
-                    ]),
-                  ),
-                ),
-              ),
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
                   decoration: const BoxDecoration(
                     color: AppColors.cream,
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
                   ),
                   child: SafeArea(
                     top: false,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(2))),
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Row(children: [
+                        const Expanded(
+                          child: Text('Journey in progress', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+                        ),
+                        StatusPill(statusText, color: statusColor),
+                      ]),
+                      const SizedBox(height: 10),
+                      Text('To ${j.destination.label}. $following',
+                          style: const TextStyle(fontSize: 17, color: AppColors.muted, height: 1.3)),
                       const SizedBox(height: 14),
                       AppCard(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
                         child: IntrinsicHeight(
                           child: Row(children: [
-                            _Fact(title: 'Status', value: statusText, color: statusColor),
-                            const VerticalDivider(width: 1, color: Color(0xFFF0ECE7)),
-                            _Fact(title: 'Guardians', value: '${accepted.length} following'),
-                            const VerticalDivider(width: 1, color: Color(0xFFF0ECE7)),
-                            _Fact(title: 'Time left', value: _left(j.expectedArrivalAt)),
+                            _Fact(value: _left(j.expectedArrivalAt), title: 'Left'),
+                            const VerticalDivider(width: 1, color: AppColors.line),
+                            _Fact(value: '$togo km', title: 'To go'),
+                            const VerticalDivider(width: 1, color: AppColors.line),
+                            _Fact(value: 'By ${clock(j.expectedArrivalAt)}', title: 'Reach'),
                           ]),
                         ),
                       ),
                       if (!engine.online)
                         const Padding(
                           padding: EdgeInsets.only(top: 10),
-                          child: Text('No internet — your location is saved and sent when you are back online.',
-                              style: TextStyle(color: AppColors.amber, fontWeight: FontWeight.w600)),
+                          child: Text('No internet. Your location is saved and sent when you are back online.',
+                              style: TextStyle(color: AppColors.amber, fontWeight: FontWeight.w700)),
                         ),
                       const SizedBox(height: 14),
                       Row(children: [
                         Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => state.engine.previewCheckin(),
-                            child: const Text('Preview check-in'),
-                          ),
+                          child: BusyButton(label: 'I reached safely', color: AppColors.green, onPressed: () => _end(arrived: true)),
                         ),
                         const SizedBox(width: 12),
-                        SosHoldButton(size: 54, journeyId: j.id),
+                        Expanded(
+                          child: Material(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            child: InkWell(
+                              key: const Key('end-journey'),
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () => _end(arrived: false),
+                              child: const SizedBox(height: 54, child: Center(child: Text('End journey', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)))),
+                            ),
+                          ),
+                        ),
                       ]),
                       const SizedBox(height: 12),
-                      BusyButton(label: 'I reached safely', color: AppColors.green, onPressed: () => _end(arrived: true)),
-                      TextButton(onPressed: () => _end(arrived: false), child: const Text('End journey')),
+                      FilledButton(
+                        key: const Key('journey-sos'),
+                        onPressed: () => openSos(context, trigger: 'button', journeyId: j.id),
+                        child: const Text('SOS'),
+                      ),
+                      TextButton(onPressed: () => state.engine.previewCheckin(), child: const Text('Preview check-in')),
                     ]),
                   ),
                 ),
@@ -188,7 +199,7 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
       myLocationEnabled: true,
       myLocationButtonEnabled: false,
       zoomControlsEnabled: false,
-      padding: const EdgeInsets.only(top: 100, bottom: 300),
+      padding: const EdgeInsets.only(top: 60, bottom: 380),
       onMapCreated: (c) => _map = c,
       markers: {Marker(markerId: const MarkerId('dest'), position: dest, infoWindow: InfoWindow(title: j.destination.label))},
       polylines: {
@@ -199,17 +210,16 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
 }
 
 class _Fact extends StatelessWidget {
-  const _Fact({required this.title, required this.value, this.color});
+  const _Fact({required this.title, required this.value});
   final String title;
   final String value;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) => Expanded(
         child: Column(children: [
-          Text(title, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-          const SizedBox(height: 4),
-          Text(value, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: color ?? AppColors.ink)),
+          Text(value, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 22)),
+          const SizedBox(height: 2),
+          Text(title, style: const TextStyle(color: AppColors.muted, fontSize: 15)),
         ]),
       );
 }

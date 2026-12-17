@@ -40,20 +40,26 @@ class HistoryIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => item.type == 'sos'
-      ? IconTile(Icons.sos, color: AppColors.red, background: AppColors.redSoft, size: size)
-      : IconTile(Icons.route, color: AppColors.green, background: AppColors.greenSoft, size: size);
+      ? IconTile(Icons.warning_amber_rounded, color: AppColors.red, background: AppColors.redSoft, size: size)
+      : IconTile(Icons.route_outlined, color: AppColors.red, background: AppColors.redSoft, size: size);
 }
 
 /// History tab: own SOS events and journeys, newest first, 20 at a time.
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key});
+  const HistoryScreen({super.key, this.standalone = true, this.onBack});
+
+  /// Back arrow of the tab version.
+  final VoidCallback? onBack;
+
+  /// true: opened on its own with a back button ("My journeys"); false: kept inside the Journey tab.
+  final bool standalone;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  String? _type;
+  String? _type = 'journey';
   final _items = <HistoryItem>[];
   String? _cursor;
   bool _loading = false;
@@ -93,78 +99,107 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: RefreshIndicator(
-        onRefresh: _reload,
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (n) {
-            if (n.metrics.pixels > n.metrics.maxScrollExtent - 300) _more();
-            return false;
-          },
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            children: [
-              const TabHeader('History'),
-              Wrap(spacing: 8, children: [
-                for (final (label, type) in [('All', null), ('SOS', 'sos'), ('Journeys', 'journey')])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _type == type,
-                    selectedColor: AppColors.red,
-                    backgroundColor: AppColors.cream,
-                    side: BorderSide(color: _type == type ? AppColors.red : AppColors.line),
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    labelStyle: TextStyle(color: _type == type ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600, fontSize: 15),
-                    showCheckmark: false,
-                    onSelected: (_) {
-                      setState(() => _type = type);
-                      _reload();
-                    },
-                  ),
-              ]),
-              const SizedBox(height: 16),
-              for (final i in _items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: AppCard(
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HistoryDetailScreen(item: i))),
-                    padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-                    child: Row(children: [
-                      HistoryIcon(i),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(historyTitle(i),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                          const SizedBox(height: 3),
-                          Text(dateTime(i.startedAt), style: const TextStyle(color: AppColors.muted, fontSize: 13.5)),
-                          const SizedBox(height: 6),
+    final list = RefreshIndicator(
+      onRefresh: _reload,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.pixels > n.metrics.maxScrollExtent - 300) _more();
+          return false;
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          children: [
+            Wrap(spacing: 10, children: [
+              for (final (label, type) in [('Journeys', 'journey'), ('SOS alerts', 'sos')])
+                ChoiceChip(
+                  key: Key('history-$type'),
+                  label: Text(label),
+                  selected: _type == type,
+                  selectedColor: AppColors.navy,
+                  backgroundColor: Colors.white,
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  labelStyle: TextStyle(color: _type == type ? Colors.white : AppColors.ink, fontWeight: FontWeight.w700, fontSize: 17),
+                  showCheckmark: false,
+                  onSelected: (_) {
+                    setState(() => _type = type);
+                    _reload();
+                  },
+                ),
+            ]),
+            const SizedBox(height: 16),
+            if (_items.isNotEmpty)
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: Column(children: [
+                  for (final (n, i) in _items.indexed) ...[
+                    if (n > 0) const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
+                    InkWell(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HistoryDetailScreen(item: i))),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                        child: Row(children: [
+                          HistoryIcon(i, size: 50),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(historyTitle(i),
+                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+                              const SizedBox(height: 2),
+                              Text(dateTime(i.startedAt), style: const TextStyle(color: AppColors.muted, fontSize: 14.5)),
+                            ]),
+                          ),
+                          const SizedBox(width: 8),
                           StatusPill(historyStatus(i), color: historyColor(i)),
+                          const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
                         ]),
                       ),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.chevron_right, color: Color(0xFF9CA3AF)),
-                    ]),
-                  ),
+                    ),
+                  ],
+                ]),
+              ),
+            if (_loading && _items.isEmpty)
+              for (var k = 0; k < 4; k++)
+                Container(
+                  height: 72,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(24)),
                 ),
-              if (_loading && _items.isEmpty)
-                for (var k = 0; k < 4; k++)
-                  Container(
-                    height: 72,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(16)),
-                  ),
-              if (_loading && _items.isNotEmpty) const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
-              if (_error != null) Text(_error!, style: const TextStyle(color: AppColors.red)),
-              if (!_loading && _items.isEmpty && _error == null)
-                const EmptyState(icon: Icons.history, text: 'No SOS or journeys yet'),
-            ],
-          ),
+            if (_loading && _items.isNotEmpty) const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
+            if (_error != null) Text(_error!, style: const TextStyle(color: AppColors.red)),
+            if (!_loading && _items.isEmpty && _error == null)
+              const EmptyState(icon: Icons.history, text: 'No SOS or journeys yet'),
+          ],
         ),
       ),
+    );
+    if (widget.standalone) {
+      return Scaffold(appBar: AppBar(title: const Text('My journeys')), body: list);
+    }
+    // Inside the Journey tab: its own header with a back arrow to the planner.
+    return SafeArea(
+      bottom: false,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Row(children: [
+            IconButton(
+              padding: EdgeInsets.zero,
+              onPressed: () => widget.onBack?.call(),
+              icon: Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                child: const Icon(Icons.arrow_back, size: 22),
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Text('My journeys', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+        Expanded(child: list),
+      ]),
     );
   }
 }

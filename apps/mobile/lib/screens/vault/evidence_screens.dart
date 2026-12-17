@@ -845,21 +845,30 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final list = snap.data!;
             return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-              const Text('Every time evidence is added, opened, shared or deleted. Only you see this.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 15, height: 1.4)),
+              const Text('Every time evidence was added, opened, shared or deleted. Only you see this.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 17, height: 1.4)),
               const SizedBox(height: 16),
               if (list.isEmpty)
                 const AppCard(child: EmptyState(icon: Icons.history, text: 'Nothing yet.'))
               else
-                MenuGroup(children: [
-                  for (final e in list)
-                    MenuRow(
-                      icon: Icons.history,
-                      title: _actionLabels[e.action] ?? e.action,
-                      subtitle: [dateTime(e.at), if (e.device != null && e.device!.isNotEmpty) e.device!].join(' · '),
-                      trailing: const SizedBox.shrink(),
-                    ),
-                ]),
+                AppCard(
+                  child: Column(children: [
+                    for (final (n, e) in list.indexed)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: n == list.length - 1 ? 0 : 14),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Padding(padding: EdgeInsets.only(top: 5), child: Icon(Icons.circle, size: 11, color: AppColors.red)),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(_actionLabels[e.action] ?? e.action, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
+                              Text([dateTime(e.at), if (e.device != null && e.device!.isNotEmpty) e.device!].join('. '), style: const TextStyle(color: AppColors.muted, fontSize: 14.5)),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                  ]),
+                ),
             ]);
           },
         ),

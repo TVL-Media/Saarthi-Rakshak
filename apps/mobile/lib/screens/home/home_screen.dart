@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../api/maps_service.dart';
 import '../../api/models.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
@@ -10,13 +8,20 @@ import '../../widgets/common.dart';
 import '../community/community_screen.dart';
 import '../daily/daily_location_screen.dart';
 import '../vault/vault_screen.dart';
-import '../../widgets/format.dart';
 import '../fakecall/fake_call_screen.dart';
 import '../journey/journey_on_screen.dart';
 import '../journey/start_journey_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../setup/safety_setup_screen.dart';
 import '../sos/sos_active_screen.dart';
+import '../phase3/book_screen.dart';
+import '../phase4/child_screens.dart';
+import '../phase4/safe_places_screen.dart';
+import '../phase4/tools_screen.dart';
+import '../phase4/support_screens.dart';
+import '../phase5/ai_check_screen.dart';
+import '../phase5/family_screens.dart';
+
 
 /// Home (design frame 5). The design's "Safety score" is left out: Phase 1 has no score.
 class HomeScreen extends StatefulWidget {
@@ -31,7 +36,6 @@ class _HomeScreenState extends State<HomeScreen> {
   List<SavedPlace> _places = const [];
   bool _locationOn = true;
   bool _batteryOk = true;
-  String? _area;
 
   @override
   void initState() {
@@ -53,22 +57,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _batteryOk = battery;
       });
     }
-    _loadArea();
     await state.refreshMe();
     await state.refreshGuardians(quiet: true);
-  }
-
-  /// "Sector 62, Noida" under the name, from the last known position (no new GPS fix).
-  Future<void> _loadArea() async {
-    try {
-      if (!await Permission.location.isGranted) return;
-      final pos = await Geolocator.getLastKnownPosition();
-      if (pos == null) return;
-      final area = await MapsService().areaName(pos.latitude, pos.longitude);
-      if (mounted && area != null) setState(() => _area = area);
-    } catch (_) {
-      // The line is simply not shown.
-    }
   }
 
   void _startJourney([SavedPlace? place]) {
@@ -82,289 +72,476 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _open(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
 
+  int _banner = 0;
+  final _bannerCtl = PageController(viewportFraction: 0.94);
+
+  @override
+  void dispose() {
+    _bannerCtl.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final me = state.me;
     final engine = state.engineState;
     final accepted = state.guardians.where((g) => g.status == 'accepted').length;
-    final active = state.guardians.where((g) => g.status != 'declined').length;
+    final active = state.guardians.where((g) => g.status != 'declined').toList();
     final protected = accepted > 0 && _locationOn && _batteryOk;
 
-    return SafeArea(
-      child: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
-            Row(children: [
-              RoundIconButton(
-                icon: Icons.menu,
-                tooltip: 'Menu',
-                onPressed: () => Scaffold.of(context).openDrawer(),
-              ),
-              const Spacer(),
-              // The bell opens the notifications only (SOS and journeys are in the History tab).
-              Stack(clipBehavior: Clip.none, children: [
-                RoundIconButton(
-                  icon: Icons.notifications_none_rounded,
-                  tooltip: 'Notifications',
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-                ),
-                if (state.hasUnreadNotices)
-                  Positioned(
-                    right: 10,
-                    top: 9,
-                    child: IgnorePointer(
-                      child: Container(
-                        key: const Key('unread-dot'),
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: AppColors.red,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.5),
+    final tools = <_Tool>[
+      if (state.feature3('bookings'))
+        _Tool('Book a Rakshak', 'Ask a verified helper', Icons.shield_outlined, () => _open(const BookScreen())),
+      _Tool('Fake call', 'Get a reason to leave', Icons.phone_outlined, () => _open(const FakeCallScreen())),
+      if (state.feature4('safe_places'))
+        _Tool('Safe places', 'Police and hospitals', Icons.location_on_outlined, () => _open(const SafePlacesScreen())),
+      if (state.feature('vault'))
+        _Tool('Mere Saboot', 'Keep evidence private', Icons.lock_outline, () => _open(const VaultScreen()),
+            key: const Key('home-vault')),
+      if (state.feature('community'))
+        _Tool('Community', 'Safety reports near you', Icons.flag_outlined, () => _open(const CommunityScreen()),
+            key: const Key('home-community')),
+      if (state.feature4('ai_safety'))
+        _Tool('Message check', 'Spot threats and scams', Icons.sms_outlined, () => _open(const AiCheckScreen())),
+      if (state.feature4('child_safety'))
+        _Tool('Child safety', 'Set places, see alerts', Icons.sentiment_satisfied_alt_outlined,
+            () => _open(const ChildSafetyScreen())),
+      if (state.feature4('night_mode'))
+        _Tool('Night mode', 'Tools, darker screen', Icons.nightlight_outlined, () => _open(const ToolsScreen())),
+      if (state.feature('daily_location'))
+        _Tool('My day', state.daily.enabled ? (state.daily.paused ? 'Paused' : 'Full-day location on') : 'Full-day location off',
+            Icons.timeline, () => _open(const DailyLocationScreen()),
+            key: const Key('home-daily')),
+    ];
+
+    final chips = <(String, IconData, VoidCallback?)>[
+      ('All', Icons.grid_view_rounded, null),
+      if (state.feature4('women_safety')) ('Women', Icons.person_outline, () => _open(const WomenSafetyScreen())),
+      if (state.feature4('child_safety')) ('Child', Icons.sentiment_satisfied_alt_outlined, () => _open(const ChildSafetyScreen())),
+      if (state.feature4('family_devices') || state.feature4('screen_time') || state.feature4('web_protection'))
+        ('Family', Icons.group_outlined, () => _open(const FamilyHubScreen())),
+      if (state.feature4('legal_support')) ('Men', Icons.balance, () => _open(const LegalSupportScreen())),
+    ];
+
+    final banners = <_BannerData>[
+      _BannerData('Travel with a guardian', 'Share your live journey with people you trust.', 'Start journey',
+          'assets/images/onb_photo1.jpg', () => _startJourney()),
+      _BannerData('Know your route first', 'Compare routes and see safety reports before you leave.', 'Compare routes',
+          'assets/images/onb_photo2.jpg', () => _startJourney()),
+      _BannerData('Help in one hold', 'Hold SOS for 1 second. Your guardians get your live location.', 'Add guardian',
+          'assets/images/onb_photo1.jpg', () => widget.onOpenTab(3)),
+    ];
+
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [0, 0.22],
+          colors: [Color(0xFFFFC9CF), AppColors.cream],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(13),
+                    child: Image.asset('assets/images/logo.png', width: 44, height: 44, fit: BoxFit.cover),
+                  ),
+                  const SizedBox(width: 10),
+                  const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Sarthi', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.05, color: AppColors.navy)),
+                    Text('Rakshak', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.05, color: AppColors.red)),
+                  ]),
+                  const Spacer(),
+                  Stack(clipBehavior: Clip.none, children: [
+                    Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _open(const NotificationsScreen()),
+                        child: const Tooltip(
+                          message: 'Notifications',
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Icon(Icons.notifications_none_rounded, color: AppColors.ink, size: 26),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ]),
-            ]),
-            const SizedBox(height: 18),
-            Text('${greeting()},', style: const TextStyle(color: AppColors.muted, fontSize: 16)),
-            const SizedBox(height: 4),
-            Text(
-              me?.name ?? '',
-              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w400, height: 1.15, letterSpacing: -0.3),
-            ),
-            if (_area != null) ...[
-              const SizedBox(height: 6),
-              Row(children: [
-                const Icon(Icons.location_on_outlined, size: 18, color: AppColors.muted),
-                const SizedBox(width: 4),
-                Flexible(child: Text(_area!, style: const TextStyle(color: AppColors.muted, fontSize: 15))),
-              ]),
-            ],
-            const SizedBox(height: 18),
-            if (engine.sosId != null)
-              _Banner(
-                color: AppColors.red,
-                icon: Icons.sos,
-                text: 'SOS is active. Tap to open.',
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SosActiveScreen(sosId: engine.sosId!))),
-              ),
-            if (engine.journeyId != null && engine.sosId == null)
-              _Banner(
-                color: AppColors.green,
-                icon: Icons.navigation,
-                text: 'Journey on. Tap to open.',
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JourneyOnScreen(journeyId: engine.journeyId!))),
-              ),
-            _StatusCard(
-              protected: protected,
-              guardians: active,
-              locationOn: _locationOn,
-              batteryOk: _batteryOk,
-              onFix: () async {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => const SafetySetupScreen()));
-                _load();
-              },
-            ),
-            const SizedBox(height: 26),
-            const SectionLabel('Next journey'),
-            const SizedBox(height: 4),
-            Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              shadowColor: Colors.black.withValues(alpha: 0.25),
-              elevation: 1,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () => _startJourney(),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-                  child: Row(children: [
-                    Icon(Icons.search, color: AppColors.muted, size: 24),
-                    SizedBox(width: 12),
-                    Flexible(
-                      child: Text('Where are you going?',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, color: AppColors.muted)),
-                    ),
-                  ]),
-                ),
-              ),
-            ),
-            if (_places.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final p in _places)
-                  ActionChip(
-                    avatar: Icon(
-                      switch (p.label) { 'home' => Icons.home_outlined, 'work' => Icons.work_outline, _ => Icons.place_outlined },
-                      size: 18,
-                      color: AppColors.red,
-                    ),
-                    label: Text(p.name, style: const TextStyle(fontSize: 15, color: AppColors.ink, fontWeight: FontWeight.w500)),
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: AppColors.line),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                    shape: const StadiumBorder(),
-                    onPressed: () => _startJourney(p),
-                  ),
-              ]),
-            ],
-            const SizedBox(height: 18),
-            Material(
-              color: AppColors.red,
-              borderRadius: BorderRadius.circular(22),
-              elevation: 3,
-              shadowColor: AppColors.red.withValues(alpha: 0.5),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(22),
-                onTap: () => _startJourney(),
-                // One compact row, like the cards below it (the icon used to sit on its own line
-                // with a large gap under it).
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                  child: Row(children: [
-                    IconTile(Icons.near_me_outlined, color: Colors.white, background: Colors.white.withValues(alpha: 0.18), size: 48),
-                    const SizedBox(width: 14),
-                    const Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Start journey', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
-                        SizedBox(height: 2),
-                        Text('Your guardians can follow you live', style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 14.5)),
-                      ]),
-                    ),
-                    const Icon(Icons.chevron_right, color: Colors.white, size: 28),
-                  ]),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            AppCard(
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FakeCallScreen())),
-              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-              child: const Row(children: [
-                IconTile(Icons.phone_in_talk_outlined, size: 44),
-                SizedBox(width: 14),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Fake call', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                    SizedBox(height: 2),
-                    Text('Get out of an uncomfortable situation', style: TextStyle(color: AppColors.muted, fontSize: 14)),
-                  ]),
-                ),
-                Icon(Icons.chevron_right, color: Color(0xFF9CA3AF)),
-              ]),
-            ),
-            if (state.feature('vault')) ...[
-              const SizedBox(height: 12),
-              _FeatureCard(
-                key: const Key('home-vault'),
-                icon: Icons.lock_outline,
-                title: 'Mere Saboot',
-                text: 'Your evidence, safe and private',
-                onTap: () => _open(const VaultScreen()),
-              ),
-            ],
-            if (state.feature('daily_location') || state.feature('community')) ...[
-              const SizedBox(height: 12),
-              IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (state.feature('daily_location'))
-                    Expanded(
-                      child: _SmallCard(
-                        key: const Key('home-daily'),
-                        icon: Icons.timeline,
-                        title: 'My day',
-                        text: state.daily.enabled ? (state.daily.paused ? 'Paused' : 'Full-day location on') : 'Full-day location off',
-                        on: state.daily.enabled && !state.daily.paused,
-                        onTap: () => _open(const DailyLocationScreen()),
+                    if (state.hasUnreadNotices)
+                      Positioned(
+                        right: 12,
+                        top: 11,
+                        child: IgnorePointer(
+                          child: Container(
+                            key: const Key('unread-dot'),
+                            width: 9,
+                            height: 9,
+                            decoration: const BoxDecoration(color: AppColors.red, shape: BoxShape.circle),
+                          ),
+                        ),
                       ),
-                    ),
-                  if (state.feature('daily_location') && state.feature('community')) const SizedBox(width: 12),
-                  if (state.feature('community'))
-                    Expanded(
-                      child: _SmallCard(
-                        key: const Key('home-community'),
-                        icon: Icons.groups_outlined,
-                        title: 'Community',
-                        text: 'Safety reports near you',
-                        onTap: () => _open(const CommunityScreen()),
-                      ),
-                    ),
+                  ]),
                 ]),
               ),
-            ],
-            if (accepted == 0) ...[
-              const SizedBox(height: 12),
-              GestureDetector(
-                onTap: () => widget.onOpenTab(3),
-                child: const NoticeBox(
-                  icon: Icons.info_outline,
-                  text: 'No guardian has accepted yet. Journeys need at least one. SOS still alerts guardians who haven’t answered.',
+              const SizedBox(height: 18),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: () => _startJourney(),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+                      child: Row(children: [
+                        const Icon(Icons.search, color: Color(0xFF5E6C80), size: 26),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Text('Where are you going?',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, color: Color(0xFF6B7788))),
+                        ),
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(color: AppColors.redSoft, borderRadius: BorderRadius.circular(16)),
+                          child: const Icon(Icons.route_outlined, color: AppColors.red, size: 24),
+                        ),
+                      ]),
+                    ),
+                  ),
                 ),
               ),
+              if (_places.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 40,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    children: [
+                      for (final p in _places)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ActionChip(
+                            avatar: Icon(
+                              switch (p.label) { 'home' => Icons.home_outlined, 'work' => Icons.work_outline, _ => Icons.place_outlined },
+                              size: 18,
+                              color: AppColors.red,
+                            ),
+                            label: Text(p.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                            backgroundColor: Colors.white,
+                            side: BorderSide.none,
+                            shape: const StadiumBorder(),
+                            onPressed: () => _startJourney(p),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 52,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: chips.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) {
+                    final c = chips[i];
+                    final on = i == 0;
+                    return Material(
+                      color: on ? AppColors.navy : Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: c.$3,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          child: Row(children: [
+                            Icon(c.$2, size: 22, color: on ? Colors.white : AppColors.ink),
+                            const SizedBox(width: 8),
+                            Text(c.$1,
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: on ? Colors.white : AppColors.ink)),
+                          ]),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (engine.sosId != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: _Banner(
+                    color: AppColors.red,
+                    icon: Icons.sos,
+                    text: 'SOS is active. Tap to open.',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SosActiveScreen(sosId: engine.sosId!))),
+                  ),
+                ),
+              if (engine.journeyId != null && engine.sosId == null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: _Banner(
+                    color: AppColors.green,
+                    icon: Icons.navigation,
+                    text: 'Journey on. Tap to open.',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JourneyOnScreen(journeyId: engine.journeyId!))),
+                  ),
+                ),
+              SizedBox(
+                height: 240,
+                child: PageView.builder(
+                  controller: _bannerCtl,
+                  itemCount: banners.length,
+                  onPageChanged: (v) => setState(() => _banner = v),
+                  itemBuilder: (_, i) => _BannerCard(data: banners[i]),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (var i = 0; i < banners.length; i++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: i == _banner ? 28 : 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: i == _banner ? AppColors.red : const Color(0xFFD5D9DF),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 18),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: AppCard(
+                  onTap: protected
+                      ? () => widget.onOpenTab(3)
+                      : () async {
+                          await Navigator.push(context, MaterialPageRoute(builder: (_) => const SafetySetupScreen()));
+                          _load();
+                        },
+                  padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                  child: Row(children: [
+                    IconTile(
+                      protected ? Icons.verified_user_outlined : Icons.gpp_maybe_outlined,
+                      color: protected ? AppColors.green : AppColors.amber,
+                      background: protected ? AppColors.greenSoft : AppColors.amberSoft,
+                      size: 58,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(protected ? 'You are protected' : 'Finish safety setup',
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text(
+                          protected
+                              ? '$accepted ${accepted == 1 ? 'guardian' : 'guardians'} will get your SOS'
+                              : (accepted == 0 ? 'No guardian has accepted yet' : 'Tap to see what is missing'),
+                          style: const TextStyle(fontSize: 16, color: AppColors.muted),
+                        ),
+                      ]),
+                    ),
+                    const Icon(Icons.chevron_right, size: 28, color: AppColors.ink),
+                  ]),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 30, 20, 14),
+                child: Text('Safety tools', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: LayoutBuilder(builder: (context, box) {
+                  final w = (box.maxWidth - 12) / 2;
+                  return Wrap(spacing: 12, runSpacing: 12, children: [
+                    for (final t in tools) SizedBox(width: w, child: _ToolCard(t)),
+                  ]);
+                }),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 30, 20, 14),
+                child: Row(children: [
+                  const Expanded(
+                    child: Text('Your guardians', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+                  ),
+                  GestureDetector(
+                    onTap: () => widget.onOpenTab(3),
+                    child: const Text('See all', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.redDark)),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: AppCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+                    for (final g in active.take(3))
+                      GestureDetector(
+                        onTap: () => widget.onOpenTab(3),
+                        child: Column(children: [
+                          Initials(g.name, size: 58),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            width: 70,
+                            child: Text(g.name.split(' ').first,
+                                maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+                          ),
+                        ]),
+                      ),
+                    GestureDetector(
+                      key: const Key('home-add-guardian'),
+                      onTap: () => widget.onOpenTab(3),
+                      child: Column(children: [
+                        Container(
+                          width: 58,
+                          height: 58,
+                          decoration: const BoxDecoration(color: AppColors.redSoft, shape: BoxShape.circle),
+                          child: const Icon(Icons.add, color: AppColors.red, size: 28),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text('Add', style: TextStyle(fontSize: 16)),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 8),
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// A Home row card like "Fake call" (icon tile, title, one line, chevron).
-class _FeatureCard extends StatelessWidget {
-  const _FeatureCard({super.key, required this.icon, required this.title, required this.text, required this.onTap});
-  final IconData icon;
+class _Tool {
+  const _Tool(this.title, this.text, this.icon, this.onTap, {this.key});
   final String title;
   final String text;
+  final IconData icon;
   final VoidCallback onTap;
+  final Key? key;
+}
+
+class _ToolCard extends StatelessWidget {
+  const _ToolCard(this.tool);
+  final _Tool tool;
 
   @override
   Widget build(BuildContext context) => AppCard(
-        onTap: onTap,
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        child: Row(children: [
-          IconTile(icon, size: 44),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 2),
-              Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 14)),
-            ]),
-          ),
-          const Icon(Icons.chevron_right, color: Color(0xFF9CA3AF)),
-        ]),
+        key: tool.key,
+        onTap: tool.onTap,
+        padding: const EdgeInsets.fromLTRB(16, 16, 12, 18),
+        child: SizedBox(
+          height: 124,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            IconTile(tool.icon, size: 58),
+            const Spacer(),
+            Text(tool.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19)),
+            const SizedBox(height: 2),
+            Text(tool.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 15, height: 1.2)),
+          ]),
+        ),
       );
 }
 
-/// Half-width Home card (My day, Community).
-class _SmallCard extends StatelessWidget {
-  const _SmallCard({super.key, required this.icon, required this.title, required this.text, required this.onTap, this.on = false});
-  final IconData icon;
+class _BannerData {
+  const _BannerData(this.title, this.text, this.button, this.photo, this.onTap);
   final String title;
   final String text;
+  final String button;
+  final String photo;
   final VoidCallback onTap;
-  final bool on;
+}
+
+/// The dark photo banner (design: "Travel with a guardian").
+class _BannerCard extends StatelessWidget {
+  const _BannerCard({required this.data});
+  final _BannerData data;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-        onTap: onTap,
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            IconTile(icon, size: 40),
-            const Spacer(),
-            if (on) Container(width: 9, height: 9, decoration: const BoxDecoration(color: AppColors.green, shape: BoxShape.circle)),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(30),
+          child: Stack(fit: StackFit.expand, children: [
+            Container(color: AppColors.navyDeep),
+            Positioned(
+              right: -30,
+              top: 0,
+              bottom: 0,
+              width: 260,
+              child: Image.asset(data.photo, fit: BoxFit.cover, alignment: const Alignment(0.1, -0.55)),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  stops: [0.0, 0.5, 0.85],
+                  colors: [Color(0xFF07121F), Color(0xE607121F), Color(0x1A07121F)],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  child: const Text('हर सफर में, एक रक्षक', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: 190,
+                  child: Text(data.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700, height: 1.08, letterSpacing: -0.5)),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: 200,
+                  child: Text(data.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.3)),
+                ),
+                const Spacer(),
+                Material(
+                  color: AppColors.red,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: data.onTap,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(data.button, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward, color: Colors.white, size: 20),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
           ]),
-          const SizedBox(height: 10),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          const SizedBox(height: 2),
-          Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.3)),
-        ]),
+        ),
       );
 }
 
@@ -376,142 +553,21 @@ class _Banner extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Material(
-          color: color,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(14),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(children: [
-                Icon(icon, color: Colors.white),
-                const SizedBox(width: 10),
-                Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
-                const Icon(Icons.chevron_right, color: Colors.white),
-              ]),
-            ),
+  Widget build(BuildContext context) => Material(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              Icon(icon, color: Colors.white),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16))),
+              const Icon(Icons.chevron_right, color: Colors.white),
+            ]),
           ),
-        ),
-      );
-}
-
-const _okGreen = Color(0xFF22C55E);
-const _warnAmber = Color(0xFFFBBF24);
-
-/// The dark "PROTECTED / You are safe" card.
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({
-    required this.protected,
-    required this.guardians,
-    required this.locationOn,
-    required this.batteryOk,
-    required this.onFix,
-  });
-  final bool protected;
-  final int guardians;
-  final bool locationOn;
-  final bool batteryOk;
-  final VoidCallback onFix;
-
-  @override
-  Widget build(BuildContext context) {
-    final dot = protected ? _okGreen : _warnAmber;
-    return GestureDetector(
-      onTap: protected ? null : onFix,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
-        decoration: BoxDecoration(color: const Color(0xFF16181C), borderRadius: BorderRadius.circular(26)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Container(width: 7, height: 7, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
-                  const SizedBox(width: 8),
-                  Text(protected ? 'PROTECTED' : 'SETUP NEEDED',
-                      style: TextStyle(color: dot, fontSize: 13, letterSpacing: 1.6, fontWeight: FontWeight.w700)),
-                ]),
-                const SizedBox(height: 10),
-                Text(protected ? 'You are safe' : 'Finish safety setup',
-                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
-                const SizedBox(height: 4),
-                Text(protected ? 'All systems active' : 'Tap to see what is missing',
-                    style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 15.5)),
-              ]),
-            ),
-            Icon(protected ? Icons.verified_user_outlined : Icons.gpp_maybe_outlined, color: dot, size: 44),
-          ]),
-          const SizedBox(height: 18),
-          const Divider(color: Color(0x22FFFFFF), height: 1),
-          const SizedBox(height: 14),
-          LayoutBuilder(builder: (context, box) {
-            final labels = ['$guardians Guardian${guardians == 1 ? '' : 's'}', 'Live location', 'Device protected'];
-            // Three equal columns, all labels on one line in the same size: if the longest one
-            // does not fit (narrow phone, large text), all three get a little smaller together.
-            final column = ((box.maxWidth - 2) / 3 - 8) * 0.95; // a little room for rounding
-            final scaler = MediaQuery.textScalerOf(context);
-            final measureStyle = DefaultTextStyle.of(context).style.merge(_Stat.style);
-            double widest = 0;
-            for (final l in labels) {
-              final p = TextPainter(
-                text: TextSpan(text: l, style: measureStyle),
-                textDirection: TextDirection.ltr,
-                textScaler: scaler,
-                maxLines: 1,
-              )..layout();
-              if (p.width > widest) widest = p.width;
-              p.dispose();
-            }
-            final fontSize = _Stat.style.fontSize! * (widest > column ? column / widest : 1);
-            return IntrinsicHeight(
-              child: Row(children: [
-                _Stat(icon: Icons.people_outline, text: labels[0], ok: guardians > 0, fontSize: fontSize),
-                const VerticalDivider(color: Color(0x22FFFFFF), width: 1),
-                _Stat(icon: Icons.near_me_outlined, text: labels[1], ok: locationOn, iconColor: _okGreen, fontSize: fontSize),
-                const VerticalDivider(color: Color(0x22FFFFFF), width: 1),
-                _Stat(icon: Icons.smartphone_outlined, text: labels[2], ok: batteryOk, fontSize: fontSize),
-              ]),
-            );
-          }),
-        ]),
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({
-    required this.icon,
-    required this.text,
-    required this.ok,
-    required this.fontSize,
-    this.iconColor = Colors.white,
-  });
-
-  static const style = TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500);
-  final double fontSize;
-  final IconData icon;
-  final String text;
-  final bool ok;
-  final Color iconColor;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Column(children: [
-            Icon(ok ? icon : Icons.error_outline, color: ok ? iconColor : _warnAmber, size: 22),
-            const SizedBox(height: 8),
-            Text(text,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.fade,
-                textAlign: TextAlign.center,
-                style: style.copyWith(fontSize: fontSize)),
-          ]),
         ),
       );
 }

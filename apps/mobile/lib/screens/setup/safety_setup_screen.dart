@@ -4,6 +4,8 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
+import '../guardians/guardians_screen.dart';
+import '../settings/sos_triggers_screen.dart';
 
 /// Battery-saving steps per phone brand (the brand is read from the phone).
 const batteryGuides = <String, String>{
@@ -182,236 +184,182 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
     final protected = _location && _locationAlways && _notifications && _microphone && _battery && accepted > 0;
     // Everything the phone can be asked for (the guardian step needs the guardian, not the phone).
     final missingPermissions = !(_location && _locationAlways && _notifications && _microphone && _sms && _battery);
-    final done = [
-      _location,
-      _locationAlways,
-      _notifications,
-      _microphone,
-      _sms,
-      _battery,
-      accepted > 0,
-    ].where((b) => b).length;
     final guide =
         batteryGuides.entries.where((e) => _brand.contains(e.key)).map((e) => e.value).firstOrNull ??
         'Settings → Apps → Sarthi Rakshak → Battery → Unrestricted (or “Don’t optimise”).';
+    final locationOk = _location && _locationAlways;
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.setupStep ? 'Step 2 of 2' : 'Safety setup')),
+      appBar: AppBar(title: const Text('Safety setup')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
-          const ScreenTitle(
-            'Keep protection on.',
-            subtitle: 'These let SOS work even with the screen off or no internet.',
+          Text(
+            protected
+                ? 'You are protected. These keep SOS working when the screen is off or there is no internet.'
+                : 'A few steps left. These help SOS work when the screen is off or there is no internet.',
+            style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35),
           ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: protected ? AppColors.greenSoft : AppColors.amberSoft,
-              borderRadius: BorderRadius.circular(16),
+          if (missingPermissions)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('allow-all'),
+                style: TextButton.styleFrom(foregroundColor: AppColors.red, padding: const EdgeInsets.only(top: 8)),
+                onPressed: _allowingAll ? null : _allowAll,
+                icon: _allowingAll
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.done_all, size: 20),
+                label: const Text('Allow all'),
+              ),
             ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    IconTile(
-                      protected ? Icons.verified_user : Icons.warning_amber_rounded,
-                      color: protected ? AppColors.green : AppColors.amber,
-                      background: Colors.white,
-                      size: 44,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        protected ? 'You are protected' : 'A few steps left',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: protected ? AppColors.green : AppColors.amber,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '$done/7',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: protected ? AppColors.green : AppColors.amber,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: done / 7,
-                    minHeight: 6,
-                    backgroundColor: Colors.white,
-                    color: protected ? AppColors.green : AppColors.amber,
-                  ),
-                ),
-                if (missingPermissions) ...[
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      key: const Key('allow-all'),
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                      onPressed: _allowingAll ? null : _allowAll,
-                      icon: _allowingAll
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.done_all),
-                      label: const Text('Allow all'),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
           const SizedBox(height: 16),
           AppCard(
-            padding: EdgeInsets.zero,
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
               children: [
                 _Check(
-                  icon: Icons.location_on_outlined,
-                  title: 'Location',
-                  text: 'So guardians can find you during an SOS or journey.',
-                  ok: _location,
-                  onFix: () => _ask(Permission.location),
+                  icon: Icons.group_outlined,
+                  title: 'Add a guardian',
+                  text: accepted > 0
+                      ? '$accepted ${accepted == 1 ? 'person' : 'people'} added'
+                      : 'Ask them to open the invite SMS and tap Accept',
+                  ok: accepted > 0,
+                  onTap: () => Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => const GuardiansScreen())),
                 ),
                 _Check(
-                  icon: Icons.my_location,
-                  title: 'Location all the time',
-                  text: _location
-                      ? 'Keeps sharing when the screen is off. Choose “Allow all the time”.'
-                      : 'Allow “Location” above first. Then choose “Allow all the time” here.',
-                  ok: _locationAlways,
-                  onFix: _location ? () => _ask(Permission.locationAlways) : null,
+                  icon: Icons.location_on_outlined,
+                  title: 'Allow location all the time',
+                  text: 'So guardians can find you',
+                  ok: locationOk,
+                  onTap: () => _location ? _ask(Permission.locationAlways) : _ask(Permission.location),
                 ),
                 _Check(
                   icon: Icons.notifications_none,
-                  title: 'Notifications',
-                  text: 'For check-ins and when a guardian responds.',
+                  title: 'Allow notifications',
+                  text: 'For check-ins and replies',
                   ok: _notifications,
-                  onFix: () => _ask(Permission.notification),
+                  onTap: () => _ask(Permission.notification),
                 ),
                 _Check(
                   icon: Icons.mic_none,
-                  title: 'Microphone',
-                  text: 'Records audio during an SOS. Only you can listen.',
+                  title: 'Allow microphone',
+                  text: 'Records audio during an SOS',
                   ok: _microphone,
-                  onFix: () => _ask(Permission.microphone),
+                  onTap: () => _ask(Permission.microphone),
                 ),
                 _Check(
                   icon: Icons.sms_outlined,
-                  title: 'SMS (recommended)',
-                  text: 'Sends your SOS from your own SIM when there is no internet. Without it, your SMS app opens ready to send.',
+                  title: 'Allow SMS',
+                  text: 'Sends SOS without internet',
                   ok: _sms,
-                  onFix: () => _ask(Permission.sms),
+                  onTap: () => _ask(Permission.sms),
                 ),
                 _Check(
                   icon: Icons.battery_saver_outlined,
-                  title: 'Battery saving off for this app',
-                  text: guide,
+                  title: 'Turn battery saving off',
+                  text: 'Keeps protection running',
                   ok: _battery,
-                  onFix: () async {
+                  onTap: () async {
                     await state.engine.askBatteryOptimisationOff();
                     await _check();
+                    if (!context.mounted) return;
+                    if (!_battery) showInfo(context, guide);
                   },
                 ),
                 _Check(
-                  icon: Icons.group_outlined,
-                  title: 'At least one guardian accepted',
-                  text: accepted > 0
-                      ? '$accepted accepted'
-                      : 'Ask your guardians to open the invite SMS and tap Accept.',
-                  ok: accepted > 0,
-                  onFix: null,
+                  icon: Icons.mic_external_on_outlined,
+                  title: 'Set up Voice SOS',
+                  text: 'Optional',
+                  ok: null,
                   last: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VoiceSetupScreen())),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: accepted == 0 ? null : _testSos,
-            icon: const Icon(Icons.campaign_outlined),
-            label: const Text('Send a test SOS'),
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            child: InkWell(
+              key: const Key('test-sos'),
+              borderRadius: BorderRadius.circular(24),
+              onTap: accepted == 0 ? null : _testSos,
+              child: SizedBox(
+                height: 66,
+                child: Center(
+                  child: Text('Send a test SOS',
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: accepted == 0 ? AppColors.muted : AppColors.ink)),
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 12),
-          if (widget.setupStep)
-            FilledButton(onPressed: () => state.setupDone(), child: Text(protected ? 'Finish' : 'Finish later')),
+          const SizedBox(height: 24),
+          FilledButton(
+            key: const Key('go-home'),
+            onPressed: () => widget.setupStep ? state.setupDone() : Navigator.maybePop(context),
+            child: const Text('Go to home'),
+          ),
         ],
       ),
     );
   }
 }
 
+/// One row of the setup card: icon tile, title, small text, a Done / Needed label and an arrow.
 class _Check extends StatelessWidget {
   const _Check({
     required this.icon,
     required this.title,
     required this.text,
     required this.ok,
-    required this.onFix,
+    required this.onTap,
     this.last = false,
   });
   final bool last;
   final IconData icon;
   final String title;
   final String text;
-  final bool ok;
-  final VoidCallback? onFix;
+
+  /// true = Done, false = Needed, null = optional (no label).
+  final bool? ok;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: last
-        ? null
-        : const BoxDecoration(
-            border: Border(bottom: BorderSide(color: Color(0xFFF0ECE7))),
-          ),
-    padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        IconTile(
-          ok ? Icons.check : icon,
-          color: ok ? AppColors.green : AppColors.red,
-          background: ok ? AppColors.greenSoft : AppColors.redSoft,
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 2),
-              Text(text, style: const TextStyle(color: AppColors.muted, height: 1.35)),
-              // Under the text, so the text keeps the full width on narrow phones / large text.
-              if (!ok && onFix != null) ...[
-                const SizedBox(height: 10),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                    shape: const StadiumBorder(),
+  Widget build(BuildContext context) => Column(children: [
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                IconTile(icon, size: 50),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17, height: 1.2)),
+                      const SizedBox(height: 2),
+                      Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.3)),
+                    ],
                   ),
-                  onPressed: onFix,
-                  child: const Text('Allow'),
                 ),
+                if (ok != null) ...[
+                  const SizedBox(width: 8),
+                  StatusPill(ok! ? 'Done' : 'Needed', color: ok! ? AppColors.green : AppColors.amber),
+                ],
+                const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
               ],
-            ],
+            ),
           ),
         ),
-      ],
-    ),
-  );
+        if (!last) const Divider(height: 1, thickness: 1, indent: 80, endIndent: 16, color: AppColors.line),
+      ]);
 }

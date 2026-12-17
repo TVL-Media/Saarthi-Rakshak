@@ -155,160 +155,111 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final me = AppScope.of(context).me!;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.fromSettings ? 'My Profile' : 'Your profile')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          if (!widget.fromSettings)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 20),
-              child: Text('Your guardians see your first name in alerts. Blood group helps in an emergency.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 15.5)),
-            ),
-          Center(
-            child: GestureDetector(
-              onTap: _pickPhoto,
-              child: Stack(children: [
-                ProfileAvatar(
-                  name: me.name ?? '',
-                  photoUrl: me.photoUrl,
-                  localPhoto: AppScope.of(context).localPhoto,
-                  size: 96,
+      appBar: AppBar(title: Text(widget.fromSettings ? 'My profile' : 'Your profile')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            children: [
+              if (!widget.fromSettings)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('Your guardians see your first name in alerts. Blood group helps in an emergency.',
+                      style: TextStyle(color: AppColors.muted, fontSize: 17, height: 1.4)),
                 ),
-                if (_photoBusy)
-                  const Positioned.fill(child: Center(child: CircularProgressIndicator())),
-                const Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: CircleAvatar(radius: 16, backgroundColor: AppColors.red, child: Icon(Icons.photo_camera, size: 16, color: Colors.white)),
+              Center(
+                child: GestureDetector(
+                  onTap: _pickPhoto,
+                  child: Stack(children: [
+                    ProfileAvatar(name: me.name ?? '', photoUrl: me.photoUrl, localPhoto: AppScope.of(context).localPhoto, size: 108),
+                    if (_photoBusy) const Positioned.fill(child: Center(child: CircularProgressIndicator())),
+                  ]),
                 ),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Center(child: Text('Photo (optional)', style: TextStyle(color: AppColors.muted))),
-          const SizedBox(height: 24),
-          const SectionLabel('Full name'),
-          TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.person_outline), hintText: 'Full name'),
-          ),
-          const SizedBox(height: 18),
-          const SectionLabel('Mobile number'),
-          // Read-only: the number is the login, it cannot be changed here.
-          InputDecorator(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.phone_android_outlined),
-              suffixIcon: Icon(Icons.lock_outline, size: 18, color: AppColors.muted),
-              fillColor: Color(0xFFF3F0EC),
-            ),
-            child: Text(prettyPhone(me.phone), style: const TextStyle(fontSize: 16, color: AppColors.ink)),
-          ),
-          const SizedBox(height: 18),
-          const SectionLabel('Blood group'),
-          DropdownButtonFormField<String?>(
-            initialValue: _blood,
-            isExpanded: true,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.bloodtype_outlined), hintText: 'Blood group (optional)'),
-            items: [
-              const DropdownMenuItem(value: null, child: Text('Not given')),
-              for (final g in bloodGroups) DropdownMenuItem(value: g, child: Text(g)),
-            ],
-            onChanged: (v) => setState(() => _blood = v),
-          ),
-          if (widget.fromSettings) ...[
-            const SizedBox(height: 18),
-            const SectionLabel('Medical notes'),
-            TextField(
-              key: const Key('medical'),
-              controller: _medical,
-              maxLines: 3,
-              minLines: 2,
-              maxLength: 500,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                prefixIcon: Padding(padding: EdgeInsets.only(bottom: 28), child: Icon(Icons.medical_information_outlined)),
-                hintText: 'Allergies, conditions or medicines (optional)',
               ),
-            ),
-            const SizedBox(height: 12),
-            const _Divider('More about you'),
-            const SizedBox(height: 4),
-            const NoticeBox(
-              icon: Icons.lock_outline,
-              color: Color(0xFF4B5563),
-              background: Color(0xFFEFEBE6),
-              text: 'Optional. Only you see these details. They are not shared with your guardians.',
-            ),
-            const SizedBox(height: 18),
-            const SectionLabel('Gender'),
-            Row(children: [
-              for (final (n, (value, label)) in genders.indexed) ...[
-                if (n > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _Choice(
-                    key: Key('gender-$value'),
-                    label: label,
-                    selected: _gender == value,
-                    // Tapping the chosen one again clears it.
-                    onTap: () => setState(() => _gender = _gender == value ? null : value),
+              Center(
+                child: TextButton(
+                  key: const Key('change-photo'),
+                  onPressed: _pickPhoto,
+                  child: const Text('Change photo', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w800, fontSize: 17)),
+                ),
+              ),
+              const FormLabel('Full name'),
+              TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(hintText: 'Full name')),
+              const Padding(padding: EdgeInsets.only(top: 6), child: Text('Guardians see your first name in alerts.', style: TextStyle(color: AppColors.muted, fontSize: 14))),
+              const FormLabel('Mobile number'),
+              // Read-only: the number is the login, it cannot be changed here.
+              InputDecorator(
+                decoration: const InputDecoration(suffixIcon: Icon(Icons.lock_outline, size: 18, color: AppColors.muted), fillColor: Color(0xFFF3F0EC)),
+                child: Text(prettyPhone(me.phone), style: const TextStyle(fontSize: 16, color: AppColors.ink)),
+              ),
+              const FormLabel('Blood group (optional)'),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final g in bloodGroups)
+                  PillChoice(key: Key('blood-$g'), label: g, selected: _blood == g, onSelected: (_) => setState(() => _blood = _blood == g ? null : g)),
+              ]),
+              if (widget.fromSettings) ...[
+                const SizedBox(height: 22),
+                const Text('More about you', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                const Text('Only you see these details. Guardians do not.', style: TextStyle(color: AppColors.muted, fontSize: 16)),
+                const FormLabel('Gender'),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (value, label) in genders)
+                    PillChoice(
+                      key: Key('gender-$value'),
+                      label: label,
+                      selected: _gender == value,
+                      // Tapping the chosen one again clears it.
+                      onSelected: (_) => setState(() => _gender = _gender == value ? null : value),
+                    ),
+                ]),
+                const FormLabel('Date of birth'),
+                InkWell(
+                  key: const Key('birth'),
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: _pickBirth,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      suffixIcon: _birth == null
+                          ? const Icon(Icons.calendar_month_outlined, color: AppColors.muted)
+                          : IconButton(tooltip: 'Clear', icon: const Icon(Icons.close, size: 20), onPressed: () => setState(() => _birth = null)),
+                    ),
+                    child: Text(
+                      _birth == null ? 'DD MM YYYY' : DateFormat('d MMMM y').format(_birth!),
+                      style: TextStyle(fontSize: 16, color: _birth == null ? AppColors.muted : AppColors.ink),
+                    ),
                   ),
                 ),
+                const FormLabel('Email'),
+                TextField(key: const Key('email'), controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, decoration: const InputDecoration(hintText: 'Enter your email')),
+                const FormLabel('Home address'),
+                TextField(
+                  key: const Key('address'),
+                  controller: _address,
+                  maxLength: 300,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(hintText: 'House, street, area, city', counterText: ''),
+                ),
+                const FormLabel('Medical notes'),
+                TextField(
+                  key: const Key('medical'),
+                  controller: _medical,
+                  maxLines: 4,
+                  minLines: 3,
+                  maxLength: 500,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(hintText: 'Allergies, conditions or medicines', counterText: ''),
+                ),
               ],
-            ]),
-            const SizedBox(height: 18),
-            const SectionLabel('Date of birth'),
-            InkWell(
-              key: const Key('birth'),
-              borderRadius: BorderRadius.circular(14),
-              onTap: _pickBirth,
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.cake_outlined),
-                  suffixIcon: _birth == null
-                      ? const Icon(Icons.calendar_month_outlined, color: AppColors.muted)
-                      : IconButton(
-                          tooltip: 'Clear',
-                          icon: const Icon(Icons.close, size: 20),
-                          onPressed: () => setState(() => _birth = null),
-                        ),
-                ),
-                child: Text(
-                  _birth == null ? 'Choose a date' : DateFormat('d MMMM y').format(_birth!),
-                  style: TextStyle(fontSize: 16, color: _birth == null ? AppColors.muted : AppColors.ink),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            const SectionLabel('Email'),
-            TextField(
-              key: const Key('email'),
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autocorrect: false,
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.mail_outline), hintText: 'name@example.com'),
-            ),
-            const SizedBox(height: 18),
-            const SectionLabel('Home address'),
-            TextField(
-              key: const Key('address'),
-              controller: _address,
-              maxLines: 2,
-              minLines: 1,
-              maxLength: 300,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.home_outlined), hintText: 'House, street, area, city'),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w500)),
-          ],
-          const SizedBox(height: 24),
-          BusyButton(label: widget.fromSettings ? 'Save' : 'Continue', onPressed: _save),
-        ],
-      ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w500)),
+              ],
+            ],
+          ),
+        ),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), child: BusyButton(label: widget.fromSettings ? 'Save' : 'Continue', onPressed: _save)),
+      ]),
     );
   }
 }
@@ -319,53 +270,4 @@ String? checkProfileName(String v) => _ProfileScreenState.checkName(v);
 /// Exposes the name rule to tests.
 class ProfileScreenTestHook {
   static String? check(String v) => _ProfileScreenState.checkName(v);
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(children: [
-        const Expanded(child: Divider(color: AppColors.line)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(text, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
-        ),
-        const Expanded(child: Divider(color: AppColors.line)),
-      ]);
-}
-
-/// One of a row of equal-width choice buttons (gender).
-class _Choice extends StatelessWidget {
-  const _Choice({super.key, required this.label, required this.selected, required this.onTap});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: selected ? AppColors.red : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: selected ? AppColors.red : AppColors.line),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: SizedBox(
-            height: 52,
-            child: Center(
-              child: Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : AppColors.ink,
-                  )),
-            ),
-          ),
-        ),
-      );
 }

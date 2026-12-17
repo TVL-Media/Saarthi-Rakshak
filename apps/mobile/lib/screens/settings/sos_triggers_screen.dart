@@ -50,112 +50,153 @@ class _SosTriggersScreenState extends State<SosTriggersScreen> {
     final state = AppScope.of(context);
     final t = state.triggers;
     final seconds = state.me?.rules['detection.countdown_seconds'] ?? 10;
+    Widget sw(bool v, ValueChanged<bool> f, {Key? key}) => Switch(key: key, value: v, onChanged: f);
     return Scaffold(
       appBar: AppBar(title: const Text('SOS triggers')),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-          const Text('More ways to start an SOS when you cannot reach the button. Every one starts a countdown first, so you can cancel a mistake.',
-              style: TextStyle(color: AppColors.muted, fontSize: 15, height: 1.4)),
-          const SizedBox(height: 16),
-          if (state.feature('shake')) ...[
-            const SectionLabel('Shake to SOS'),
-            AppCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Row(children: [
-                  IconTile(Icons.vibration, size: 40),
-                  SizedBox(width: 14),
-                  Expanded(child: Text('Shake the phone hard 3 times', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-                ]),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'off', label: Text('Off')),
-                      ButtonSegment(value: 'journey', label: Text('Journeys')),
-                      ButtonSegment(value: 'always', label: Text('Always')),
-                    ],
-                    selected: {t.shakeMode},
-                    onSelectionChanged: (v) => _save({'shakeMode': v.first}),
-                  ),
-                ),
-                if (t.shakeMode == 'always')
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text('A small notification stays on while shake is always on. It uses a little more battery.',
-                        style: TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.35)),
-                  ),
-                const SizedBox(height: 8),
-                TextButton.icon(onPressed: _practice, icon: const Icon(Icons.play_circle_outline), label: const Text('Try a practice shake')),
-              ]),
-            ),
-            const SizedBox(height: 16),
-          ],
-          if (state.feature('voice')) ...[
-            const SectionLabel('Voice SOS'),
-            MenuGroup(children: [
-              MenuRow(
-                icon: Icons.record_voice_over_outlined,
-                title: 'Say your own phrase',
-                subtitle: state.voicePhrase.isEmpty
-                    ? 'Not set up. Works during a journey.'
-                    : (t.voiceOn ? 'On during journeys: "${state.voicePhrase}"' : 'Off'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VoiceSetupScreen())),
-              ),
-            ]),
-          ],
-          if (state.feature('crash') || state.feature('fall')) ...[
-            const SectionLabel('Automatic (beta)'),
-            AppCard(
-              padding: EdgeInsets.zero,
-              child: Column(children: [
-                if (state.feature('crash'))
-                  SwitchListTile(
-                    secondary: const IconTile(Icons.directions_car_outlined, size: 40),
-                    title: const Text('Drive mode', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('A hard crash in a vehicle starts a loud countdown'),
-                    value: t.driveMode,
-                    onChanged: (v) async {
-                      if (v &&
-                          !await _betaOk('Drive mode (beta)',
-                              'When the phone feels a hard crash while you are in a vehicle, a loud $seconds-second countdown starts. If you do not tap "I\'m OK", your guardians get an SOS.\n\nIt may not detect every crash, and a dropped phone can start it.')) {
-                        return;
-                      }
-                      if (v) await Permission.activityRecognition.request();
-                      await _save({'driveMode': v});
-                    },
-                  ),
-                if (state.feature('crash') && state.feature('fall')) const Divider(height: 1, indent: 72, color: Color(0xFFF0ECE7)),
-                if (state.feature('fall'))
-                  SwitchListTile(
-                    secondary: const IconTile(Icons.personal_injury_outlined, size: 40),
-                    title: const Text('Fall detection', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('A hard fall and no movement starts a loud countdown'),
-                    value: t.fallOn,
-                    onChanged: (v) async {
-                      if (v &&
-                          !await _betaOk('Fall detection (beta)',
-                              'If the phone feels a fall and then no movement, a loud $seconds-second countdown starts. If you do not tap "I\'m OK", your guardians get an SOS.\n\nIt may not detect every fall, and dropping the phone can start it.')) {
-                        return;
-                      }
-                      await _save({'fallOn': v});
-                    },
-                  ),
-              ]),
-            ),
-            const SizedBox(height: 16),
-          ],
-          const SectionLabel('Discreet mode'),
-          MenuGroup(children: [
+        const Text('Choose how you can start an SOS. Every one starts a countdown first, so you can cancel a mistake.',
+            style: TextStyle(color: AppColors.muted, fontSize: 18, height: 1.35)),
+        const SizedBox(height: 16),
+        MenuGroup(children: [
+          MenuRow(
+            icon: Icons.sensors,
+            title: 'SOS button',
+            subtitle: 'Hold for 1 second',
+            trailing: const StatusPill('Always on', color: AppColors.green),
+          ),
+          if (state.feature('shake'))
             MenuRow(
-              icon: Icons.visibility_off_outlined,
-              title: 'Discreet mode',
-              subtitle: 'A plain widget, a quiet countdown, an SOS button in the journey notification',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DiscreetModeScreen())),
+              icon: Icons.vibration,
+              title: 'Shake to SOS',
+              subtitle: t.shakeMode == 'always' ? 'Shake hard 3 times, always' : 'Shake hard 3 times',
+              trailing: sw(t.shakeMode != 'off', (v) => _save({'shakeMode': v ? 'journey' : 'off'}), key: const Key('shake-switch')),
+              onTap: () => _save({'shakeMode': t.shakeMode == 'off' ? 'journey' : 'off'}),
             ),
-          ]),
-          const NoticeBox(text: 'Sarthi Rakshak alerts your guardians and helps you call 112. It is not a 24/7 monitoring service.'),
+          if (state.feature('voice'))
+            MenuRow(
+              icon: Icons.mic_none,
+              title: 'Voice SOS',
+              subtitle: state.voicePhrase.isEmpty
+                  ? 'Works during a journey'
+                  : (t.voiceOn ? 'On during journeys: "${state.voicePhrase}"' : 'Off'),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VoiceSetupScreen())),
+            ),
+          MenuRow(
+            icon: Icons.notifications_none,
+            title: 'SOS in notification',
+            subtitle: 'Start from the journey notification',
+            trailing: sw(t.journeySosButton, (v) => _save({'journeySosButton': v})),
+            onTap: () => _save({'journeySosButton': !t.journeySosButton}),
+          ),
         ]),
+        if (state.feature('shake') && t.shakeMode != 'off')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'journey', label: Text('Only on journeys')),
+                ButtonSegment(value: 'always', label: Text('Always')),
+              ],
+              selected: {t.shakeMode == 'always' ? 'always' : 'journey'},
+              onSelectionChanged: (v) => _save({'shakeMode': v.first}),
+            ),
+          ),
+        if (state.feature('shake') && t.shakeMode == 'always')
+          const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: NoticeBox(
+              icon: Icons.info_outline,
+              color: AppColors.ink,
+              background: AppColors.infoSoft,
+              text: 'With Always, a notification stays on so shake keeps working. It uses a little more battery.',
+            ),
+          ),
+        if (state.feature('crash') || state.feature('fall')) ...[
+          const Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 10),
+            child: Text('Automatic (beta)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          ),
+          MenuGroup(children: [
+            if (state.feature('crash'))
+              MenuRow(
+                icon: Icons.directions_car_outlined,
+                title: 'Crash detection',
+                subtitle: 'Hard crash in a vehicle',
+                trailing: sw(t.driveMode, (v) async {
+                  if (v &&
+                      !await _betaOk('Crash detection (beta)',
+                          'When the phone feels a hard crash while you are in a vehicle, a loud $seconds-second countdown starts. If you do not tap "I\'m fine", your guardians get an SOS.\n\nIt may not detect every crash, and a dropped phone can start it.')) {
+                    return;
+                  }
+                  if (v) await Permission.activityRecognition.request();
+                  await _save({'driveMode': v});
+                }),
+              ),
+            if (state.feature('fall'))
+              MenuRow(
+                icon: Icons.personal_injury_outlined,
+                title: 'Fall detection',
+                subtitle: 'Hard fall, then no movement',
+                trailing: sw(t.fallOn, (v) async {
+                  if (v &&
+                      !await _betaOk('Fall detection (beta)',
+                          'If the phone feels a fall and then no movement, a loud $seconds-second countdown starts. If you do not tap "I\'m fine", your guardians get an SOS.\n\nIt may not detect every fall, and dropping the phone can start it.')) {
+                    return;
+                  }
+                  await _save({'fallOn': v});
+                }),
+              ),
+          ]),
+          const NoticeBox(
+            icon: Icons.warning_amber_rounded,
+            color: AppColors.ink,
+            background: AppColors.redSoft,
+            text: 'Automatic SOS may miss a crash or fall. Dropping the phone can also start it.',
+          ),
+          const SizedBox(height: 16),
+        ],
+        const Padding(
+          padding: EdgeInsets.only(top: 4, bottom: 10),
+          child: Text('During an SOS', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        ),
+        MenuGroup(children: [
+          MenuRow(
+            icon: Icons.nightlight_outlined,
+            title: 'Quiet countdown',
+            subtitle: 'No sound and a dark screen',
+            trailing: sw(t.quietCountdown, (v) => _save({'quietCountdown': v})),
+            onTap: () => _save({'quietCountdown': !t.quietCountdown}),
+          ),
+          MenuRow(
+            icon: Icons.visibility_off_outlined,
+            title: 'Discreet mode',
+            subtitle: 'A plain widget and more',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DiscreetModeScreen())),
+          ),
+        ]),
+        if (state.feature('shake'))
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            child: InkWell(
+              key: const Key('practice-shake'),
+              borderRadius: BorderRadius.circular(24),
+              onTap: _practice,
+              child: const SizedBox(
+                height: 62,
+                child: Center(child: Text('Try a practice shake', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+              ),
+            ),
+          ),
+        const SizedBox(height: 16),
+        const NoticeBox(
+          icon: Icons.info_outline,
+          color: AppColors.ink,
+          background: AppColors.infoSoft,
+          text: 'Sarthi Rakshak alerts your guardians and helps you call 112. It is not a 24/7 monitoring service.',
+        ),
+      ]),
     );
   }
 }
@@ -303,132 +344,180 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
     }
   }
 
+  Widget _step(String text) => Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 10),
+        child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      );
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final ready = _hasModel == true;
+    final busy = _preparing || _listening || _downloading;
+    const tries = ['First try', 'Second try', 'Third try'];
     return Scaffold(
       appBar: AppBar(title: const Text('Voice SOS')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-        const Text(
-            'During a journey, say your phrase and an SOS countdown starts. The phone listens on its own, offline: nothing you say is recorded or sent.',
-            style: TextStyle(color: AppColors.muted, fontSize: 15, height: 1.4)),
-        const SizedBox(height: 16),
-        if (state.voicePhrase.isNotEmpty)
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: SwitchListTile(
-              title: const Text('Voice SOS on journeys', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('"${state.voicePhrase}"'),
-              value: state.triggers.voiceOn,
-              onChanged: (v) => _state.saveTriggers({'voiceOn': v}).catchError((Object e) {
-                if (context.mounted) showError(context, e);
-              }),
-            ),
-          ),
-        const SizedBox(height: 16),
-        const SectionLabel('1. Language'),
-        SegmentedButton<String>(
-          showSelectedIcon: false,
-          segments: const [ButtonSegment(value: 'en', label: Text('English')), ButtonSegment(value: 'hi', label: Text('हिंदी'))],
-          selected: {_lang},
-          onSelectionChanged: (v) {
-            setState(() {
-              _lang = v.first;
-              _hasModel = null;
-              _heard = 0;
-              _phraseError = null;
-            });
-            _checkModel();
-          },
-        ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: Row(children: [
-            IconTile(ready ? Icons.check_circle_outline : Icons.download_outlined, color: ready ? AppColors.green : AppColors.red, size: 40),
-            const SizedBox(width: 14),
-            Expanded(
-              child: _downloading
-                  ? ValueListenableBuilder<int>(
-                      valueListenable: state.voiceDownload,
-                      builder: (_, p, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Downloading… $p%', style: const TextStyle(fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 6),
-                        LinearProgressIndicator(value: p / 100, color: AppColors.red),
-                      ]),
-                    )
-                  : Text(
-                      ready ? 'Voice model ready (works offline)' : 'Download the voice model (about 40 MB, once)',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-            ),
-            if (!ready && !_downloading && _hasModel != null) TextButton(onPressed: _download, child: const Text('Download')),
-          ]),
-        ),
-        const SizedBox(height: 16),
-        const SectionLabel('2. Your phrase'),
-        TextField(
-          controller: _phrase,
-          maxLength: 60,
-          onChanged: (_) => setState(() {
-            _heard = 0;
-            _ok = null;
-            _phraseError = null;
-          }),
-          decoration: InputDecoration(
-            hintText: _lang == 'hi' ? 'उदाहरण: "मुझे बचाओ मदद करो"' : 'e.g. "please help me now"',
-            errorText: _phraseError,
-            errorMaxLines: 4,
-          ),
-        ),
-        const SizedBox(height: 4),
-        const SectionLabel('3. Say it 3 times'),
-        AppCard(
-          child: Column(children: [
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 0; i < 3; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Icon(i < _heard ? Icons.check_circle : Icons.radio_button_unchecked, color: i < _heard ? AppColors.green : AppColors.line, size: 32),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 16), children: [
+            const Text(
+                'Say your own phrase to start an SOS during a journey. The phone listens on its own, offline: nothing you say is recorded or sent.',
+                style: TextStyle(color: AppColors.muted, fontSize: 18, height: 1.35)),
+            if (state.voicePhrase.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              MenuGroup(children: [
+                MenuRow(
+                  icon: Icons.mic_none,
+                  title: 'Voice SOS on journeys',
+                  subtitle: '"${state.voicePhrase}"',
+                  trailing: Switch(
+                    value: state.triggers.voiceOn,
+                    onChanged: (v) => _state.saveTriggers({'voiceOn': v}).catchError((Object e) {
+                      if (context.mounted) showError(context, e);
+                    }),
+                  ),
+                ),
+              ]),
+            ],
+            _step('1. Choose a language'),
+            Wrap(spacing: 10, children: [
+              for (final (code, label) in [('en', 'English'), ('hi', 'हिंदी')])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _lang == code,
+                  selectedColor: AppColors.navy,
+                  backgroundColor: Colors.white,
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  labelStyle: TextStyle(color: _lang == code ? Colors.white : AppColors.ink, fontWeight: FontWeight.w700, fontSize: 17),
+                  showCheckmark: false,
+                  onSelected: (_) {
+                    setState(() {
+                      _lang = code;
+                      _hasModel = null;
+                      _heard = 0;
+                      _phraseError = null;
+                    });
+                    _checkModel();
+                  },
                 ),
             ]),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                key: const Key('voice-listen'),
-                onPressed: _preparing || _listening || _downloading ? null : _listen,
-                icon: Icon(_listening ? Icons.hearing : Icons.mic),
-                label: Text(_preparing
-                    ? 'Getting ready… wait'
-                    : _listening
-                        ? 'Listening… say it now'
-                        : (_heard >= 3 ? 'Test again' : (ready ? 'Tap, then say your phrase' : 'Download and say your phrase'))),
+            _step('2. Set your phrase'),
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('Your phrase', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+            TextField(
+              controller: _phrase,
+              maxLength: 60,
+              onChanged: (_) => setState(() {
+                _heard = 0;
+                _ok = null;
+                _phraseError = null;
+              }),
+              decoration: InputDecoration(
+                counterText: '',
+                hintText: _lang == 'hi' ? 'उदाहरण: "मुझे बचाओ मदद करो"' : 'For example, help me right now',
+                errorText: _phraseError,
+                errorMaxLines: 4,
               ),
             ),
-            if (_preparing || _listening) ...[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(color: AppColors.red),
-              const SizedBox(height: 6),
-              Text(_preparing ? 'Starting the microphone. Do not speak yet.' : 'Listening for $_listenSeconds seconds',
-                  key: const Key('voice-status'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-            ],
+            const SizedBox(height: 6),
+            const Text('Use 2 to 5 words you would not say by mistake.', style: TextStyle(color: AppColors.muted, fontSize: 15)),
+            _step('3. Say it 3 times'),
+            AppCard(
+              padding: EdgeInsets.zero,
+              child: Column(children: [
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
+                  InkWell(
+                    key: i == _heard.clamp(0, 2) ? const Key('voice-listen') : null,
+                    onTap: i == _heard && !busy ? _listen : null,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                      child: Row(children: [
+                        IconTile(i < _heard ? Icons.check : Icons.mic_none, size: 50),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(tries[i], style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                            Text(
+                              i < _heard
+                                  ? 'Heard clearly'
+                                  : i == _heard
+                                      ? (_preparing
+                                          ? 'Getting ready… wait'
+                                          : _listening
+                                              ? 'Listening… say it now'
+                                              : (ready ? 'Tap, then say your phrase' : 'Download, then say your phrase'))
+                                      : 'Later',
+                              key: i == _heard ? const Key('voice-status') : null,
+                              style: const TextStyle(color: AppColors.muted, fontSize: 15),
+                            ),
+                          ]),
+                        ),
+                        if (i < _heard) const StatusPill('Done', color: AppColors.green),
+                        if (i == _heard && !busy) const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                        if (i == _heard && busy) const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                      ]),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
+            if (_heard >= 3)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: TextButton(onPressed: busy ? null : _listen, child: const Text('Test again')),
+              ),
+            const SizedBox(height: 12),
+            if (_ok != null)
+              NoticeBox(key: const Key('voice-ok'), text: _ok!, icon: Icons.check, color: AppColors.ink, background: AppColors.greenSoft),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(_error!, key: const Key('voice-error'), style: const TextStyle(color: AppColors.red, fontSize: 15)),
+              ),
+            const SizedBox(height: 12),
+            if (_downloading)
+              ValueListenableBuilder<int>(
+                valueListenable: state.voiceDownload,
+                builder: (_, p, _) => NoticeBox(
+                  text: 'Downloading the voice model… $p%',
+                  icon: Icons.download_outlined,
+                  color: AppColors.ink,
+                  background: AppColors.infoSoft,
+                ),
+              )
+            else
+              NoticeBox(
+                text: ready
+                    ? 'Voice model ready. It works offline.'
+                    : 'Needs a one-time download of about 40 MB. Then it works offline.',
+                icon: ready ? Icons.check : Icons.download_outlined,
+                color: AppColors.ink,
+                background: AppColors.infoSoft,
+              ),
+            if (!ready && !_downloading && _hasModel != null)
+              Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _download, child: const Text('Download now'))),
+            const SizedBox(height: 12),
+            const NoticeBox(
+              key: Key('voice-requirements'),
+              icon: Icons.info_outline,
+              color: AppColors.ink,
+              background: AppColors.infoSoft,
+              text: 'It listens only during a journey, also with the screen off. Use 2 to 5 common words. It may miss the phrase in a very noisy place, so keep the SOS button handy.',
+            ),
           ]),
         ),
-        if (_ok != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: NoticeBox(key: const Key('voice-ok'), text: _ok!, icon: Icons.check_circle_outline, color: AppColors.green, background: AppColors.greenSoft),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: FilledButton(
+            key: const Key('voice-turn-on'),
+            onPressed: busy ? null : (_heard >= 3 ? () => Navigator.maybePop(context) : _listen),
+            child: Text(_heard >= 3 ? 'Turn on Voice SOS' : 'Say your phrase'),
           ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, key: const Key('voice-error'), style: const TextStyle(color: AppColors.red))),
-        const SizedBox(height: 16),
-        const NoticeBox(
-          key: Key('voice-requirements'),
-          text: 'Voice SOS needs:\n'
-              '• The microphone allowed for Sarthi Rakshak.\n'
-              '• The voice model downloaded once (about 40 MB). After that it works offline.\n'
-              '• A journey on: it listens only during a journey, also with the screen off or the app in the background.\n'
-              'Use 2 to 5 common words you would not say by mistake. It may miss the phrase in a very noisy place, so keep the SOS button handy.',
         ),
       ]),
     );

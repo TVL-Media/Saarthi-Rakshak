@@ -44,56 +44,80 @@ class _AiCheckScreenState extends State<AiCheckScreen> {
     }
   }
 
-  Color _color(String band) => switch (band) {
-        'critical' => AppColors.red,
-        'high' => AppColors.red,
-        'moderate' => AppColors.amber,
-        _ => AppColors.green,
-      };
-
   @override
   Widget build(BuildContext context) {
     final r = _result;
-    final band = '${r?['band'] ?? ''}';
-    final signals = ((r?['signals'] as List?) ?? const []).map((e) => (e as Map).cast<String, dynamic>()).toList();
+    if (r != null) return _resultView(r);
     return Scaffold(
-      appBar: AppBar(title: const Text('Check a message or link')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        const NoticeBox(text: 'Paste a message or link you want checked. It is checked with written rules, not a person. A result is a warning sign, never proof.'),
-        const SizedBox(height: 12),
-        TextField(controller: _text, minLines: 4, maxLines: 8, maxLength: 5000, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Message or link', border: OutlineInputBorder())),
-        const SizedBox(height: 8),
-        FilledButton(onPressed: _busy || _text.text.trim().length < 3 ? null : _check, child: Text(_busy ? 'Checking…' : 'Check')),
-        if (r != null) ...[
-          const SizedBox(height: 16),
-          AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                StatusPill(band.isEmpty ? '' : '${band[0].toUpperCase()}${band.substring(1)} concern', color: _color(band)),
-                const SizedBox(width: 8),
-                Text('Score ${r['riskScore']}/100', style: const TextStyle(color: AppColors.muted)),
-              ]),
-              const SizedBox(height: 8),
-              Text('${r['guidance'] ?? ''}'),
-              if (signals.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                const Text('Why', style: TextStyle(fontWeight: FontWeight.w700)),
-                for (final s in signals) Text('• ${s['explanation']}'),
-              ],
-              const SizedBox(height: 8),
-              Text('${r['disclaimer'] ?? ''}', style: const TextStyle(fontSize: 13, color: AppColors.muted)),
-              if (r['alertId'] != null && !_rated) ...[
-                const SizedBox(height: 10),
-                Wrap(spacing: 8, children: [
-                  OutlinedButton(onPressed: () => _rate('correct'), child: const Text('This was right')),
-                  OutlinedButton(onPressed: () => _rate('false_positive'), child: const Text('False alarm')),
-                ]),
-              ],
-              if (_rated) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Thank you. This helps improve the checks.')),
-            ]),
-          ),
-        ],
+      appBar: AppBar(title: const Text('Message check')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+            const Text('Paste a message or link. We look for threats, pressure and scams.', style: TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4)),
+            const FormLabel('Message or link'),
+            TextField(controller: _text, minLines: 4, maxLines: 8, maxLength: 5000, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Paste it here', counterText: '')),
+            const SizedBox(height: 14),
+            const NoticeBox(
+              text: 'Only messages you choose are checked. It is checked with written rules, not a person. A result is a warning sign, never proof.',
+              icon: Icons.lock_outline,
+              color: AppColors.green,
+              background: AppColors.greenSoft,
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: FilledButton(onPressed: _busy || _text.text.trim().length < 3 ? null : _check, child: Text(_busy ? 'Checking…' : 'Check this message')),
+        ),
       ]),
+    );
+  }
+
+  Widget _resultView(Map<String, dynamic> r) {
+    final band = '${r['band'] ?? ''}';
+    final concern = band == 'critical' || band == 'high' || band == 'moderate';
+    final signals = ((r['signals'] as List?) ?? const []).map((e) => (e as Map).cast<String, dynamic>()).toList();
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _result = null);
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Result'), leading: BackButton(onPressed: () => setState(() => _result = null))),
+        body: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+          concern
+              ? const NoticeBox(text: 'Concerns found. This message has warning signs.', icon: Icons.warning_amber_rounded, color: AppColors.red, background: AppColors.redSoft)
+              : const NoticeBox(text: 'No clear warning signs found. Stay careful.', icon: Icons.check, color: AppColors.green, background: AppColors.greenSoft),
+          if (signals.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Text('Why', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            MenuGroup(children: [
+              for (final s in signals)
+                MenuRow(icon: Icons.warning_amber_rounded, title: '${s['explanation']}', trailing: const SizedBox.shrink()),
+            ]),
+          ],
+          if ('${r['guidance'] ?? ''}'.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Text('What to do', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            AppCard(child: Text('${r['guidance']}', style: const TextStyle(fontSize: 16.5, height: 1.45))),
+          ],
+          const SizedBox(height: 14),
+          Text('${r['disclaimer'] ?? ''}', style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
+          const SizedBox(height: 14),
+          if (r['alertId'] != null && !_rated) ...[
+            const Text('Was this right? Your answer helps improve the checks.', style: TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: OutlinedButton(onPressed: () => _rate('correct'), child: const Text('Yes'))),
+              const SizedBox(width: 12),
+              Expanded(child: OutlinedButton(onPressed: () => _rate('false_positive'), child: const Text('Not a problem'))),
+            ]),
+          ],
+          if (_rated) const Text('Thank you. This helps improve the checks.', style: TextStyle(color: AppColors.muted, fontSize: 16)),
+        ]),
+      ),
     );
   }
 }

@@ -20,29 +20,19 @@ class _WebProtectionScreenState extends State<WebProtectionScreen> {
   late final AppState _state = AppScope.read(context);
   Key _k = UniqueKey();
 
-  Future<void> _add() async {
-    final domain = TextEditingController();
-    var action = 'block';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          title: const Text('Add a website'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: domain, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Website, e.g. example.com')),
-            const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: const [ButtonSegment(value: 'block', label: Text('Block')), ButtonSegment(value: 'allow', label: Text('Always allow'))],
-              selected: {action},
-              onSelectionChanged: (s) => set(() => action = s.first),
-            ),
-          ]),
-          actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save'))],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    await _do(() => _state.api.addWebRule(widget.linkId, domain.text.trim(), action));
+  final _domain = TextEditingController();
+
+  @override
+  void dispose() {
+    _domain.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add(String action) async {
+    final d = _domain.text.trim();
+    if (d.length < 3) return showInfo(context, 'Enter a website, for example example.com');
+    await _do(() => _state.api.addWebRule(widget.linkId, d, action));
+    _domain.clear();
   }
 
   Future<void> _do(Future<void> Function() f) async {
@@ -57,7 +47,6 @@ class _WebProtectionScreenState extends State<WebProtectionScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Website protection')),
-        floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Add website')),
         body: P4Loader<Map<String, dynamic>>(
           key: _k,
           load: () => _state.api.webProtection(widget.linkId),
@@ -67,29 +56,64 @@ class _WebProtectionScreenState extends State<WebProtectionScreen> {
             final alerts = list(d['alerts']);
             return RefreshIndicator(
               onRefresh: reload,
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
-                NoticeBox(text: '${d['notice'] ?? 'Websites known to be harmful are blocked for everyone. You can add your own.'}'),
+              child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+                const AppCard(
+                  padding: EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Row(children: [
+                    IconTile(Icons.language, size: 46),
+                    SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Website protection', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                        Text('Only website names are checked', style: TextStyle(fontSize: 14.5, color: AppColors.muted)),
+                      ]),
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: 12),
-                const SectionLabel('Your list'),
-                if (rules.isEmpty) const Text('No websites added yet.', style: TextStyle(color: AppColors.muted)),
-                for (final r in rules)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(r['action'] == 'block' ? Icons.block : Icons.check_circle_outline, color: r['action'] == 'block' ? AppColors.red : AppColors.green),
-                    title: Text('${r['domain']}'),
-                    subtitle: Text(r['action'] == 'block' ? 'Blocked' : 'Always allowed'),
-                    trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _do(() => _state.api.deleteWebRule(widget.linkId, '${r['id']}'))),
-                  ),
+                NoticeBox(
+                  text: '${d['notice'] ?? 'Known harmful websites are blocked for everyone. You can add your own.'}',
+                  icon: Icons.shield_outlined,
+                  color: AppColors.green,
+                  background: AppColors.greenSoft,
+                ),
+                const FormLabel('Add a website'),
+                TextField(key: const Key('web-domain'), controller: _domain, keyboardType: TextInputType.url, decoration: const InputDecoration(hintText: 'For example, example.com')),
                 const SizedBox(height: 12),
-                const SectionLabel('Blocked attempts'),
-                if (alerts.isEmpty) const Text('Nothing was blocked recently.', style: TextStyle(color: AppColors.muted)),
-                for (final a in alerts)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: Text('${a['domain']}'),
-                    subtitle: Text(DateFormat('d MMM, h:mm a').format(DateTime.parse('${a['at']}').toLocal())),
-                  ),
+                FilledButton(key: const Key('block-website'), style: FilledButton.styleFrom(backgroundColor: AppColors.navy), onPressed: () => _add('block'), child: const Text('Block website')),
+                const SizedBox(height: 10),
+                OutlinedButton(key: const Key('allow-website'), onPressed: () => _add('allow'), child: const Text('Always allow')),
+                const SizedBox(height: 18),
+                const Text('Your list', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                if (rules.isEmpty)
+                  const AppCard(child: Text('No websites added yet.', style: TextStyle(color: AppColors.muted)))
+                else
+                  MenuGroup(children: [
+                    for (final r in rules)
+                      MenuRow(
+                        icon: r['action'] == 'block' ? Icons.close : Icons.check,
+                        title: '${r['domain']}',
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          StatusPill(r['action'] == 'block' ? 'Blocked' : 'Allowed', color: r['action'] == 'block' ? AppColors.red : AppColors.green),
+                          IconButton(icon: const Icon(Icons.delete_outline, color: AppColors.muted), onPressed: () => _do(() => _state.api.deleteWebRule(widget.linkId, '${r['id']}'))),
+                        ]),
+                      ),
+                  ]),
+                const SizedBox(height: 18),
+                const Text('Blocked attempts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                if (alerts.isEmpty) const Text('Nothing was blocked recently.', style: TextStyle(color: AppColors.muted, fontSize: 16)),
+                if (alerts.isNotEmpty)
+                  MenuGroup(children: [
+                    for (final a in alerts)
+                      MenuRow(
+                        icon: Icons.block,
+                        title: '${a['domain']}',
+                        subtitle: DateFormat('d MMM, h:mm a').format(DateTime.parse('${a['at']}').toLocal()),
+                        trailing: const SizedBox.shrink(),
+                      ),
+                  ]),
               ]),
             );
           },

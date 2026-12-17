@@ -91,55 +91,72 @@ class _CheckinScreenState extends State<CheckinScreen> {
       child: Scaffold(
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-            child: Column(children: [
-              if (widget.preview)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(color: AppColors.amberSoft, borderRadius: BorderRadius.circular(20)),
-                  child: const Text('PREVIEW — nothing is sent', style: TextStyle(color: AppColors.amber, fontWeight: FontWeight.w700)),
-                ),
-              const SizedBox(height: 12),
-              const Text('Are you safe?', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text(_reasonText[widget.reason] ?? 'Please confirm your safety.',
-                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: AppColors.muted)),
-              const Spacer(),
-              SizedBox(
-                width: 220,
-                height: 220,
-                child: Stack(alignment: Alignment.center, children: [
-                  SizedBox.expand(
-                    child: CircularProgressIndicator(
-                      value: _left / _total,
-                      strokeWidth: 16,
-                      color: AppColors.red,
-                      backgroundColor: AppColors.red.withValues(alpha: 0.25),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                if (widget.preview)
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: const Icon(Icons.arrow_back, size: 22),
                     ),
                   ),
-                  Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text('$mm:$ss', style: const TextStyle(fontSize: 54, fontWeight: FontWeight.w800)),
-                    const Text('to answer', style: TextStyle(fontSize: 16, color: AppColors.muted)),
+                const SizedBox(width: 8),
+                const Text('Are you safe?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+              ]),
+              const SizedBox(height: 12),
+              Text(
+                  widget.preview
+                      ? 'PREVIEW: nothing is sent. ${_reasonText[widget.reason] ?? ''}'
+                      : '${_reasonText[widget.reason] ?? 'Please confirm.'} If you do not answer, your guardians will be told.',
+                  style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
+              const Spacer(),
+              Center(
+                child: SizedBox(
+                  width: 260,
+                  height: 260,
+                  child: Stack(alignment: Alignment.center, children: [
+                    SizedBox.expand(
+                      child: CircularProgressIndicator(
+                        value: _left / _total,
+                        strokeWidth: 12,
+                        strokeCap: StrokeCap.round,
+                        color: AppColors.red,
+                        backgroundColor: const Color(0xFFEBDDDD),
+                      ),
+                    ),
+                    Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('$mm:$ss', style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w700, letterSpacing: -1)),
+                      const Text('left to answer', style: TextStyle(fontSize: 18, color: AppColors.muted)),
+                    ]),
                   ]),
-                ]),
+                ),
               ),
               const Spacer(),
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: AppColors.green),
                 onPressed: _busy ? null : () => _answer('fine'),
-                child: const Text('I’m fine'),
+                child: const Text('I’m safe'),
               ),
-              const SizedBox(height: 10),
-              OutlinedButton(onPressed: _busy ? null : () => _answer('traffic_pause'), child: const Text('Stuck in traffic')),
-              const SizedBox(height: 10),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(foregroundColor: AppColors.red, side: const BorderSide(color: AppColors.red)),
+              const SizedBox(height: 12),
+              FilledButton(
                 onPressed: _busy ? null : () => _answer('sos'),
                 child: const Text('I need help'),
               ),
-              const SizedBox(height: 14),
-              const Text('If you don’t answer, your guardians will be told.',
-                  textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 12),
+              Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: _busy ? null : () => _answer('traffic_pause'),
+                  child: const SizedBox(height: 54, child: Center(child: Text('Running late', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)))),
+                ),
+              ),
             ]),
           ),
         ),

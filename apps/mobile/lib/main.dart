@@ -235,7 +235,7 @@ class _RootState extends State<_Root> {
     return switch (state.stage) {
       Stage.loading => const _Loading(),
       Stage.welcome => const WelcomeScreen(),
-      Stage.login => const LoginScreen(),
+      Stage.login => LoginScreen(signUp: state.preferSignUp),
       Stage.consent => const ConsentScreen(),
       Stage.profile => const ProfileScreen(),
       Stage.guardians => const GuardiansScreen(setupStep: true),

@@ -72,33 +72,63 @@ class _RakshakScreenState extends State<RakshakScreen> {
                 _reload();
               });
             }
-            final (label, color, text) = switch (app.status) {
-              'approved' => ('Approved', AppColors.green, 'You are a verified Rakshak for ${app.areas.join(', ')}. Thank you for keeping people safe.'),
-              _ => ('Under review', AppColors.amber, 'We are checking your documents. This usually takes a few days. We will notify you.'),
-            };
-            return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-              AppCard(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    const IconTile(Icons.shield_outlined, size: 44),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(app.areas.join(', '), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-                    StatusPill(label, color: color),
-                  ]),
-                  const SizedBox(height: 12),
-                  Text(text, style: const TextStyle(fontSize: 15, height: 1.45)),
-                  const SizedBox(height: 8),
-                  Text('Applied ${dateTime(app.createdAt)}', style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+            final approved = app.status == 'approved';
+            final text = approved
+                ? 'You are a verified Rakshak for ${app.areas.join(', ')}. Thank you for keeping people safe.'
+                : 'We are checking your documents. This usually takes a few days. We will notify you.';
+            return Column(children: [
+              Expanded(
+                child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+                  const SizedBox(height: 48),
+                  Center(
+                    child: Container(
+                      width: 104,
+                      height: 104,
+                      decoration: BoxDecoration(color: approved ? AppColors.greenSoft : AppColors.redSoft, borderRadius: BorderRadius.circular(28)),
+                      child: Icon(approved ? Icons.verified_outlined : Icons.schedule, size: 48, color: approved ? AppColors.green : AppColors.red),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Text(approved ? 'Approved' : 'Under review',
+                      textAlign: TextAlign.center, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 10),
+                  Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.4)),
+                  const SizedBox(height: 4),
+                  Text('Applied ${dateTime(app.createdAt)}', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+                  const SizedBox(height: 40),
+                  const SectionLabel('Once you are approved'),
+                  // Approved Rakshaks can be seen in "Rakshaks Near Me" while they switch this on.
+                  if (approved && _state.feature3('nearby'))
+                    const AvailableNowCard()
+                  else
+                    const AppCard(
+                      padding: EdgeInsets.fromLTRB(14, 12, 10, 12),
+                      child: Row(children: [
+                        IconTile(Icons.shield_outlined, size: 46),
+                        SizedBox(width: 14),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Available now', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                            SizedBox(height: 2),
+                            Text('People nearby see your first name only', style: TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.3)),
+                          ]),
+                        ),
+                        Switch(value: false, onChanged: null),
+                      ]),
+                    ),
                 ]),
               ),
-              const SizedBox(height: 16),
-              // Approved Rakshaks can be seen in "Rakshaks Near Me" while they switch this on.
-              if (app.status == 'approved' && _state.feature3('nearby')) ...[
-                const AvailableNowCard(),
-                const SizedBox(height: 16),
-              ],
-              if (app.status == 'under_review')
-                MenuGroup(children: [MenuRow(icon: Icons.undo, title: 'Withdraw application', danger: true, onTap: _withdraw)]),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Back to home')),
+                  if (app.status == 'under_review')
+                    TextButton(
+                      onPressed: _withdraw,
+                      child: const Text('Withdraw application', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w700, fontSize: 17)),
+                    ),
+                ]),
+              ),
             ]);
           },
         ),
@@ -207,18 +237,24 @@ class _AvailableNowCardState extends State<AvailableNowCard> {
   Widget build(BuildContext context) {
     final until = _state.rakshakAvailable.value.until;
     return AppCard(
-      padding: EdgeInsets.zero,
-      child: SwitchListTile(
-        key: const Key('rakshak-available'),
-        isThreeLine: true,
-        secondary: IconTile(Icons.shield_moon_outlined, size: 40, color: until != null ? AppColors.green : AppColors.red),
-        title: const Text('Available now', style: TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(until != null
-            ? 'People nearby can see a Rakshak is close. On until ${DateFormat('h:mm a').format(until)}.'
-            : 'Switch on when you are free to help: people nearby will see a Rakshak is close (first name only).'),
-        value: until != null,
-        onChanged: _busy ? null : _set,
-      ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      child: Row(children: [
+        IconTile(Icons.shield_outlined, size: 46, color: until != null ? AppColors.green : AppColors.red, background: until != null ? AppColors.greenSoft : AppColors.redSoft),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Available now', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(
+              until != null
+                  ? 'People nearby can see a Rakshak is close. On until ${DateFormat('h:mm a').format(until)}.'
+                  : 'People nearby see your first name only',
+              style: const TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.3),
+            ),
+          ]),
+        ),
+        Switch(key: const Key('rakshak-available'), value: until != null, onChanged: _busy ? null : _set),
+      ]),
     );
   }
 }
@@ -229,53 +265,56 @@ class _Intro extends StatelessWidget {
   final VoidCallback onApply;
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: AppColors.night, borderRadius: BorderRadius.circular(20)),
-          child: Row(children: [
-            IconTile(Icons.volunteer_activism_outlined, color: Colors.white, background: Colors.white.withValues(alpha: 0.12), size: 52),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Text('Help keep your area safe as a verified volunteer.',
-                  style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, height: 1.35)),
+  Widget build(BuildContext context) => Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+            const Text('Help keep your area safe as a verified volunteer.', style: TextStyle(fontSize: 18, color: AppColors.muted, height: 1.4)),
+            const SizedBox(height: 18),
+            if (previous?.status == 'rejected')
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: NoticeBox(
+                  text: 'Your last application was not approved${previous!.reason == null ? '' : ': ${previous!.reason}'}. You can apply again.',
+                  icon: Icons.info_outline,
+                ),
+              ),
+            const SectionLabel('You can apply if you'),
+            MenuGroup(children: const [
+              _Who(Icons.person_outline, 'Are 18 or older'),
+              _Who(Icons.place_outlined, 'Live or work in Noida'),
+              _Who(Icons.description_outlined, 'Have a government ID'),
+              _Who(Icons.check, 'Agree to background checks'),
+            ]),
+            const SizedBox(height: 16),
+            const NoticeBox(
+              text: 'We keep only the last 4 digits of your ID number. Your documents are seen only by our verification team and deleted if you withdraw.',
+              icon: Icons.lock_outline,
+              color: AppColors.green,
+              background: AppColors.greenSoft,
             ),
           ]),
         ),
-        const SizedBox(height: 20),
-        if (previous?.status == 'rejected')
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: NoticeBox(
-              text: 'Your last application was not approved${previous!.reason == null ? '' : ': ${previous!.reason}'}. You can apply again.',
-              icon: Icons.info_outline,
-            ),
-          ),
-        const SectionLabel('Who can apply'),
-        for (final (icon, t) in const [
-          (Icons.cake_outlined, '18 years or older'),
-          (Icons.badge_outlined, 'A government ID (Aadhaar, PAN, driving licence, voter ID or passport)'),
-          (Icons.place_outlined, 'Living or working in Noida'),
-          (Icons.verified_user_outlined, 'Agree to identity and background checks'),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(children: [
-              IconTile(icon, size: 36),
-              const SizedBox(width: 12),
-              Expanded(child: Text(t, style: const TextStyle(fontSize: 15))),
-            ]),
-          ),
-        const SizedBox(height: 12),
-        const NoticeBox(
-          text: 'We keep only the last 4 digits of your ID number. Your documents are seen only by our verification team and deleted if you withdraw.',
-          icon: Icons.lock_outline,
-          color: AppColors.green,
-          background: AppColors.greenSoft,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          child: FilledButton(key: const Key('rakshak-apply'), onPressed: onApply, child: const Text('Start application')),
         ),
-        const SizedBox(height: 20),
-        FilledButton(key: const Key('rakshak-apply'), onPressed: onApply, child: const Text('Apply')),
       ]);
+}
+
+class _Who extends StatelessWidget {
+  const _Who(this.icon, this.text);
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+        child: Row(children: [
+          IconTile(icon, size: 46),
+          const SizedBox(width: 14),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+        ]),
+      );
 }
 
 class RakshakFormScreen extends StatefulWidget {
@@ -405,125 +444,165 @@ class _RakshakFormScreenState extends State<RakshakFormScreen> {
   /// What is happening while sending (photos first, then the form).
   String? _progress;
 
-  Widget _docTile(String key, String label, IconData icon) {
+  int _step = 0;
+
+  /// Step 1 checks (name, birth date, address, areas, reason). Step 2 is checked by [_submit].
+  void _next() {
+    String? problem;
+    if (_name.text.trim().length < 2) problem = 'Enter your full name.';
+    if (problem == null && !_adult) problem = 'You must be 18 or older.';
+    if (problem == null && _address.text.trim().length < 10) problem = 'Enter your full address.';
+    if (problem == null && _chosenAreas.isEmpty) problem = 'Choose at least one area.';
+    if (problem == null && _why.text.trim().length < 20) problem = 'Tell us a little more about why you want to help (at least 20 characters).';
+    setState(() {
+      _error = problem;
+      if (problem == null) _step = 1;
+    });
+  }
+
+  Widget _docRow(String key, String label, String? sub, IconData icon) {
     final f = _docs[key];
-    return Expanded(
-      child: AppCard(
-        onTap: () => _pick(key),
-        padding: const EdgeInsets.all(8),
-        child: SizedBox(
-          height: 96,
-          child: f == null
-              ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(icon, color: AppColors.red),
-                  const SizedBox(height: 6),
-                  Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                ])
-              : ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(f.path), fit: BoxFit.cover, width: double.infinity)),
-        ),
+    return InkWell(
+      onTap: () => _pick(key),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+        child: Row(children: [
+          f == null
+              ? IconTile(icon, size: 46)
+              : ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.file(File(f.path), width: 46, height: 46, fit: BoxFit.cover)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              if (f != null)
+                const Text('Added', style: TextStyle(fontSize: 14.5, color: AppColors.green))
+              else if (sub != null)
+                Text(sub, style: const TextStyle(fontSize: 14.5, color: AppColors.muted)),
+            ]),
+          ),
+          const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+        ]),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Rakshak application')),
-        body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-          TextField(controller: _name, maxLength: 80, decoration: const InputDecoration(labelText: 'Full name (as on your ID)')),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: MenuRow(
-              icon: Icons.cake_outlined,
-              title: 'Date of birth',
-              subtitle: _dob == null ? 'Choose' : DateFormat('d MMM y').format(_dob!),
-              onTap: () async {
-                final now = DateTime.now();
-                final d = await showDatePicker(
-                  context: context,
-                  initialDate: _dob ?? DateTime(now.year - 25),
-                  firstDate: DateTime(1920),
-                  lastDate: now,
-                );
-                if (d != null) setState(() => _dob = d);
-              },
-            ),
+  Widget _step1() => ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+        const Text('Step 1 of 2', style: TextStyle(fontSize: 17, color: AppColors.muted)),
+        const FormLabel('Full name'),
+        TextField(controller: _name, maxLength: 80, decoration: const InputDecoration(hintText: 'As on your ID', counterText: '')),
+        const FormLabel('Date of birth'),
+        InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () async {
+            final now = DateTime.now();
+            final d = await showDatePicker(
+              context: context,
+              initialDate: _dob ?? DateTime(now.year - 25),
+              firstDate: DateTime(1920),
+              lastDate: now,
+            );
+            if (d != null) setState(() => _dob = d);
+          },
+          child: InputDecorator(
+            decoration: const InputDecoration(),
+            child: Text(_dob == null ? 'DD MM YYYY' : DateFormat('dd MM yyyy').format(_dob!),
+                style: TextStyle(fontSize: 16, color: _dob == null ? AppColors.muted : AppColors.ink)),
           ),
-          const SizedBox(height: 16),
-          TextField(controller: _address, maxLength: 300, maxLines: 2, decoration: const InputDecoration(labelText: 'Address')),
-          const SectionLabel('Areas you will help in'),
-          if (_chosenAreas.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final a in _chosenAreas)
-                  InputChip(
-                    key: ValueKey('area-$a'),
-                    avatar: const Icon(Icons.place_outlined, size: 18, color: AppColors.red),
-                    label: Text(a),
-                    onDeleted: () => setState(() => _chosenAreas.remove(a)),
-                    deleteButtonTooltipMessage: 'Remove $a',
-                  ),
-              ]),
+        ),
+        const FormLabel('Home address'),
+        TextField(controller: _address, maxLength: 300, decoration: const InputDecoration(hintText: 'House, street, area, city', counterText: '')),
+        const FormLabel('Areas you will help in'),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final a in _chosenAreas)
+            InputChip(
+              key: ValueKey('area-$a'),
+              label: Text(a, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              backgroundColor: AppColors.navy,
+              side: BorderSide.none,
+              shape: const StadiumBorder(),
+              deleteIconColor: Colors.white,
+              onDeleted: () => setState(() => _chosenAreas.remove(a)),
+              deleteButtonTooltipMessage: 'Remove $a',
             ),
           if (_chosenAreas.length < maxRakshakAreas)
-            AppCard(
-              padding: EdgeInsets.zero,
-              child: MenuRow(
-                key: const Key('add-area'),
-                icon: _chosenAreas.isEmpty ? Icons.place_outlined : Icons.add,
-                accent: true,
-                title: _chosenAreas.isEmpty ? 'Area you will help in' : 'Add another area',
-                subtitle: _chosenAreas.isEmpty
-                    ? 'Sector or area in Noida. You can add up to $maxRakshakAreas.'
-                    : '${_chosenAreas.length} of $maxRakshakAreas',
-                onTap: _addArea,
-              ),
-            )
-          else
-            const Text('You can help in up to $maxRakshakAreas areas. Remove one to add another.',
-                style: TextStyle(color: AppColors.muted, fontSize: 13)),
-          const SizedBox(height: 16),
-          const SectionLabel('Your ID'),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final e in idTypes.entries) PillChoice(label: e.value, selected: _idType == e.key, onSelected: (_) => setState(() => _idType = e.key)),
-          ]),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _last4,
-            maxLength: 4,
-            textCapitalization: TextCapitalization.characters,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9A-Za-z]'))],
-            decoration: const InputDecoration(labelText: 'Last 4 characters of the ID number', helperText: 'Never the full number'),
-          ),
-          const SizedBox(height: 8),
-          Row(children: [
-            _docTile('idFront', 'ID front', Icons.badge_outlined),
-            const SizedBox(width: 10),
-            _docTile('idBack', 'ID back', Icons.flip_outlined),
-            const SizedBox(width: 10),
-            _docTile('selfie', 'Selfie', Icons.face_outlined),
-          ]),
-          const SizedBox(height: 6),
-          const Text('Cover the middle digits of your Aadhaar before taking the photo (masked Aadhaar).',
-              style: TextStyle(color: AppColors.muted, fontSize: 13)),
-          const SizedBox(height: 16),
-          TextField(controller: _why, minLines: 3, maxLines: 6, maxLength: 1000, decoration: const InputDecoration(labelText: 'Why do you want to be a Rakshak?')),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _agree,
-            onChanged: (v) => setState(() => _agree = v ?? false),
-            title: const Text('I agree to identity and background checks, and confirm the details are true.', style: TextStyle(fontSize: 14.5)),
-          ),
-          if (_error != null)
-            Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, key: const Key('rakshak-error'), style: const TextStyle(color: AppColors.red))),
-          const SizedBox(height: 16),
-          BusyButton(label: 'Send application', onPressed: _submit),
-          if (_progress != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(_progress!, key: const Key('rakshak-progress'), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+            ActionChip(
+              key: const Key('add-area'),
+              label: const Text('Add area', style: TextStyle(fontWeight: FontWeight.w600)),
+              backgroundColor: Colors.white,
+              side: BorderSide.none,
+              shape: const StadiumBorder(),
+              onPressed: _addArea,
             ),
         ]),
+        const FormLabel('Why do you want to help?'),
+        TextField(controller: _why, minLines: 4, maxLines: 6, maxLength: 1000, decoration: const InputDecoration(hintText: 'Tell us in at least 20 characters', counterText: '')),
+        if (_error != null)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, key: const Key('rakshak-error'), style: const TextStyle(color: AppColors.red))),
+      ]);
+
+  Widget _step2() => ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+        const Text('Step 2 of 2', style: TextStyle(fontSize: 17, color: AppColors.muted)),
+        const FormLabel('ID type'),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final e in idTypes.entries) PillChoice(label: e.value, selected: _idType == e.key, onSelected: (_) => setState(() => _idType = e.key)),
+        ]),
+        const FormLabel('Last 4 characters of your ID'),
+        TextField(
+          controller: _last4,
+          maxLength: 4,
+          textCapitalization: TextCapitalization.characters,
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9A-Za-z]'))],
+          decoration: const InputDecoration(hintText: 'For example, 4821', counterText: ''),
+        ),
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text('Never enter the full number.', style: TextStyle(color: AppColors.muted, fontSize: 14)),
+        ),
+        const SizedBox(height: 14),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            _docRow('idFront', 'ID front', 'Cover the middle digits of Aadhaar', Icons.photo_camera_outlined),
+            const Divider(height: 1, indent: 76, color: AppColors.line),
+            _docRow('idBack', 'ID back', null, Icons.photo_camera_outlined),
+            const Divider(height: 1, indent: 76, color: AppColors.line),
+            _docRow('selfie', 'Selfie', null, Icons.person_outline),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _agree,
+          onChanged: (v) => setState(() => _agree = v ?? false),
+          title: const Text('I agree to identity and background checks. My details are true.', style: TextStyle(fontSize: 15)),
+        ),
+        if (_error != null)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, key: const Key('rakshak-error'), style: const TextStyle(color: AppColors.red))),
+        if (_progress != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(_progress!, key: const Key('rakshak-progress'), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+          ),
+      ]);
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: _step == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(() => _step = 0);
+        },
+        child: Scaffold(
+          appBar: AppBar(title: Text(_step == 0 ? 'Your details' : 'Your ID')),
+          body: Column(children: [
+            Expanded(child: _step == 0 ? _step1() : _step2()),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: _step == 0
+                  ? FilledButton(key: const Key('rakshak-next'), onPressed: _next, child: const Text('Next'))
+                  : BusyButton(label: 'Send application', onPressed: _submit),
+            ),
+          ]),
+        ),
       );
 }

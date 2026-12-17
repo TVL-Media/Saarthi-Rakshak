@@ -80,7 +80,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
   Widget build(BuildContext context) {
     final clips = _clips;
     return Scaffold(
-      appBar: AppBar(title: const Text('Recordings')),
+      appBar: AppBar(title: const Text('My recordings')),
       body: clips == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -88,10 +88,9 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
               children: [
                 const NoticeBox(
                   icon: Icons.lock_outline,
-                  color: Color(0xFF4B5563),
-                  background: Color(0xFFEFEBE6),
-                  text: 'Recorded during your SOS, 30 seconds each. They are locked on this phone: only this phone can '
-                      'play them, and they are deleted after 30 days or when you log out.',
+                  color: AppColors.ink,
+                  background: AppColors.greenSoft,
+                  text: 'Recordings play only on the phone that made them. Nobody else can listen. Recorded during your SOS, 30 seconds each; deleted after 30 days or when you log out.',
                 ),
                 const SizedBox(height: 16),
                 if (_error != null)
@@ -116,7 +115,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                               key: Key('play-${c.id}'),
                               iconSize: 40,
                               icon: Icon(
-                                _playing == c.id ? Icons.stop_circle : Icons.play_circle,
+                                _playing == c.id ? Icons.stop_circle_outlined : Icons.play_circle_outline,
                                 color: AppColors.red,
                               ),
                               onPressed: () => _toggle(c),
@@ -126,10 +125,10 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(dateTime(c.recordedAt), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  Text('SOS recording', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${c.seconds} s · ${c.uploaded ? 'Saved to your account' : 'On this phone only'}',
+                                    '${dateTime(c.recordedAt)} · ${c.seconds} s',
                                     style: const TextStyle(color: AppColors.muted),
                                   ),
                                 ],

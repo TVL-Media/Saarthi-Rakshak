@@ -13,13 +13,20 @@ import '../../widgets/common.dart';
 import '../../widgets/format.dart';
 import '../guardians/guardians_screen.dart';
 import '../settings/settings_screen.dart' show SavedPlacesScreen;
+import '../history/history_screen.dart';
 import 'journey_on_screen.dart';
 
 /// Start journey (design: "Plan Your Journey"). Every journey is shared with all accepted
 /// guardians. "Reach by" defaults to Google's travel time for the chosen travel mode + 10 minutes.
 class StartJourneyScreen extends StatefulWidget {
-  const StartJourneyScreen({super.key, this.preset, this.maps});
+  const StartJourneyScreen({super.key, this.preset, this.maps, this.embedded = false, this.onMyJourneys});
   final SavedPlace? preset;
+
+  /// Shown as the Journey tab: a big title instead of the app bar with the back button.
+  final bool embedded;
+
+  /// Opens "My journeys" (the Journey tab keeps it one tap away).
+  final VoidCallback? onMyJourneys;
 
   /// For tests; normally the real Google services.
   final MapsService? maps;
@@ -251,167 +258,278 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     final state = AppScope.of(context);
     final accepted = state.guardians.where((g) => g.status == 'accepted').length;
     final canStart = _destination != null && _arriveBy != null && accepted > 0;
+    final followers = state.guardians.where((g) => g.status == 'accepted').map((g) => g.name.split(' ').first).toList();
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Plan Your Journey')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        children: [
-          AppCard(
-            onTap: _hereProblem == null ? null : (_hereNeedsSettings ? openAppSettings : _findHere),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const IconTile(Icons.my_location, color: Color(0xFF1D6FE8), background: Color(0xFFE6F0FF)),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Your Current Location', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                  const SizedBox(height: 2),
-                  if (_here != null && _hereAddress != null)
-                    Text(_hereAddress!,
-                        key: const Key('here-address'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(height: 1.35)),
-                  Text(
-                    _here != null
-                        ? '${_hereAddress == null ? '${_here!.latitude.toStringAsFixed(5)}, ${_here!.longitude.toStringAsFixed(5)} · ' : ''}'
-                            'accurate to ${_here!.accuracy.round()} m'
-                        : _hereProblem ?? 'Finding your location…',
-                    style: TextStyle(
-                        fontSize: 13.5, color: _here == null && _hereProblem != null ? AppColors.red : AppColors.muted),
+    final body = ListView(
+      padding: EdgeInsets.fromLTRB(20, widget.embedded ? 12 : 8, 20, 24),
+      children: [
+        if (widget.embedded) const TabHeader('Plan your journey', subtitle: 'Your guardians can follow you until you arrive.'),
+        if (!widget.embedded)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 14),
+            child: Text('Your guardians can follow you until you arrive.',
+                style: TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
+          ),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            InkWell(
+              onTap: _hereProblem == null ? null : (_hereNeedsSettings ? openAppSettings : _findHere),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const IconTile(Icons.location_on_outlined, size: 50),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Current location', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+                      const SizedBox(height: 2),
+                      if (_here != null && _hereAddress != null)
+                        Text(_hereAddress!,
+                            key: const Key('here-address'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(height: 1.3, fontSize: 15, color: AppColors.muted)),
+                      Text(
+                        _here != null
+                            ? '${_hereAddress == null ? '${_here!.latitude.toStringAsFixed(5)}, ${_here!.longitude.toStringAsFixed(5)} · ' : ''}'
+                                'accurate to ${_here!.accuracy.round()} m'
+                            : _hereProblem ?? 'Finding your location…',
+                        style: TextStyle(
+                            fontSize: 14, color: _here == null && _hereProblem != null ? AppColors.red : AppColors.muted),
+                      ),
+                      if (_here == null && _hereProblem != null)
+                        Text(_hereNeedsSettings ? 'Tap to open App permissions' : 'Tap to try again',
+                            style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w700)),
+                    ]),
                   ),
-                  if (_here == null && _hereProblem != null)
-                    Text(_hereNeedsSettings ? 'Tap to open App permissions' : 'Tap to try again',
-                        style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w600)),
                 ]),
               ),
-            ]),
-          ),
-          const SizedBox(height: 20),
-          const SectionLabel('Where to?'),
-          TextField(
-            controller: _search,
-            onChanged: _onSearch,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.location_on, color: AppColors.red),
-              hintText: _maps.canSearch ? 'Search destination (area, place, address)' : 'Pick a saved place below',
-              enabled: _maps.canSearch,
-              suffixIcon: _searching ? const Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2)) : null,
             ),
-          ),
-          if (_searchError != null)
-            Padding(padding: const EdgeInsets.only(top: 8), child: Text(_searchError!, style: const TextStyle(color: AppColors.red))),
-          if (_results.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            AppCard(
-              padding: EdgeInsets.zero,
-              child: Column(children: [
-                for (final r in _results)
-                  ListTile(
-                    leading: const Icon(Icons.place_outlined),
-                    title: Text(r.name),
-                    subtitle: Text(r.address, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    onTap: () => _choose(Place(lat: r.lat, lng: r.lng, label: r.name)),
-                  ),
-              ]),
-            ),
-          ] else if (_search.text.length > 2 && !_searching && _destination == null && _maps.canSearch)
-            const Padding(padding: EdgeInsets.only(top: 8), child: Text('No places found', style: TextStyle(color: AppColors.muted))),
-          const SizedBox(height: 16),
-          if (_destination != null)
-            AppCard(
-              onTap: _pickTime,
+            const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
               child: Row(children: [
-                const IconTile(Icons.schedule),
+                const IconTile(Icons.flag_outlined, size: 50),
                 const SizedBox(width: 14),
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Reach by', style: TextStyle(color: AppColors.muted)),
-                    Text(_arriveBy == null ? '—' : clock(_arriveBy!), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                    if (_route != null)
-                      Text(
-                          'About ${_route!.duration.inMinutes} min · ${(_route!.distanceM / 1000).toStringAsFixed(1)} km '
-                          '${travelModeWords(_routeMode)}',
-                          key: const Key('route-estimate'),
-                          style: const TextStyle(color: AppColors.muted)),
-                  ]),
+                  child: TextField(
+                    controller: _search,
+                    onChanged: _onSearch,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                    decoration: InputDecoration(
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                      hintText: _maps.canSearch ? 'Where to? Area, place or address' : 'Pick a saved place below',
+                      hintStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: Color(0xFF6B7788)),
+                      enabled: _maps.canSearch,
+                      suffixIcon: _searching
+                          ? const Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                    ),
+                  ),
                 ),
-                const Text('Change', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w600)),
               ]),
             ),
-          if (_destination != null) ...[
-            const SizedBox(height: 16),
-            const SectionLabel('Travelling by'),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final e in _modes.entries)
-                PillChoice(
+          ]),
+        ),
+        if (_searchError != null)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(_searchError!, style: const TextStyle(color: AppColors.red))),
+        if (_results.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(children: [
+              for (final r in _results)
+                ListTile(
+                  leading: const Icon(Icons.place_outlined, color: AppColors.red),
+                  title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(r.address, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onTap: () => _choose(Place(lat: r.lat, lng: r.lng, label: r.name)),
+                ),
+            ]),
+          ),
+        ] else if (_search.text.length > 2 && !_searching && _destination == null && _maps.canSearch)
+          const Padding(padding: EdgeInsets.only(top: 8), child: Text('No places found', style: TextStyle(color: AppColors.muted))),
+        const SizedBox(height: 22),
+        const Text('Travelling by', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 92,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final e in _modes.entries)
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: _ModeTile(
                   key: Key('mode-${e.key}'),
                   icon: e.value.$2,
                   label: e.value.$1,
                   selected: _mode == e.key,
-                  onSelected: (on) => _setMode(on ? e.key : null),
+                  onTap: () => _setMode(_mode == e.key ? null : e.key),
                 ),
-            ]),
-          ],
-          const SizedBox(height: 16),
-          BusyButton(label: 'Start journey', onPressed: canStart ? _start : null),
-          if (accepted == 0) ...[
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('At least one guardian must accept your invite first.', style: TextStyle(color: AppColors.red)),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('share-invite'),
-                onPressed: _openGuardians,
-                icon: const Icon(Icons.share_outlined, size: 18),
-                label: const Text('Share invite link'),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            InkWell(
+              onTap: _destination == null ? null : _pickTime,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+                child: Row(children: [
+                  const IconTile(Icons.schedule, size: 50),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Reach by', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+                      Text(
+                        _route != null
+                            ? 'About ${_route!.duration.inMinutes} min · ${(_route!.distanceM / 1000).toStringAsFixed(1)} km '
+                                '${travelModeWords(_routeMode)}'
+                            : 'We check on you after this time',
+                        key: const Key('route-estimate'),
+                        style: const TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.3),
+                      ),
+                    ]),
+                  ),
+                  Text(_arriveBy == null ? '—' : clock(_arriveBy!), style: const TextStyle(fontSize: 17, color: AppColors.ink)),
+                  const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                ]),
               ),
             ),
-          ],
-          const SizedBox(height: 24),
-          if (_saved.isEmpty && !_maps.canSearch)
-            AppCard(
-              color: AppColors.amberSoft,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('No saved places yet',
-                    style: TextStyle(color: AppColors.amber, fontWeight: FontWeight.w700, fontSize: 16)),
-                const SizedBox(height: 4),
-                const Text(
-                  'Place search is not available in this test build. Save places you go to (Home, Office…): '
-                  'when you are there, open Saved places and tap “Use my current location”.',
-                  style: TextStyle(color: AppColors.ink),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  key: const Key('add-place'),
-                  onPressed: _addPlace,
-                  icon: const Icon(Icons.add_location_alt_outlined),
-                  label: const Text('Add a saved place'),
-                ),
-              ]),
-            ),
-          if (_saved.isNotEmpty) ...[
-            const SectionLabel('Saved places'),
-            AppCard(
-              padding: EdgeInsets.zero,
-              child: Column(children: [
-                for (final (n, p) in _saved.indexed) ...[
-                  if (n > 0) const Divider(height: 1, thickness: 1, indent: 68, color: Color(0xFFF0ECE7)),
-                  MenuRow(
-                    icon: p.label == 'home' ? Icons.home : p.label == 'work' ? Icons.work : Icons.place,
-                    title: p.name,
-                    subtitle: p.address,
-                    accent: true,
-                    onTap: () => _choose(Place(lat: p.lat, lng: p.lng, label: p.name)),
+            const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
+            InkWell(
+              onTap: _openGuardians,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+                child: Row(children: [
+                  const IconTile(Icons.group_outlined, size: 50),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Guardians following', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+                      Text(
+                        followers.isEmpty
+                            ? 'No guardian has accepted yet'
+                            : followers.length == 1
+                                ? followers.first
+                                : '${followers.take(followers.length - 1).join(', ')} and ${followers.last}',
+                        style: const TextStyle(color: AppColors.muted, fontSize: 14.5),
+                      ),
+                    ]),
                   ),
-                ],
-              ]),
+                  const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                ]),
+              ),
             ),
-          ],
+          ]),
+        ),
+        const SizedBox(height: 16),
+        BusyButton(label: 'Start journey', onPressed: canStart ? _start : null),
+        if (accepted == 0) ...[
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('At least one guardian must accept your invite first.', style: TextStyle(color: AppColors.red)),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('share-invite'),
+              onPressed: _openGuardians,
+              icon: const Icon(Icons.share_outlined, size: 18),
+              label: const Text('Share invite link'),
+            ),
+          ),
         ],
-      ),
+        const SizedBox(height: 12),
+        Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          child: InkWell(
+            key: const Key('my-journeys'),
+            borderRadius: BorderRadius.circular(24),
+            onTap: widget.onMyJourneys ?? () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoryScreen())),
+            child: const SizedBox(
+              height: 62,
+              child: Center(child: Text('My journeys', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        if (_saved.isEmpty && !_maps.canSearch)
+          AppCard(
+            color: AppColors.amberSoft,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('No saved places yet',
+                  style: TextStyle(color: AppColors.amber, fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 4),
+              const Text(
+                'Place search is not available in this test build. Save places you go to (Home, Office…): '
+                'when you are there, open Saved places and tap “Use my current location”.',
+                style: TextStyle(color: AppColors.ink),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('add-place'),
+                onPressed: _addPlace,
+                icon: const Icon(Icons.add_location_alt_outlined),
+                label: const Text('Add a saved place'),
+              ),
+            ]),
+          ),
+        if (_saved.isNotEmpty) ...[
+          const Text('Saved places', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          MenuGroup(children: [
+            for (final p in _saved)
+              MenuRow(
+                icon: p.label == 'home' ? Icons.home_outlined : p.label == 'work' ? Icons.business : Icons.place_outlined,
+                title: p.name,
+                subtitle: p.address,
+                onTap: () => _choose(Place(lat: p.lat, lng: p.lng, label: p.name)),
+              ),
+          ]),
+        ],
+      ],
     );
+
+    if (widget.embedded) return SafeArea(bottom: false, child: body);
+    return Scaffold(appBar: AppBar(title: const Text('Plan your journey')), body: body);
   }
+}
+
+/// One "Travelling by" tile: navy when chosen.
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({super.key, required this.icon, required this.label, required this.selected, required this.onTap});
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: selected ? AppColors.navy : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: SizedBox(
+            width: 82,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 26, color: selected ? Colors.white : AppColors.ink),
+              const SizedBox(height: 8),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w700 : FontWeight.w400, color: selected ? Colors.white : AppColors.ink)),
+            ]),
+          ),
+        ),
+      );
 }

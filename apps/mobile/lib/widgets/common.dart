@@ -7,7 +7,7 @@ import '../theme.dart';
 
 /// A white rounded card as in the design.
 class AppCard extends StatelessWidget {
-  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.color, this.onTap});
+  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(18), this.color, this.onTap});
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? color;
@@ -16,16 +16,15 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: AppColors.line.withValues(alpha: 0.55)),
+      borderRadius: BorderRadius.circular(24),
     );
     // The card colour is the Material itself, so the tap ripple shows on top of it (a tap that
     // shows nothing makes people tap again). A very soft shadow lifts it off the cream page.
     return Material(
       color: color ?? AppColors.card,
       shape: shape,
-      elevation: 0.6,
-      shadowColor: Colors.black.withValues(alpha: 0.18),
+      elevation: 0.4,
+      shadowColor: const Color(0xFF10213B).withValues(alpha: 0.10),
       clipBehavior: Clip.antiAlias,
       child: onTap == null
           ? Padding(padding: padding, child: child)
@@ -43,10 +42,10 @@ class SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8, top: 4),
         child: Text(
-          text.toUpperCase(),
+          text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, letterSpacing: 1.1, color: AppColors.muted, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700),
         ),
       );
 }
@@ -70,14 +69,14 @@ class TabHeader extends StatelessWidget {
                 child: Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, height: 1.1)),
+                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, height: 1.1, letterSpacing: -0.5)),
               ),
               ?trailing,
             ]),
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 2),
-            Text(subtitle!, style: const TextStyle(fontSize: 15, color: AppColors.muted, height: 1.4)),
+            Text(subtitle!, style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
           ],
         ]),
       );
@@ -96,8 +95,8 @@ class IconTile extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: background ?? color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(size * 0.3),
+          color: background ?? (color == AppColors.red ? AppColors.redSoft : color.withValues(alpha: 0.1)),
+          borderRadius: BorderRadius.circular(size * 0.34),
         ),
         child: Icon(icon, color: color, size: size * 0.52),
       );
@@ -118,7 +117,7 @@ class MenuGroup extends StatelessWidget {
             padding: EdgeInsets.zero,
             child: Column(children: [
               for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const Divider(height: 1, thickness: 1, indent: 68, color: Color(0xFFF0ECE7)),
+                if (i > 0) const Divider(height: 1, thickness: 1, indent: 76, endIndent: 16, color: AppColors.line),
                 children[i],
               ],
             ]),
@@ -153,31 +152,31 @@ class MenuRow extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
+          constraints: const BoxConstraints(minHeight: 68),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
             child: Row(children: [
               IconTile(icon,
-                  color: danger || accent ? AppColors.red : AppColors.ink,
-                  size: 40,
-                  background: danger || accent ? AppColors.redSoft : const Color(0xFFF3F0EC)),
+                  color: AppColors.red,
+                  size: 46,
+                  background: AppColors.redSoft),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(title,
                       style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w600, color: danger ? AppColors.red : AppColors.ink)),
+                          fontSize: 17, fontWeight: FontWeight.w700, color: danger ? AppColors.red : AppColors.ink)),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13.5, color: AppColors.muted, height: 1.3)),
+                        style: const TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.3)),
                   ],
                 ]),
               ),
               const SizedBox(width: 8),
-              trailing ?? const Icon(Icons.chevron_right, color: Color(0xFF9CA3AF)),
+              trailing ?? const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
             ]),
           ),
         ),
@@ -191,11 +190,21 @@ class StatusPill extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20)),
-        child: Text(text, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700)),
-      );
+  Widget build(BuildContext context) {
+    // Design pills: soft tint with a darker word ("Accepted", "Invited", "Done", "Needed").
+    final bg = color == AppColors.green
+        ? AppColors.greenSoft
+        : color == AppColors.amber
+            ? AppColors.amberSoft
+            : color == AppColors.red
+                ? AppColors.redSoft
+                : color.withValues(alpha: 0.1);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      child: Text(text, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w700)),
+    );
+  }
 }
 
 /// A coloured notice box with an icon (warnings, the "not 24/7" line, tips).
@@ -208,12 +217,12 @@ class NoticeBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(14)),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, color: color, size: 20),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w600, height: 1.4))),
+          Expanded(child: Text(text, style: TextStyle(color: color, fontSize: 16, fontWeight: FontWeight.w400, height: 1.4))),
         ]),
       );
 }
@@ -228,10 +237,10 @@ class ScreenTitle extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, height: 1.15)),
+          Text(title, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, height: 1.15, letterSpacing: -0.5)),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
-            Text(subtitle!, style: const TextStyle(fontSize: 16, color: AppColors.muted, height: 1.35)),
+            Text(subtitle!, style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
           ],
         ],
       );
@@ -296,21 +305,34 @@ void showInfo(BuildContext context, String text) {
     ..showSnackBar(SnackBar(content: Text(text)));
 }
 
-/// Yes / no question; returns true for yes.
-Future<bool> confirm(BuildContext context, String title, String message, {String yes = 'Yes', bool danger = false}) async {
-  final ok = await showDialog<bool>(
+/// Yes / no question as a bottom sheet (design: "Log out?", "Send a test SOS?"); returns true for yes.
+Future<bool> confirm(BuildContext context, String title, String message, {String yes = 'Yes', bool danger = false, String no = 'Cancel'}) async {
+  final ok = await showModalBottomSheet<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(
-          style: danger ? FilledButton.styleFrom(backgroundColor: AppColors.red, minimumSize: const Size(0, 44)) : FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-          onPressed: () => Navigator.pop(c, true),
-          child: Text(yes),
-        ),
-      ],
+    backgroundColor: AppColors.cream,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 26, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+          const SizedBox(height: 8),
+          Text(message, style: const TextStyle(fontSize: 17, color: AppColors.muted, height: 1.35)),
+          const SizedBox(height: 18),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(yes)),
+          const SizedBox(height: 10),
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => Navigator.pop(c, false),
+              child: SizedBox(height: 54, child: Center(child: Text(no, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)))),
+            ),
+          ),
+        ]),
+      ),
     ),
   );
   return ok ?? false;
@@ -326,15 +348,15 @@ class PillChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChoiceChip(
-        avatar: icon == null ? null : Icon(icon, size: 18, color: selected ? Colors.white : AppColors.red),
+        avatar: icon == null ? null : Icon(icon, size: 20, color: selected ? Colors.white : AppColors.ink),
         label: Text(label),
         selected: selected,
-        selectedColor: AppColors.red,
-        backgroundColor: AppColors.cream,
-        side: BorderSide(color: selected ? AppColors.red : AppColors.line),
+        selectedColor: AppColors.navy,
+        backgroundColor: Colors.white,
+        side: BorderSide(color: selected ? AppColors.navy : Colors.white),
         shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        labelStyle: TextStyle(color: selected ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600, fontSize: 15),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        labelStyle: TextStyle(color: selected ? Colors.white : AppColors.ink, fontWeight: FontWeight.w700, fontSize: 16),
         showCheckmark: false,
         onSelected: onSelected,
       );
@@ -367,10 +389,13 @@ class Initials extends StatelessWidget {
   Widget build(BuildContext context) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     final text = parts.isEmpty ? '?' : parts.take(2).map((p) => p.characters.first.toUpperCase()).join();
+    // Design: deep navy, maroon and slate-blue discs with white letters.
+    const palette = [Color(0xFF10213B), Color(0xFF8A2434), Color(0xFF3F5277), Color(0xFF1F6F5C), Color(0xFF6B3F7A)];
+    final bg = palette[name.codeUnits.fold<int>(0, (a, b) => a + b) % palette.length];
     return CircleAvatar(
       radius: size / 2,
-      backgroundColor: AppColors.redSoft,
-      child: Text(text, style: TextStyle(color: AppColors.redDark, fontWeight: FontWeight.w700, fontSize: size * 0.36)),
+      backgroundColor: bg,
+      child: Text(text, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: size * 0.34)),
     );
   }
 }
@@ -417,4 +442,16 @@ class ProfileAvatar extends StatelessWidget {
     }
     return Initials(name, size: size);
   }
+}
+
+/// Bold label above a form field, as in the designs ("Full name", "Where").
+class FormLabel extends StatelessWidget {
+  const FormLabel(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 8),
+        child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+      );
 }

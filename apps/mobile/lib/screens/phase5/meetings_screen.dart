@@ -21,71 +21,53 @@ class _SafeMeetingsScreenState extends State<SafeMeetingsScreen> {
   late final AppState _state = AppScope.read(context);
   Key _k = UniqueKey();
 
-  Future<DateTime?> _pick(DateTime initial) async {
-    final d = await showDatePicker(context: context, initialDate: initial, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 3)));
-    if (d == null || !mounted) return null;
-    final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(initial));
-    if (t == null) return null;
-    return DateTime(d.year, d.month, d.day, t.hour, t.minute);
-  }
-
   Future<void> _add() async {
-    final title = TextEditingController();
-    final place = TextEditingController();
-    var meetAt = DateTime.now().add(const Duration(hours: 1));
-    var checkIn = meetAt.add(const Duration(hours: 2));
-    var notify = true;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          title: const Text('New Safe Meeting'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              TextField(controller: title, decoration: const InputDecoration(labelText: 'Who or what (e.g. Coffee with a new friend)')),
-              TextField(controller: place, decoration: const InputDecoration(labelText: 'Place (optional)')),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Meeting time'),
-                subtitle: Text(DateFormat('d MMM, h:mm a').format(meetAt)),
-                onTap: () async {
-                  final v = await _pick(meetAt);
-                  if (v != null) set(() { meetAt = v; if (!checkIn.isAfter(v)) checkIn = v.add(const Duration(hours: 2)); });
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Check in by'),
-                subtitle: Text(DateFormat('d MMM, h:mm a').format(checkIn)),
-                onTap: () async {
-                  final v = await _pick(checkIn);
-                  if (v != null) set(() => checkIn = v);
-                },
-              ),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Tell my guardians now'), value: notify, onChanged: (v) => set(() => notify = v)),
-              const Text('If you have not checked in by then, your guardians who accepted are told.', style: TextStyle(fontSize: 13, color: AppColors.muted)),
-            ]),
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save'))],
-        ),
-      ),
-    );
-    if (ok != true) return;
+    final v = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => const NewSafeMeetingScreen()));
+    if (v == null) return;
     try {
-      await _state.api.createSafeMeeting({
-        'id': _state.newId(),
-        'title': title.text.trim(),
-        if (place.text.trim().isNotEmpty) 'placeLabel': place.text.trim(),
-        'meetAt': meetAt.toUtc().toIso8601String(),
-        'checkInBy': checkIn.toUtc().toIso8601String(),
-        'notifyGuardians': notify,
-      });
+      await _state.api.createSafeMeeting({'id': _state.newId(), ...v});
       if (mounted) setState(() => _k = UniqueKey());
     } catch (e) {
       if (mounted) showError(context, e);
     }
   }
+
+  void _open(Map<String, dynamic> m) => showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: AppColors.cream,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+        builder: (sheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${m['title']}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              if (m['placeLabel'] != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${m['placeLabel']}', style: const TextStyle(color: AppColors.muted, fontSize: 16))),
+              const SizedBox(height: 8),
+              Text('Meeting ${_when('${m['meetAt']}')}. Check in by ${_when('${m['checkInBy']}')}.', style: const TextStyle(fontSize: 16, height: 1.4)),
+              if (m['status'] == 'scheduled' || m['status'] == 'missed') ...[
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    _act(() => _state.api.checkInSafeMeeting('${m['id']}'));
+                  },
+                  child: const Text("I'm safe: check in"),
+                ),
+                if (m['status'] == 'scheduled') ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      _act(() => _state.api.cancelSafeMeeting('${m['id']}'));
+                    },
+                    child: const Text('Cancel meeting'),
+                  ),
+                ],
+              ],
+            ]),
+          ),
+        ),
+      );
 
   Future<void> _act(Future<Object?> Function() f) async {
     try {
@@ -98,46 +80,142 @@ class _SafeMeetingsScreenState extends State<SafeMeetingsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Safe Meetings')),
-        floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: const Text('New meeting')),
+        appBar: AppBar(title: const Text('Safe meetings')),
         body: P4Loader<Map<String, dynamic>>(
           key: _k,
           load: () => _state.api.safeMeetings(),
           builder: (c, data, reload) {
             final items = ((data['items'] as List?) ?? const []).map((e) => (e as Map).cast<String, dynamic>()).toList();
-            return RefreshIndicator(
-              onRefresh: reload,
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
-                NoticeBox(text: '${data['notice'] ?? 'Sarthi Rakshak alerts your guardians and helps you call 112. It is not a 24/7 monitoring service.'}'),
-                const SizedBox(height: 12),
-                if (items.isEmpty) const EmptyState(icon: Icons.event_available_outlined, text: 'No meetings yet. Add one before you meet someone new.'),
-                for (final m in items)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: AppCard(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Expanded(child: Text('${m['title']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-                          StatusPill(p4Label('${m['status']}'.replaceAll('checked_in', 'checked in')),
-                              color: m['status'] == 'missed' ? AppColors.red : (m['status'] == 'checked_in' ? AppColors.green : AppColors.muted)),
-                        ]),
-                        if (m['placeLabel'] != null) Text('${m['placeLabel']}', style: const TextStyle(color: AppColors.muted)),
-                        const SizedBox(height: 4),
-                        Text('Meeting ${_when('${m['meetAt']}')} · check in by ${_when('${m['checkInBy']}')}', style: const TextStyle(fontSize: 13)),
-                        if (m['status'] == 'scheduled' || m['status'] == 'missed') ...[
-                          const SizedBox(height: 10),
-                          Row(children: [
-                            FilledButton(onPressed: () => _act(() => _state.api.checkInSafeMeeting('${m['id']}')), child: const Text("I'm safe: check in")),
-                            const SizedBox(width: 8),
-                            if (m['status'] == 'scheduled') TextButton(onPressed: () => _act(() => _state.api.cancelSafeMeeting('${m['id']}')), child: const Text('Cancel')),
-                          ]),
-                        ],
+            return Column(children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: reload,
+                  child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+                    const Text('Add a meeting before you see someone new. If you do not check in, your guardians are told.',
+                        style: TextStyle(fontSize: 17, color: AppColors.muted, height: 1.4)),
+                    const SizedBox(height: 14),
+                    if (items.isEmpty) const EmptyState(icon: Icons.event_available_outlined, text: 'No meetings yet. Add one before you meet someone new.'),
+                    if (items.isNotEmpty)
+                      MenuGroup(children: [
+                        for (final m in items)
+                          MenuRow(
+                            icon: Icons.person_outline,
+                            title: '${m['title']}',
+                            subtitle: [if (m['placeLabel'] != null) '${m['placeLabel']}', 'Meeting ${_when('${m['meetAt']}')}. Check in by ${_when('${m['checkInBy']}')}'].join('. '),
+                            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                              StatusPill(
+                                switch ('${m['status']}') {
+                                  'scheduled' => 'Upcoming',
+                                  'checked_in' => 'Ended safe',
+                                  'missed' => 'Missed',
+                                  final o => p4Label(o),
+                                },
+                                color: m['status'] == 'missed' ? AppColors.red : (m['status'] == 'checked_in' ? AppColors.green : (m['status'] == 'scheduled' ? AppColors.amber : AppColors.muted)),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                            ]),
+                            onTap: () => _open(m),
+                          ),
                       ]),
-                    ),
-                  ),
-              ]),
-            );
+                    const SizedBox(height: 12),
+                    Text('${data['notice'] ?? 'Sarthi Rakshak alerts your guardians and helps you call 112. It is not a 24/7 monitoring service.'}',
+                        style: const TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.4)),
+                  ]),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: FilledButton(key: const Key('new-meeting'), onPressed: _add, child: const Text('New safe meeting')),
+              ),
+            ]);
           },
         ),
       );
+}
+
+/// New safe meeting form (design 59). Pops with the values the server needs.
+class NewSafeMeetingScreen extends StatefulWidget {
+  const NewSafeMeetingScreen({super.key});
+  @override
+  State<NewSafeMeetingScreen> createState() => _NewSafeMeetingScreenState();
+}
+
+class _NewSafeMeetingScreenState extends State<NewSafeMeetingScreen> {
+  final _title = TextEditingController();
+  final _place = TextEditingController();
+  late DateTime _meetAt = DateTime.now().add(const Duration(hours: 1));
+  late DateTime _checkIn = _meetAt.add(const Duration(hours: 2));
+  bool _notify = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _place.dispose();
+    super.dispose();
+  }
+
+  Future<DateTime?> _pick(DateTime initial) async {
+    final d = await showDatePicker(context: context, initialDate: initial, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 3)));
+    if (d == null || !mounted) return null;
+    final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(initial));
+    if (t == null) return null;
+    return DateTime(d.year, d.month, d.day, t.hour, t.minute);
+  }
+
+  Widget _box(String text, VoidCallback onTap, {Key? key}) => InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: InputDecorator(decoration: const InputDecoration(), child: Text(text, style: const TextStyle(fontSize: 16))),
+      );
+
+  void _save() {
+    if (_title.text.trim().isEmpty) return setState(() => _error = 'Write who or what you are meeting.');
+    if (!_checkIn.isAfter(_meetAt)) return setState(() => _error = 'Check in after the meeting time.');
+    Navigator.pop(context, {
+      'title': _title.text.trim(),
+      if (_place.text.trim().isNotEmpty) 'placeLabel': _place.text.trim(),
+      'meetAt': _meetAt.toUtc().toIso8601String(),
+      'checkInBy': _checkIn.toUtc().toIso8601String(),
+      'notifyGuardians': _notify,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = DateFormat('d MMM, h:mm a');
+    return Scaffold(
+      appBar: AppBar(title: const Text('New safe meeting')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+            const FormLabel('Who or what'),
+            TextField(key: const Key('meeting-title'), controller: _title, decoration: const InputDecoration(hintText: 'For example, coffee with a new friend')),
+            const FormLabel('Where (optional)'),
+            TextField(controller: _place, decoration: const InputDecoration(hintText: 'Search area, place or address')),
+            const FormLabel('Meeting time'),
+            _box(f.format(_meetAt), () async {
+              final v = await _pick(_meetAt);
+              if (v != null) setState(() { _meetAt = v; if (!_checkIn.isAfter(v)) _checkIn = v.add(const Duration(hours: 2)); });
+            }),
+            const FormLabel('Check in by'),
+            _box(f.format(_checkIn), () async {
+              final v = await _pick(_checkIn);
+              if (v != null) setState(() => _checkIn = v);
+            }),
+            const Padding(padding: EdgeInsets.only(top: 6), child: Text('If you have not checked in by then, your guardians who accepted are told.', style: TextStyle(color: AppColors.muted, fontSize: 14))),
+            const SizedBox(height: 10),
+            AppCard(
+              padding: const EdgeInsets.fromLTRB(16, 4, 10, 4),
+              child: SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Tell my guardians now', style: TextStyle(fontWeight: FontWeight.w700)), value: _notify, onChanged: (v) => setState(() => _notify = v)),
+            ),
+            if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: AppColors.red))),
+          ]),
+        ),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), child: FilledButton(key: const Key('save-meeting'), onPressed: _save, child: const Text('Save meeting'))),
+      ]),
+    );
+  }
 }
