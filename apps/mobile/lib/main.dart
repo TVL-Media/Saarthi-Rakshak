@@ -99,7 +99,8 @@ class _Root extends StatefulWidget {
 class _RootState extends State<_Root> {
   StreamSubscription<RemoteMessage>? _push;
   StreamSubscription<RemoteMessage>? _opened;
-  bool _checkinOpen = false;
+  Route<void>? _checkinRoute;
+  String? _checkinId;
   late final AppState _state = AppScope.read(context);
 
   @override
@@ -176,10 +177,16 @@ class _RootState extends State<_Root> {
 
   void _onCheckin() {
     final a = AppScope.read(context).checkinAlert.value;
-    if (a == null || _checkinOpen) return;
-    _checkinOpen = true;
-    navigatorKey.currentState!
-        .push(MaterialPageRoute(
+    if (a == null) return;
+    final id = a['checkinId'] as String?;
+    final nav = navigatorKey.currentState!;
+    final open = _checkinRoute;
+    if (open != null) {
+      if (id == null || id == _checkinId) return; // already on screen
+      // A real check-in never waits behind a preview or an older one.
+      nav.removeRoute(open);
+    }
+    final route = MaterialPageRoute<void>(
           fullscreenDialog: true,
           builder: (_) => CheckinScreen(
             checkinId: a['checkinId'] as String?,
@@ -187,8 +194,12 @@ class _RootState extends State<_Root> {
             journeyId: a['journeyId'] as String?,
             preview: (a['preview'] as bool?) ?? false,
           ),
-        ))
-        .whenComplete(() => _checkinOpen = false);
+        );
+    _checkinRoute = route;
+    _checkinId = id;
+    nav.push(route).whenComplete(() {
+      if (_checkinRoute == route) _checkinRoute = null;
+    });
   }
 
   /// Push while the app is open: show it as a message (closed apps get the system notification).

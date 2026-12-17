@@ -348,15 +348,19 @@ class SafetyService : Service() {
         val j = store.journey ?: return
         if (store.sos != null) return // no check-ins during an SOS
         val w = watch ?: JourneyWatch(j).also { watch = it }
-        val reason = w.onPoint(fix.time, fix.latitude, fix.longitude) ?: return
+        val reason = w.onPoint(fix.time, fix.latitude, fix.longitude, if (fix.hasAccuracy()) fix.accuracy.toDouble() else 0.0) ?: return
         val now = System.currentTimeMillis()
         if (j.optLong("pausedUntil") > now) return
-        if (j.optString("pendingCheckinId").isNotEmpty()) return
+        // After its reply time an old one no longer counts, also if the phone closed the app meanwhile
+        // (the timer below is lost then, and no check-in would ever come again).
+        if (j.optString("pendingCheckinId").isNotEmpty() && j.optLong("pendingUntil") > now) return
         if (j.optJSONObject("quiet")?.optLong(reason, 0L) ?: 0L > now) return
 
         val checkinId = UUID.randomUUID().toString()
         val journeyId = j.getString("journeyId")
+        val waitMs = (j.optDouble("replyWaitMinutes", 2.0) * 60_000).toLong()
         j.put("pendingCheckinId", checkinId)
+        j.put("pendingUntil", now + waitMs)
         j.put("pendingReason", reason)
         store.journey = j
         outbox.add("checkin", JSONObject().apply {
@@ -369,7 +373,6 @@ class SafetyService : Service() {
         Alerts.checkin(this, reason, extras)
         EngineBus.emit("checkin", extras)
         // After the reply time the server alerts the guardians; stop the alarm then.
-        val waitMs = (j.optDouble("replyWaitMinutes", 2.0) * 60_000).toLong()
         handler.postDelayed({
             val cur = store.journey
             if (cur != null && cur.optString("pendingCheckinId") == checkinId) {
@@ -998,7 +1001,8 @@ class SafetyService : Service() {
 
     private fun resume() {
         // After a restart of the service or the phone: carry on with what was running.
-        store.journey?.let { watch = JourneyWatch(it) }
+        // Only if it is not running already: a new one starts counting the "stopped" minutes again.
+        if (watch == null) store.journey?.let { watch = JourneyWatch(it) }
         if (store.sos != null) {
             acquireWakeLock()
             if (batteryPct() >= 5) audio.start()
