@@ -113,17 +113,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool _photoBusy = false;
 
+  /// Camera or gallery; null when closed without choosing.
+  Future<ImageSource?> _askPhotoSource() => showModalBottomSheet<ImageSource>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              MenuRow(icon: Icons.photo_camera_outlined, title: 'Take a photo', onTap: () => Navigator.pop(c, ImageSource.camera)),
+              MenuRow(icon: Icons.photo_library_outlined, title: 'Choose from gallery', onTap: () => Navigator.pop(c, ImageSource.gallery)),
+            ]),
+          ),
+        ),
+      );
+
   Future<void> _pickPhoto() async {
     if (_photoBusy) return;
     final state = AppScope.read(context);
+    final source = await _askPhotoSource();
+    if (source == null) return;
     final XFile? file;
     try {
-      file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 80);
+      file = await ImagePicker().pickImage(
+        source: source,
+        preferredCameraDevice: CameraDevice.front,
+        maxWidth: 800,
+        imageQuality: 80,
+      );
     } catch (_) {
-      if (mounted) showInfo(context, 'Could not open your photos. Allow photo access for Sarthi Rakshak.');
+      if (mounted) {
+        showInfo(
+          context,
+          source == ImageSource.camera
+              ? 'Could not open the camera. Allow the camera for Sarthi Rakshak in your phone settings.'
+              : 'Could not open your photos. Allow photo access for Sarthi Rakshak.',
+        );
+      }
       return;
     }
-    if (file == null) return;
+    if (file == null || !mounted) return;
     final bytes = await file.readAsBytes();
     if (bytes.length > 2 * 1024 * 1024) {
       if (mounted) showInfo(context, 'The photo must be at most 2 MB. Choose a smaller one.');
@@ -167,6 +195,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           Center(
             child: GestureDetector(
+              key: const Key('profile-photo'),
               onTap: _pickPhoto,
               child: Stack(children: [
                 ProfileAvatar(
