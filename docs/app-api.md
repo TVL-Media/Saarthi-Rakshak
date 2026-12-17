@@ -153,8 +153,9 @@ Used by the guardian's invite page (no login):
 - `simSmsSentTo`: guardian ids the phone already reached by SMS from its own SIM (no internet at the time). They get
   only the live link, never a second SOS SMS.
 - `Sos` = `{ id, trigger, isTest, status, startedAt, endedAt, guardians: [{ guardianId, name, relation, alertedAt, openedAt, respondingAt }] }`.
-- The same `id` sent again returns the same SOS (no second alert). While an SOS is active, a new start returns the
-  active one.
+- The same `id` sent again returns the same SOS (no second alert). While an SOS is active, a start
+  within 2 minutes of it returns the active one (a double press). A later start is a new call for help: the old SOS is
+  closed (`end_reason` `replaced`, its links stop at once, no "safe" message) and guardians get a fresh alert and link.
 - `startedAt` may be up to a day old (sent late after being offline), but not more than 1 minute in the future.
 - A real SOS reaches guardians who accepted **or have not answered yet**, each with a secret live link
   (`GUARDIAN_WEB_URL/l/<code>`); declined ones get nothing.

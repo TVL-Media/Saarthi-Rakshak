@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Guardian, Sos } from '@sarthi/shared';
 import { OutgoingMessages } from '../src/app/messages/outgoing-messages';
-import { TEST_SOS_PER_DAY } from '../src/app/sos/sos.service';
+import { SAME_SOS_MS, TEST_SOS_PER_DAY } from '../src/app/sos/sos.service';
 import {
   appUser,
   bearer,
@@ -128,6 +128,65 @@ describe('POST /v1/sos', () => {
     const second = (await startSos({ trigger: 'tile' }).expect(200)).body as Sos;
     expect(second.id).toBe(first.id);
     expect(await ctx.db.selectFrom('sos_events').select('id').execute()).toHaveLength(1);
+  });
+
+  it('SOS again while an old one was never ended: guardians get a fresh alert', async () => {
+    await addGuardian('Ravi', '9800000001', 'accept');
+    messages.sent.length = 0;
+    const yesterday = new Date(Date.now() - 23 * 3600_000).toISOString();
+    const old = (await startSos({ startedAt: yesterday }).expect(200)).body as Sos;
+    const codeOf = (text: string) => /\/l\/([A-Za-z0-9_-]+)/.exec(text)![1];
+    const oldCode = codeOf(messages.sent[0].text);
+    messages.sent.length = 0;
+
+    const again = (await startSos().expect(200)).body as Sos;
+    expect(again.id).not.toBe(old.id);
+    expect(again.status).toBe('active');
+    // A new SOS alert, and never a "safe" message for the old one.
+    expect(messages.sent.map((m) => m.kind)).toEqual(['sos']);
+    const newCode = codeOf(messages.sent[0].text);
+    expect(newCode).not.toBe(oldCode);
+
+    await api().get(`/g/l/${newCode}`).expect(200);
+    const closed = await api().get(`/g/l/${oldCode}`);
+    expect(errorOf(closed.body)).toBe('link_expired');
+
+    const rows = await ctx.db
+      .selectFrom('sos_events')
+      .select(['id', 'status', 'end_reason'])
+      .orderBy('started_at')
+      .execute();
+    expect(rows).toEqual([
+      { id: old.id, status: 'ended', end_reason: 'replaced' },
+      { id: again.id, status: 'active', end_reason: null },
+    ]);
+    const active = await api().get('/v1/sos/active').set(bearer(token)).expect(200);
+    expect((active.body as Sos).id).toBe(again.id);
+    const history = await api().get(`/v1/history/sos/${old.id}`).set(bearer(token)).expect(200);
+    expect(JSON.stringify(history.body)).toContain('Closed because you started a new SOS');
+    expect(JSON.stringify(history.body)).not.toContain('marked yourself safe');
+  });
+
+  it('the limit for "the same SOS" is 2 minutes after the first press', async () => {
+    const base = Date.now() - 10 * 60_000;
+    const at = (ms: number) => new Date(base + ms).toISOString();
+    const first = (await startSos({ startedAt: at(0) }).expect(200)).body as Sos;
+    const soon = (await startSos({ startedAt: at(SAME_SOS_MS - 1000) }).expect(200)).body as Sos;
+    expect(soon.id).toBe(first.id);
+    // Saved offline before the active one and sent late: not a new emergency.
+    const earlier = (await startSos({ startedAt: at(-60_000) }).expect(200)).body as Sos;
+    expect(earlier.id).toBe(first.id);
+    const later = (await startSos({ startedAt: at(SAME_SOS_MS + 1000) }).expect(200)).body as Sos;
+    expect(later.id).not.toBe(first.id);
+  });
+
+  it('a new SOS that is refused leaves the active one running', async () => {
+    const first = (
+      await startSos({ startedAt: new Date(Date.now() - 600_000).toISOString() }).expect(200)
+    ).body as Sos;
+    await startSos({ journeyId: randomUUID() }).expect(400);
+    const active = await api().get('/v1/sos/active').set(bearer(token)).expect(200);
+    expect((active.body as Sos).id).toBe(first.id);
   });
 
   it('two presses at the same moment still make only one SOS', async () => {

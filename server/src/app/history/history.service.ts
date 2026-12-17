@@ -124,7 +124,7 @@ export class HistoryService {
     const db = this.database.db;
     const sos = await db
       .selectFrom('sos_events')
-      .select(['id', 'status', 'is_test', 'trigger', 'started_at', 'ended_at'])
+      .select(['id', 'status', 'is_test', 'trigger', 'started_at', 'ended_at', 'end_reason'])
       .where('id', '=', id)
       .where('user_id', '=', userId)
       .executeTakeFirst();
@@ -157,7 +157,10 @@ export class HistoryService {
         timeline.push({
           at: at(sos.ended_at),
           kind: 'sos_ended',
-          text: 'You marked yourself safe',
+          text:
+            sos.end_reason === 'replaced'
+              ? 'Closed because you started a new SOS'
+              : 'You marked yourself safe',
         });
       }
     }

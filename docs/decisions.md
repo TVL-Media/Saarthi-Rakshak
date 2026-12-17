@@ -180,3 +180,6 @@ Short record of what was decided and why. Add new decisions at the top.
 
 ## SOS recordings on the phone (after 1.1.19)
 - Recordings are kept in a folder per account on the phone and are no longer deleted when the session ends. Before, every ended session (also one ended by the server) deleted all of them. Another account on the same phone cannot see or play them. They are deleted after 30 days or with "Delete my account" (which now also deletes the SOS photos on the phone). In-app privacy text and Recordings screen updated. Client to confirm the privacy wording.
+
+## SOS again while an old one was never ended (17 Dec 2026)
+- A start within 2 minutes of the active SOS is a double press: same SOS, no second alert (as before). A later start closes the old SOS (`end_reason = replaced`, its guardian links stop at once, no "safe" SMS) and starts a new one with fresh alerts. Before, the new press joined the old SOS and guardians got nothing, even days later. Owner approved.

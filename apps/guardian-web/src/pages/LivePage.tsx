@@ -84,7 +84,12 @@ export function LivePage({ code }: { code: string }) {
 
   if (state.step === 'loading') return <Loading />;
   if (state.step === 'ended') {
-    return <Notice title="This alert has ended.">The live location is no longer shared.</Notice>;
+    return (
+      <Notice title="This alert has ended.">
+        The live location is no longer shared here. If you got a newer message, open the link in
+        that one.
+      </Notice>
+    );
   }
   if (state.step === 'error') {
     return (
