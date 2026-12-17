@@ -493,6 +493,11 @@ class VaultSession extends ChangeNotifier {
   /// Why the last upload was refused for good (e.g. storage full), shown on the vault screen.
   String? uploadProblem;
 
+  // Each is shown after "Saved on this phone · ": the file is safe, only the backup is missing.
+  static const storageDown = 'not backed up yet: our file storage is not answering. Tried again each time you open Mere Saboot.';
+  static const uploadSlow = 'not backed up yet: the upload took too long. Tried again each time you open Mere Saboot.';
+  static const serverUnreachable = 'not backed up yet: could not reach our server. Tried again each time you open Mere Saboot.';
+
   /// Why the last try for one waiting item failed (shown under it), so a stuck upload is never silent.
   final Map<String, String> uploadErrors = {};
 
@@ -535,7 +540,14 @@ class VaultSession extends ChangeNotifier {
       final enc = File('${dir.path}/$id.enc');
       if (!meta.existsSync() || !enc.existsSync()) return;
       final link = await _app.api.evidenceUploadLink(id, enc.lengthSync());
-      await _app.api.uploadFile(link, enc.path);
+      try {
+        await _app.api.uploadFile(link, enc.path);
+      } on ApiException catch (e) {
+        // The server answered just now, so this is the file storage, not the phone's internet.
+        debugPrint('Vault upload failed: ${e.status} ${e.code}');
+        uploadErrors[id] = e.timedOut ? uploadSlow : storageDown;
+        return;
+      }
       if (!meta.existsSync()) return; // deleted by the user while it was uploading
       _finishing.add(id);
       // Read now, not before the upload: the note or incident may have been changed meanwhile.
@@ -547,7 +559,7 @@ class VaultSession extends ChangeNotifier {
       uploadErrors.remove(id);
     } on ApiException catch (e) {
       // Refused (e.g. storage full): say why; the file stays encrypted here for a later retry.
-      uploadErrors[id] = e.message;
+      uploadErrors[id] = e.isOffline ? serverUnreachable : e.message;
       if (e.code == 'limit_reached' || e.status == 400 || e.status == 409) uploadProblem = e.message;
     } catch (e) {
       // Offline, slow network or file storage not answering: tried again later, and the reason is kept.

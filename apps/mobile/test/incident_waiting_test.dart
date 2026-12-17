@@ -23,6 +23,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tmp;
   late bool storageWorks;
+  var serverWorks = true;
   late List<Map<String, dynamic>> saved;
 
   setUp(() {
@@ -62,6 +63,7 @@ void main() {
       baseUrl: 'http://server',
       client: MockClient((req) async {
         http.Response j(Object o) => http.Response(jsonEncode(o), 200, headers: {'content-type': 'application/json'});
+        if (!serverWorks) throw http.ClientException('no route');
         if (req.url.host == 'storage') {
           if (!storageWorks) throw http.ClientException('refused');
           return http.Response('', 200);
@@ -134,6 +136,24 @@ void main() {
     expect(find.text('Recording.m4a'), findsOneWidget); // once, not twice
     expect(find.textContaining('Waiting to upload'), findsNothing);
     await t.pumpWidget(const SizedBox());
+    state.vault.lock();
+  });
+
+  test('The storage not answering is never called "no internet"', () async {
+    final state = await openVault();
+    final id = await record(state);
+    expect(state.vault.uploadErrors[id], VaultSession.storageDown);
+    expect(await state.vault.pending(), hasLength(1)); // still safe on the phone
+
+    serverWorks = false;
+    addTearDown(() => serverWorks = true);
+    await state.vault.retryUploads();
+    expect(state.vault.uploadErrors[id], VaultSession.serverUnreachable);
+
+    serverWorks = storageWorks = true;
+    await state.vault.retryUploads();
+    expect(state.vault.uploadErrors, isEmpty);
+    expect(await state.vault.pending(), isEmpty);
     state.vault.lock();
   });
 

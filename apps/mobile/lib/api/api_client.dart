@@ -149,8 +149,9 @@ class ApiClient {
         _ => ApiException(0, 'offline', otherwise),
       };
 
-  /// The file storage did not answer (phone offline, or the storage is down or not set up).
-  static const uploadUnreachable = 'The file could not be uploaded. Check your internet, or try again later.';
+  /// The file storage did not answer. Our server gave the upload link a moment before, so the
+  /// phone's internet is most likely fine and the storage is down or not set up.
+  static const uploadUnreachable = 'The file storage is not answering, so the file could not be uploaded. Please try again later.';
 
   /// Downloads a file to disk.
   Future<void> downloadFile(String url, String path) async {

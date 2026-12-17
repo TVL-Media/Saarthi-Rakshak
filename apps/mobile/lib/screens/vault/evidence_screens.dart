@@ -156,7 +156,7 @@ class _EvidenceItemScreenState extends State<EvidenceItemScreen> {
     await _vault.retryUploads();
     if (!mounted) return;
     if (await _vault.pendingItem(_item.id) != null) {
-      if (mounted) showInfo(context, _vault.uploadErrors[_item.id] ?? 'Still uploading.');
+      if (mounted) showInfo(context, _vault.uploadErrors[_item.id] == null ? 'Still uploading.' : 'Saved on this phone: ${_vault.uploadErrors[_item.id]}');
     } else if (mounted) {
       showInfo(context, 'Uploaded.');
       Navigator.pop(context); // the list shows it as received by the server
@@ -273,7 +273,7 @@ class _EvidenceItemScreenState extends State<EvidenceItemScreen> {
             MenuRow(
               icon: Icons.cloud_upload_outlined,
               title: 'Try upload again',
-              subtitle: _vault.uploadErrors[i.id] ?? 'Uploads by itself when online',
+              subtitle: _vault.uploadErrors[i.id] == null ? 'Uploads by itself when online' : 'Saved on this phone: ${_vault.uploadErrors[i.id]}',
               onTap: _retryUpload,
             ),
           if (i.hasFile) MenuRow(icon: Icons.ios_share, title: 'Share', subtitle: 'Asks for your fingerprint first', onTap: _share),

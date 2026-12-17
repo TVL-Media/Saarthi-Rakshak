@@ -206,8 +206,9 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Saved on this phone'),
-        content: Text(_vault.uploadErrors[p.id] ??
-            'This file is encrypted and kept on your phone until it reaches the server. You can still open it here.'),
+        content: Text(_vault.uploadErrors[p.id] != null
+            ? 'Your file is safe on this phone: ${_vault.uploadErrors[p.id]}'
+            : 'This file is encrypted and kept on your phone until it reaches the server. You can still open it here.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, 'view'), child: const Text('Open')),
           TextButton(onPressed: () => Navigator.pop(ctx, 'retry'), child: const Text('Try upload again')),
@@ -229,7 +230,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     await _load();
     if (!mounted) return;
     final err = _vault.uploadErrors[p.id];
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err ?? 'Uploaded.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err == null ? 'Uploaded.' : 'Saved on this phone: $err')));
   }
 
   Future<void> _open(Widget screen) async {
