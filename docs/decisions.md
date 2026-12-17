@@ -188,3 +188,7 @@ Short record of what was decided and why. Add new decisions at the top.
 - The user can choose "Only during journeys" (default) or "Always": listening also with the app closed or the screen locked. Before, Voice SOS worked only during a journey. The choice stays on the phone, like the phrase. "Always" needs a phrase of 3 words or more and a confirmation that names the battery use, the microphone sign and the restart limit.
 - Android limits: an app may not turn on the microphone by itself in the background, so after a phone restart the app must be opened once; during calls Android gives only silence. The engine checks every 20 seconds (pure silence for 10 seconds = microphone taken away), tries again by itself, and shows "Voice SOS is paused. Tap to turn it on." when the user must act.
 - Own microphone loop (`VoiceMic`) instead of Vosk's `SpeechService`, which cannot see that silence. Battery use to be measured on real phones. Client to approve the privacy text; Play Console microphone answers must be updated before release.
+
+## SOS that ended on the server but not on the phone (17 Dec 2026)
+- The phone stops its own SOS when the server says that SOS has ended (stopped from History or another phone): checked by the engine when points are refused, on Home and on the SOS screen. Before, it recorded on with no way to stop it.
+- Clips and photos upload on their own thread, so a slow or broken file storage cannot delay an SOS or "I am safe".

@@ -31,6 +31,7 @@ class EngineState {
         dailyActive = (m['dailyActive'] as bool?) ?? false,
         dailyQueued = (m['dailyQueued'] as int?) ?? 0,
         activity = (m['activity'] as String?) ?? 'unknown',
+        sosStartedAt = (m['sosStartedAt'] as int?) == null ? null : DateTime.fromMillisecondsSinceEpoch(m['sosStartedAt'] as int),
         voiceListening = (m['voiceListening'] as bool?) ?? false,
         voicePaused = (m['voicePaused'] as bool?) ?? false,
         journeyStatus = m['journeyStatus'] as String?;
@@ -88,6 +89,9 @@ class EngineState {
   /// still / walking / vehicle / unknown.
   final String activity;
   final bool voiceListening;
+
+  /// When the SOS this phone is running was started.
+  final DateTime? sosStartedAt;
 
   /// Voice SOS is on but cannot hear (microphone busy, refused or not allowed).
   final bool voicePaused;

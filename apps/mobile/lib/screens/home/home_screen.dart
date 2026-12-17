@@ -150,7 +150,15 @@ class _HomeScreenState extends State<HomeScreen> {
               ]),
             ],
             const SizedBox(height: 18),
-            if (engine.sosId != null)
+            if (engine.sosId != null && engine.sosId == state.stoppingSosId)
+              _Banner(
+                color: AppColors.green,
+                icon: Icons.verified_user_outlined,
+                text: 'Stopping your SOS…',
+                // Still opens the SOS, so "I’m safe" can be tapped again if the phone did not stop it.
+                onTap: () => _open(SosActiveScreen(sosId: engine.sosId!)),
+              )
+            else if (engine.sosId != null)
               _Banner(
                 color: AppColors.red,
                 icon: Icons.sos,

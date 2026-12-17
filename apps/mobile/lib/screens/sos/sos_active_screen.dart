@@ -56,11 +56,15 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
   }
 
   Future<void> _load() async {
+    final state = AppScope.read(context);
     try {
-      final sos = await AppScope.read(context).api.sos(widget.sosId);
+      final sos = await state.api.sos(widget.sosId);
       if (!mounted) return;
       setState(() => _sos = sos);
-      if (sos.status != 'active') _poll?.cancel();
+      // Ended on the server (History, another phone) while this phone still runs it: stop here too.
+      // Asked again until the engine has stopped.
+      if (sos.status != 'active' && state.engineState.sosId != widget.sosId) _poll?.cancel();
+      await state.endIfEndedOnServer(sos).catchError((_) {});
     } on ApiException {
       // Not on the server yet (offline) — the engine keeps trying.
     }
@@ -69,7 +73,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
   Future<void> _safe() async {
     final ok = await confirm(context, 'Are you safe?', 'Your guardians will get “I am safe”, and sharing stops.', yes: 'I’m safe');
     if (!ok || !mounted) return;
-    await AppScope.read(context).engine.endSos(widget.sosId);
+    await AppScope.read(context).endRunningSos(widget.sosId);
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
@@ -79,7 +83,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
     final engine = state.engineState;
     final sos = _sos;
     final guardians = state.guardians.where((g) => g.status != 'declined').toList();
-    final startedAt = sos?.startedAt ?? _openedAt;
+    final startedAt = sos?.startedAt ?? (engine.sosId == widget.sosId ? engine.sosStartedAt : null) ?? _openedAt;
     final waitMinutes = state.me?.rule('sos.no_response_minutes', 5) ?? 5;
     final nobodyResponding = !(sos?.anyoneResponding ?? false);
     final call112Big = guardians.isEmpty || (nobodyResponding && DateTime.now().difference(startedAt).inMinutes >= waitMinutes);
@@ -87,7 +91,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SOS active'),
+        title: Text(ended ? 'SOS ended' : 'SOS active'),
         leading: IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst)),
       ),
       body: ListView(
@@ -177,7 +181,10 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
                 for (final g in sos.guardians) _GuardianRow(name: g.name, status: g.statusText, responding: g.respondingAt != null)
               else
                 for (final g in guardians)
-                  _GuardianRow(name: g.name, status: engine.simSmsSentTo.contains(g.id) ? 'Sent by SMS' : 'Sending…', responding: false),
+                  _GuardianRow(
+                      name: g.name,
+                      status: engine.simSmsSentTo.contains(g.id) ? 'Sent by SMS' : (engine.sosSentToServer ? 'Checking…' : 'Sending…'),
+                      responding: false),
             ]),
           const SizedBox(height: 10),
           SosPhotos(sosId: widget.sosId, active: !ended),

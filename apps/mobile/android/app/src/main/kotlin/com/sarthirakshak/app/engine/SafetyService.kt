@@ -48,6 +48,11 @@ class SafetyService : Service() {
     private lateinit var api: Api
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
+
+    /** Clips and photos go up on their own thread: a slow or broken file storage must never hold up an SOS or "I'm safe". */
+    private lateinit var uploadThread: HandlerThread
+    private lateinit var uploadHandler: Handler
+    @Volatile private var uploading = false
     private lateinit var fused: FusedLocationProviderClient
     private lateinit var audio: AudioClips
     private lateinit var clips: LocalClips
@@ -85,6 +90,8 @@ class SafetyService : Service() {
         api = Api(store)
         thread = HandlerThread("safety-engine").apply { start() }
         handler = Handler(thread.looper)
+        uploadThread = HandlerThread("safety-uploads").apply { start() }
+        uploadHandler = Handler(uploadThread.looper)
         fused = LocationServices.getFusedLocationProviderClient(this)
         clips = LocalClips(this)
         store.userId?.let { clips.adopt(it) }
@@ -150,6 +157,7 @@ class SafetyService : Service() {
         Alerts.stopAlarm()
         wakeLock?.let { if (it.isHeld) it.release() }
         thread.quitSafely()
+        uploadThread.quitSafely()
         super.onDestroy()
     }
 
@@ -902,8 +910,24 @@ class SafetyService : Service() {
     private fun sendPoints(points: List<Outbox.Item>): List<Long> {
         val arr = JSONArray()
         points.forEach { arr.put(it.body) }
-        check(api.call("POST", "/v1/locations", JSONObject().put("points", arr)), "locations")
+        val reply = api.call("POST", "/v1/locations", JSONObject().put("points", arr))
+        if (reply.code == 409) endIfEndedOnServer()
+        check(reply, "locations")
         return points.map { it.id }
+    }
+
+    /**
+     * The server takes no more points because this SOS has ended there (stopped from History or from
+     * another phone): stop here too, or the phone records on and says "SOS is active" forever.
+     */
+    private fun endIfEndedOnServer() {
+        val sos = store.sos ?: return
+        if (!sos.optBoolean("sentToServer")) return
+        val reply = api.call("GET", "/v1/sos/${serverSosId(sos)}")
+        if (reply.ok && reply.json.optString("status") == "ended") {
+            Log.i(TAG, "This SOS has ended on the server: stopping here")
+            endSos(sos.optString("sosId"))
+        }
     }
 
     /**
@@ -911,6 +935,7 @@ class SafetyService : Service() {
      * given up after a day; it stays on the phone either way. Never stops the other sending.
      */
     private fun flushClips() {
+        if (uploading) return
         val now = System.currentTimeMillis()
         // Only what is due: waiting ones (or another account's) must not hold up newer ones.
         val due = outbox.peekClips().filter {
@@ -918,7 +943,26 @@ class SafetyService : Service() {
             val ours = owner.isEmpty() || owner == store.userId
             it.body.optLong("nextTryAt") <= now && (ours || now - it.body.optLong("recordedAt", now) > CLIP_GIVE_UP_MS)
         }
-        for (item in due.take(CLIPS_AT_ONCE)) {
+        if (due.isEmpty()) return
+        uploading = true
+        uploadHandler.post {
+            try {
+                upload(due.take(CLIPS_AT_ONCE))
+            } catch (e: Exception) {
+                Log.e(TAG, "Uploads failed", e)
+            } finally {
+                handler.post {
+                    uploading = false
+                    emitState()
+                    stopIfIdle() // it waited for these
+                }
+            }
+        }
+    }
+
+    private fun upload(items: List<Outbox.Item>) {
+        for (item in items) {
+            val now = System.currentTimeMillis()
             val b = item.body
             try {
                 if (item.kind == "photo") {
@@ -1009,6 +1053,7 @@ class SafetyService : Service() {
             "batteryPct" to batteryPct(),
             "online" to online,
             "queued" to outbox.countOrdered(),
+            "sosStartedAt" to sos?.optLong("startedAt"),
             "recording" to audio.recording,
             "audioOff" to (sos != null && !audio.allowed()),
             "audioError" to (if (sos != null && !audio.recording) audio.lastError else null),
@@ -1141,7 +1186,7 @@ class SafetyService : Service() {
     }
 
     private fun stopIfIdle() {
-        if (store.sos == null && store.journey == null && outbox.countOrdered() == 0 && !keepRunning()) {
+        if (store.sos == null && store.journey == null && outbox.countOrdered() == 0 && !uploading && !keepRunning()) {
             stopTracking()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()

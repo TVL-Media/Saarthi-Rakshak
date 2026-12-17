@@ -595,6 +595,7 @@ class AppState extends ChangeNotifier {
     me = null;
     guardians = const [];
     openSos = null;
+    stoppingSosId = null;
     try {
       await engine.clearSession(accountDeleted: accountDeleted);
     } catch (_) {}
@@ -611,6 +612,7 @@ class AppState extends ChangeNotifier {
         final before = engineState.sosId;
         engineState = EngineState(e.data);
         if (before != null && engineState.sosId == null) openSos = null; // just ended here
+        if (engineState.sosId != stoppingSosId) stoppingSosId = null;
         notifyListeners();
       case 'checkin':
         checkinAlert.value = e.data;
@@ -664,9 +666,37 @@ class AppState extends ChangeNotifier {
       if (api.token != token) return; // logged out meanwhile
       openSos = found;
       notifyListeners();
+      // This phone runs an SOS the server does not have as active: did it end there?
+      final running = engineState.sosId;
+      if (running != null && running != found?.id && engineState.sosSentToServer) {
+        await endIfEndedOnServer(await api.sos(running));
+      }
     } catch (_) {
       // Offline: asked again the next time Home loads.
     }
+  }
+
+  /// The SOS the user just stopped, until the engine has stopped it (it may be busy for a moment).
+  String? stoppingSosId;
+
+  /// "I'm safe" for the SOS this phone is running.
+  Future<void> endRunningSos(String sosId) async {
+    stoppingSosId = sosId;
+    notifyListeners();
+    try {
+      await engine.endSos(sosId);
+    } catch (_) {
+      stoppingSosId = null;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// [sos] (from the server) has ended, e.g. stopped from History or another phone, but this phone
+  /// still runs it: it stops here too. Only the user can end an SOS, so nothing is lost.
+  Future<void> endIfEndedOnServer(Sos sos) async {
+    if (sos.status != 'ended' || engineState.sosId != sos.id) return;
+    await endRunningSos(sos.id);
   }
 
   /// "I'm safe" for any SOS of this user, also one this phone is not running. The engine ends what it
@@ -675,7 +705,7 @@ class AppState extends ChangeNotifier {
   Future<void> stopSos(String sosId) async {
     await _refreshEngineState();
     final running = engineState.sosId;
-    if (running != null) await engine.endSos(running);
+    if (running != null) await endRunningSos(running);
     try {
       await api.endSos(sosId);
     } catch (_) {

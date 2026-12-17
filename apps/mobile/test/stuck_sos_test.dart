@@ -7,7 +7,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sarthi_rakshak/api/api_client.dart';
 import 'package:sarthi_rakshak/api/models.dart';
+import 'package:sarthi_rakshak/engine/engine.dart';
 import 'package:sarthi_rakshak/screens/history/history_screen.dart';
+import 'package:sarthi_rakshak/screens/sos/sos_active_screen.dart';
 import 'package:sarthi_rakshak/state/app_state.dart';
 import 'package:sarthi_rakshak/theme.dart';
 
@@ -53,6 +55,7 @@ void main() {
               return j(sos());
             }
             if (req.url.path == '/v1/sos/active') return status == 'active' ? j(sos()) : http.Response('', 204);
+            if (req.url.path == '/v1/sos/s1') return j(sos());
             return j({'item': {...sos(), 'type': 'sos', 'destinationLabel': null}, 'timeline': <dynamic>[], 'clips': <dynamic>[]});
           }),
         )..token = 't',
@@ -87,6 +90,37 @@ void main() {
     expect(find.text('SOS stopped.'), findsNothing);
     expect(find.text('Active now'), findsOneWidget);
     expect(find.byKey(const Key('stop-sos')), findsOneWidget);
+  });
+
+  EngineEvent engineRuns(String? id, {bool sent = true}) =>
+      EngineEvent('state', {'mode': id == null ? 'idle' : 'sos', 'sosId': id, 'sosSentToServer': sent});
+  Iterable<MethodCall> engineEnds() => engineCalls.where((c) => c.method == 'endSos');
+
+  testWidgets('Ended on the server but still running on this phone: opening it stops the phone too', (t) async {
+    final state = makeState()..handleEngineEvent(engineRuns('s1'));
+    status = 'ended';
+    await t.pumpWidget(AppScope(state: state, child: MaterialApp(theme: buildTheme(), home: const SosActiveScreen(sosId: 's1'))));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('Back to Home'), findsOneWidget);
+    expect((engineEnds().first.arguments as Map)['sosId'], 's1');
+    expect(state.stoppingSosId, 's1');
+    state.handleEngineEvent(engineRuns(null));
+    expect(state.stoppingSosId, isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  test('Home finds it too; an active one or one not sent yet is never stopped', () async {
+    final state = makeState()..handleEngineEvent(engineRuns('s1'));
+    await state.checkOpenSos(); // active on the server
+    expect(engineEnds(), isEmpty);
+    status = 'ended';
+    state.handleEngineEvent(engineRuns('s1', sent: false));
+    await state.checkOpenSos();
+    expect(engineEnds(), isEmpty);
+    state.handleEngineEvent(engineRuns('s1'));
+    await state.checkOpenSos();
+    expect(engineEnds(), hasLength(1));
   });
 
   testWidgets('An SOS this phone is running is ended through the engine, also offline', (t) async {
