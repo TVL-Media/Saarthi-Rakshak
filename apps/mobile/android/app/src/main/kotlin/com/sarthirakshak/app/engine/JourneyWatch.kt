@@ -97,12 +97,15 @@ class JourneyWatch(private val cfg: JSONObject) {
     }
 
     companion object {
+        /** After "I'm fine" the same question waits this long (owner, 17 Dec 2026). */
+        const val FINE_MS = 10 * 60_000L
+
         private const val LEAVE_MS = 60_000L
         private const val LEAVE_FAR_MS = 30_000L
         private const val FAR_M = 250.0
 
         /**
-         * After a check-in (answered or not) the same question waits this long: the "stopped too long"
+         * After an unanswered check-in the same question waits this long: the "stopped too long"
          * time, at least 5 minutes. Without it an unanswered one came back every 2 minutes.
          */
         fun askAgainMs(cfg: JSONObject): Long = maxOf(5 * 60_000L, (cfg.optDouble("stoppedMinutes", 5.0) * 60_000).toLong())

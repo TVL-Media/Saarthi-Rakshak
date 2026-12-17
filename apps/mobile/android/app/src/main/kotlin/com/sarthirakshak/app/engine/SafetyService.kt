@@ -413,7 +413,7 @@ class SafetyService : Service() {
         val j = store.journey ?: return
         val now = System.currentTimeMillis()
         when (a.optString("answer")) {
-            "fine" -> j.getJSONObject("quiet").put(a.optString("reason"), now + JourneyWatch.askAgainMs(j))
+            "fine" -> j.getJSONObject("quiet").put(a.optString("reason"), now + JourneyWatch.FINE_MS)
             "traffic_pause" -> j.put("pausedUntil", now + a.optInt("pauseMinutes", 10) * 60_000L)
         }
         j.remove("pendingCheckinId")
