@@ -237,6 +237,9 @@ class SafetyEngine {
   Future<bool> practiceShake({double g = 2.5, int seconds = 10}) async =>
       (await _ch.invokeMethod<bool>('practiceShake', {'g': g, 'seconds': seconds})) ?? false;
   /// Drops full-day points still waiting on the phone (after "Delete all location history").
+  /// Sends full-day points still waiting on this phone now; answers how many are waiting.
+  Future<int> dailySend() async => (await _ch.invokeMethod<int>('dailySend')) ?? 0;
+
   Future<void> dailyClear() => _ch.invokeMethod('dailyClear');
   /// Decrypts an SOS recording into the private cache (for Mere Saboot); null if it is gone.
   Future<String?> exportClip(String id) => _ch.invokeMethod<String>('exportClip', {'id': id});

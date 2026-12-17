@@ -55,6 +55,8 @@ class SafetyService : Service() {
 
     private lateinit var detectors: Detectors
     private var lastDailyFlush = 0L
+    private var lastDailyPointAt = 0L
+    private var dailyTickSet = false
     private var voicePaused = false
 
     private var watch: JourneyWatch? = null
@@ -114,6 +116,10 @@ class SafetyService : Service() {
                     ACTION_STOP_JOURNEY -> stopJourney()
                     ACTION_CHECKIN_ANSWER -> checkinAnswered(extras?.getString("args") ?: "{}")
                     ACTION_CONFIG, ACTION_ACTIVITY -> applyConfig()
+                    ACTION_DAILY_SEND -> {
+                        flushDaily(force = true)
+                        emitState()
+                    }
                     else -> resume()
                 }
             } catch (e: Exception) {
@@ -407,6 +413,8 @@ class SafetyService : Service() {
             if (dailyActive()) addDailyPoint(fix) else if (store.dailyOn) startOrStopDaily()
             return
         }
+        // The timeline shows the whole day, journeys and SOS too.
+        if (dailyActive()) addDailyPoint(fix)
         outbox.add("point", JSONObject().apply {
             put("clientPointId", UUID.randomUUID().toString())
             sos?.let { put("sosId", serverSosId(it)) }
@@ -433,7 +441,9 @@ class SafetyService : Service() {
         val d = store.daily
         if (!d.optBoolean("enabled", false)) return false
         if (d.optLong("pausedUntil", 0L) > System.currentTimeMillis()) return false
-        if (checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) return false
+        // "All the time" is a separate permission only from Android 10.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) return false
         val pausePct = d.optInt("batteryPausePct", 20)
         return batteryPct() >= pausePct || charging()
     }
@@ -448,13 +458,18 @@ class SafetyService : Service() {
     private fun startOrStopDaily() {
         if (needsTracking()) {
             if (trackingIntervalMs != intervalMs()) startTracking()
-            if (dailyActive()) scheduleDailyTick()
         } else {
             stopTracking()
         }
+        // Also while it waits (location not allowed all the time yet, battery low, paused): the tick
+        // checks again, so it starts by itself once nothing is in the way.
+        if (store.dailyOn) scheduleDailyTick()
     }
 
     private fun addDailyPoint(fix: Location) {
+        // An SOS or journey gives a point every few seconds; the timeline needs far fewer.
+        if ((store.sos != null || store.journey != null) && fix.time - lastDailyPointAt < DAILY_POINT_BUSY_MS) return
+        lastDailyPointAt = fix.time
         outbox.add("daily", JSONObject().apply {
             put("clientPointId", UUID.randomUUID().toString())
             put("lat", fix.latitude)
@@ -466,19 +481,24 @@ class SafetyService : Service() {
         })
         // The interval follows the activity (still / walking / vehicle) and the battery.
         if (intervalMs() != trackingIntervalMs) startTracking()
+        // Sent from here when due: the tick's clock stands still while the phone sleeps.
+        if (store.sos == null && store.journey == null) flushDaily()
     }
 
+    /** Never moves a tick that is already set: frequent changes (still / walking) must not put it off. */
     private fun scheduleDailyTick() {
-        handler.removeCallbacks(dailyTick)
+        if (dailyTickSet) return
+        dailyTickSet = true
         handler.postDelayed(dailyTick, DAILY_FLUSH_MS)
     }
 
     private val dailyTick = object : Runnable {
         override fun run() {
+            dailyTickSet = false
             flushDaily(force = true)
-            startOrStopDaily()
-            if (store.dailyOn) handler.postDelayed(this, DAILY_FLUSH_MS)
-            else stopIfIdle()
+            startOrStopDaily() // sets the next tick while it is on
+            emitState()
+            if (!store.dailyOn) stopIfIdle()
         }
     }
 
@@ -1037,6 +1057,8 @@ class SafetyService : Service() {
         const val ACTION_RESUME = "sarthi.RESUME"
         const val ACTION_CONFIG = "sarthi.CONFIG"
         const val ACTION_ACTIVITY = "sarthi.ACTIVITY"
+        const val ACTION_DAILY_SEND = "sarthi.DAILY_SEND"
+        private const val DAILY_POINT_BUSY_MS = 30_000L
         private const val DAILY_FLUSH_MS = 3 * 60_000L
         private const val FLUSH_MS = 5_000L
         private const val HEARTBEAT_MS = 45_000L

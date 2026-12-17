@@ -458,6 +458,12 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 result.success(null)
             }
+            "dailySend" -> {
+                // The timeline is open: send what is still waiting on the phone now. Answers how many.
+                val waiting = Outbox(this).countDaily()
+                if (waiting > 0 && SafetyService.running) SafetyService.send(this, SafetyService.ACTION_DAILY_SEND)
+                result.success(waiting)
+            }
             "dailyClear" -> {
                 // Location history deleted on the server: drop points still waiting on the phone too.
                 Outbox(this).clearDaily()

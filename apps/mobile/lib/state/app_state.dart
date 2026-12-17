@@ -304,20 +304,34 @@ class AppState extends ChangeNotifier {
         voiceLang = v[1];
       }
       triggers = await api.sosTriggers();
-      daily = await api.dailyTracking();
+      _triggersKnown = true;
     } catch (_) {
       // Offline or an older server: the engine keeps what it had.
+    }
+    try {
+      daily = await api.dailyTracking();
+      dailyKnown = true;
+    } catch (_) {
+      // The same.
     }
     await _configureEngine();
     notifyListeners();
   }
+
+  /// False until the server answered (or the user changed it here): the defaults are not the user's
+  /// settings and must never reach the engine, or a slow server would switch everything off.
+  bool _triggersKnown = false;
+  bool dailyKnown = false;
+
+  /// Tells the engine to check again, e.g. after location was allowed in the phone's settings.
+  Future<void> recheckDaily() => dailyKnown ? _configureEngine() : syncPhase2();
 
   Future<void> _configureEngine() async {
     final rules = me?.rules ?? const {};
     num rule(String k, num d) => rules[k] ?? d;
     try {
       await engine.configure(
-        triggers: {
+        triggers: !_triggersKnown ? null : {
           ...triggers.toJson(),
           'voiceOn': triggers.voiceOn && voicePhrase.isNotEmpty,
           'voicePhrase': voicePhrase,
@@ -335,7 +349,7 @@ class AppState extends ChangeNotifier {
           'featurePhotos': feature('photos'),
           'photoPairsMax': rule('sos.photo_pairs_max', 3),
         },
-        daily: {
+        daily: !dailyKnown ? null : {
           'enabled': daily.enabled && feature('daily_location'),
           'pausedUntil': daily.pausedUntil?.millisecondsSinceEpoch ?? 0,
           'batteryPausePct': rule('daily.battery_pause_pct', 20),
@@ -357,6 +371,8 @@ class AppState extends ChangeNotifier {
     final before = triggers;
     final n = ++_triggerChanges;
     triggers = SosTriggerSettings.fromJson({...triggers.toJson(), ...change});
+    final known = _triggersKnown;
+    _triggersKnown = true;
     notifyListeners();
     unawaited(_configureEngine());
     final done = _saving.then((_) => api.saveSosTriggers(change));
@@ -367,7 +383,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       if (n == _triggerChanges) {
         triggers = before;
-        unawaited(_configureEngine());
+        unawaited(_configureEngine().whenComplete(() => _triggersKnown = known));
       }
       notifyListeners();
       rethrow;
@@ -387,6 +403,8 @@ class AppState extends ChangeNotifier {
   /// Same as [saveTriggers]: the switch moves at once, the server is told right after.
   Future<void> saveDaily(Map<String, Object?> change) async {
     final before = daily;
+    final known = dailyKnown;
+    dailyKnown = true;
     final n = ++_dailyChanges;
     daily = DailyTracking(
       enabled: change.containsKey('enabled') ? change['enabled']! as bool : daily.enabled,
@@ -406,7 +424,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       if (n == _dailyChanges) {
         daily = before;
-        unawaited(_configureEngine());
+        unawaited(_configureEngine().whenComplete(() => dailyKnown = known));
       }
       notifyListeners();
       rethrow;
@@ -552,6 +570,8 @@ class AppState extends ChangeNotifier {
     noticesSeenAt = null;
     triggers = SosTriggerSettings();
     daily = DailyTracking.off;
+    _triggersKnown = false;
+    dailyKnown = false;
     voicePhrase = '';
     vault.lock();
     api.token = null;
