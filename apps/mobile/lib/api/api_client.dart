@@ -135,18 +135,22 @@ class ApiClient {
       unawaited(file.openRead().pipe(req.sink).catchError((_) {}));
       res = await sending;
     } on Exception catch (e) {
-      // No connection to the file storage: say so (a plain network error showed nothing at all).
-      throw _networkError(e);
+      // Files go straight to the file storage, not to our server, so the phone's internet may be
+      // fine: never claim "No internet connection" here.
+      throw _networkError(e, otherwise: uploadUnreachable);
     }
     if (res.statusCode >= 300) throw ApiException(res.statusCode, 'upload_failed', 'Upload failed. Please try again.');
   }
 
   /// A network failure while sending or fetching a file, as a message for the user.
-  static ApiException _networkError(Exception e) => switch (e) {
+  static ApiException _networkError(Exception e, {String otherwise = 'No internet connection. Please try again.'}) => switch (e) {
         ApiException() => e,
         TimeoutException() => ApiException(0, 'offline', 'The upload is taking too long. Check your internet and try again.', timedOut: true),
-        _ => ApiException(0, 'offline', 'No internet connection. Please try again.'),
+        _ => ApiException(0, 'offline', otherwise),
       };
+
+  /// The file storage did not answer (phone offline, or the storage is down or not set up).
+  static const uploadUnreachable = 'The file could not be uploaded. Check your internet, or try again later.';
 
   /// Downloads a file to disk.
   Future<void> downloadFile(String url, String path) async {
