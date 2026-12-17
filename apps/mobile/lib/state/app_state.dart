@@ -555,6 +555,7 @@ class AppState extends ChangeNotifier {
     api.token = null;
     me = null;
     guardians = const [];
+    openSos = null;
     try {
       await engine.clearSession();
     } catch (_) {}
@@ -568,7 +569,9 @@ class AppState extends ChangeNotifier {
   void _onEngineEvent(EngineEvent e) {
     switch (e.type) {
       case 'state':
+        final before = engineState.sosId;
         engineState = EngineState(e.data);
+        if (before != null && engineState.sosId == null) openSos = null; // just ended here
         notifyListeners();
       case 'checkin':
         checkinAlert.value = e.data;
@@ -609,6 +612,38 @@ class AppState extends ChangeNotifier {
       final action = await engine.takeLaunchAction();
       if (action != null) launchAction.value = action;
     } catch (_) {}
+  }
+
+  /// An SOS the server still has as active although this phone is not running one (for example after
+  /// the app was installed again). Home shows it, so it can be stopped.
+  Sos? openSos;
+
+  Future<void> checkOpenSos() async {
+    final token = api.token;
+    try {
+      final found = await api.activeSos();
+      if (api.token != token) return; // logged out meanwhile
+      openSos = found;
+      notifyListeners();
+    } catch (_) {
+      // Offline: asked again the next time Home loads.
+    }
+  }
+
+  /// "I'm safe" for any SOS of this user, also one this phone is not running. The engine ends what it
+  /// is running (works offline); the server is told directly as well (safe to repeat). Throws when
+  /// only the server could end it and did not.
+  Future<void> stopSos(String sosId) async {
+    await _refreshEngineState();
+    final running = engineState.sosId;
+    if (running != null) await engine.endSos(running);
+    try {
+      await api.endSos(sosId);
+    } catch (_) {
+      if (running != sosId) rethrow;
+    }
+    if (openSos?.id == sosId) openSos = null;
+    notifyListeners();
   }
 
   String newId() => _uuid.v4();

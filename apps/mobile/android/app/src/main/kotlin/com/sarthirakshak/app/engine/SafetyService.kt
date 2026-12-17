@@ -81,7 +81,7 @@ class SafetyService : Service() {
             // Kept on the phone so the user can listen to it in the app (also if the upload fails).
             LocalClips.save(this, clipId, sosId, recordedAt, seconds)
             outbox.add("clip", JSONObject().apply {
-                put("sosId", sosId)
+                put("sosId", store.sos?.let { serverSosId(it) } ?: sosId)
                 put("clipId", clipId)
                 put("path", file.absolutePath)
                 put("recordedAt", recordedAt)
@@ -173,11 +173,17 @@ class SafetyService : Service() {
         emitState()
     }
 
+    /**
+     * The id the server uses for this SOS. Normally our own; when an earlier SOS was still active
+     * there, the server continues that one, and points and "I'm safe" must name it.
+     */
+    private fun serverSosId(sos: JSONObject): String = sos.optString("serverSosId").ifEmpty { sos.getString("sosId") }
+
     private fun endSos(sosId: String?) {
         val sos = store.sos ?: return emitState()
         if (sosId != null && sos.optString("sosId") != sosId) return
         audio.stop()
-        outbox.add("sos_end", JSONObject().put("sosId", sos.getString("sosId")))
+        outbox.add("sos_end", JSONObject().put("sosId", serverSosId(sos)))
         store.sos = null
         releaseWakeLock()
         if (needsTracking()) startTracking() else stopTracking()
@@ -307,7 +313,7 @@ class SafetyService : Service() {
         }
         outbox.add("point", JSONObject().apply {
             put("clientPointId", UUID.randomUUID().toString())
-            sos?.let { put("sosId", it.getString("sosId")) }
+            sos?.let { put("sosId", serverSosId(it)) }
             journey?.let { put("journeyId", it.getString("journeyId")) }
             put("lat", fix.latitude)
             put("lng", fix.longitude)
@@ -593,7 +599,7 @@ class SafetyService : Service() {
                 api.call("POST", "/v1/heartbeat", JSONObject().apply {
                     put("batteryPct", batteryPct())
                     put("network", network())
-                    if (sos != null && sos.optBoolean("sentToServer")) put("sosId", sos.getString("sosId"))
+                    if (sos != null && sos.optBoolean("sentToServer")) put("sosId", serverSosId(sos))
                     journey?.let { put("journeyId", it.getString("journeyId")) }
                 })
             } catch (e: IOException) {
@@ -675,7 +681,15 @@ class SafetyService : Service() {
             val reached = stored?.optJSONArray("simSmsSentTo")
             if (reached != null && reached.length() > 0) put("simSmsSentTo", reached)
         }
-        check(api.call("POST", "/v1/sos", body), "SOS start")
+        val reply = api.call("POST", "/v1/sos", body)
+        check(reply, "SOS start")
+        val serverId = if (reply.ok) reply.json.optString("id") else ""
+        if (serverId.isNotEmpty() && serverId != sosId) {
+            stored?.put("serverSosId", serverId)
+            // Points and "I'm safe" already waiting were saved with our own id.
+            outbox.peekOrdered(10_000).filter { it.body.optString("sosId") == sosId && it.id != item.id }
+                .forEach { outbox.update(it.id, it.body.put("sosId", serverId)) }
+        }
         if (stored != null) {
             stored.put("sentToServer", true)
             store.sos = stored

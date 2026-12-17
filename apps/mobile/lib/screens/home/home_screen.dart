@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -12,6 +14,7 @@ import '../daily/daily_location_screen.dart';
 import '../vault/vault_screen.dart';
 import '../../widgets/format.dart';
 import '../fakecall/fake_call_screen.dart';
+import '../history/history_screen.dart';
 import '../journey/journey_on_screen.dart';
 import '../journey/start_journey_screen.dart';
 import '../notifications/notifications_screen.dart';
@@ -41,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final state = AppScope.read(context);
+    unawaited(state.checkOpenSos());
     try {
       final places = await state.api.places();
       if (mounted) setState(() => _places = places);
@@ -152,6 +156,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: Icons.sos,
                 text: 'SOS is active. Tap to open.',
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SosActiveScreen(sosId: engine.sosId!))),
+              ),
+            if (engine.sosId == null && state.openSos != null)
+              _Banner(
+                color: AppColors.red,
+                icon: Icons.sos,
+                text: 'An earlier SOS is still active. Tap to stop it.',
+                onTap: () => _open(HistoryDetailScreen(item: HistoryItem.ofSos(state.openSos!))),
               ),
             if (engine.journeyId != null && engine.sosId == null)
               _Banner(

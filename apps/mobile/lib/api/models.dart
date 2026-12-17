@@ -287,6 +287,17 @@ class HistoryItem {
   final DateTime startedAt;
   final DateTime? endedAt;
 
+  factory HistoryItem.ofSos(Sos s) => HistoryItem(
+        type: 'sos',
+        id: s.id,
+        status: s.status,
+        isTest: s.isTest,
+        trigger: null,
+        destinationLabel: null,
+        startedAt: s.startedAt,
+        endedAt: s.endedAt,
+      );
+
   factory HistoryItem.fromJson(Map<String, dynamic> j) => HistoryItem(
         type: j['type'] as String,
         id: j['id'] as String,
