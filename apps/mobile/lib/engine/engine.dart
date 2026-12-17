@@ -126,8 +126,11 @@ class SafetyEngine {
       .asBroadcastStream();
 
   /// The server address and our session, so the engine can work without the app open.
-  Future<void> setSession(String apiUrl, String token, String userName) =>
-      _ch.invokeMethod('setSession', {'apiUrl': apiUrl, 'token': token, 'userName': userName});
+  Future<void> setSession(String apiUrl, String token, String userName, {String? userId}) =>
+      _ch.invokeMethod('setSession', {'apiUrl': apiUrl, 'token': token, 'userName': userName, 'userId': userId});
+
+  /// Asks the engine for SOS photos: [manual] = the button; otherwise only if there are none yet.
+  Future<void> takeSosPhotos({bool manual = false}) => _ch.invokeMethod('takeSosPhotos', {'manual': manual});
 
   Future<void> clearSession() => _ch.invokeMethod('clearSession');
 

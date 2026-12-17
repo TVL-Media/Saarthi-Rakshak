@@ -34,6 +34,11 @@ class Store(context: Context) {
         get() = prefs.getString("userName", null) ?: "Someone"
         set(v) = prefs.edit().putString("userName", v).apply()
 
+    /** Whose photos these are: SOS photos are kept in one folder per account. */
+    var userId: String?
+        get() = prefs.getString("userId", null)
+        set(v) = prefs.edit().putString("userId", v).apply()
+
     /** Guardians (id, name, phone, status) for SIM SMS without internet. */
     var guardians: JSONArray
         get() = JSONArray(prefs.getString("guardians", "[]"))
@@ -76,7 +81,7 @@ class Store(context: Context) {
         set(v) = prefs.edit().putString("triggers", v.toString()).apply()
 
     fun clearSession() {
-        prefs.edit().remove("tokenEnc").remove("guardians").remove("userName").remove("daily").remove("triggers").apply()
+        prefs.edit().remove("tokenEnc").remove("guardians").remove("userName").remove("userId").remove("daily").remove("triggers").apply()
     }
 }
 
@@ -123,7 +128,7 @@ class Outbox(context: Context) : SQLiteOpenHelper(context, "sarthi_outbox.db", n
 
     /** Items sent strictly in order (everything except audio clips). */
     @Synchronized
-    fun peekOrdered(limit: Int = 200): List<Item> = query("SELECT id, kind, body FROM outbox WHERE kind NOT IN ('clip', 'daily') ORDER BY id LIMIT $limit")
+    fun peekOrdered(limit: Int = 200): List<Item> = query("SELECT id, kind, body FROM outbox WHERE kind NOT IN ('clip', 'photo', 'daily') ORDER BY id LIMIT $limit")
 
     /** Full-day points: sent in batches, never ahead of (or blocking) an SOS or journey. */
     fun peekDaily(limit: Int = 500): List<Item> = query("SELECT id, kind, body FROM outbox WHERE kind = 'daily' ORDER BY id LIMIT $limit")
@@ -140,9 +145,9 @@ class Outbox(context: Context) : SQLiteOpenHelper(context, "sarthi_outbox.db", n
         writableDatabase.delete("outbox", "kind = 'daily'", null)
     }
 
-    /** Audio clips: sent on their own, so a failed upload never holds up locations or "I'm safe". */
+    /** Audio clips and SOS photos: sent on their own, so a failed upload never holds up locations or "I'm safe". */
     @Synchronized
-    fun peekClips(limit: Int = 20): List<Item> = query("SELECT id, kind, body FROM outbox WHERE kind = 'clip' ORDER BY id LIMIT $limit")
+    fun peekClips(limit: Int = 20): List<Item> = query("SELECT id, kind, body FROM outbox WHERE kind IN ('clip', 'photo') ORDER BY id LIMIT $limit")
 
     private fun query(sql: String): List<Item> {
         val out = ArrayList<Item>()
@@ -158,7 +163,7 @@ class Outbox(context: Context) : SQLiteOpenHelper(context, "sarthi_outbox.db", n
     /** Waiting items that are not audio clips (clips retry slowly and never keep the engine awake). */
     @Synchronized
     fun countOrdered(): Int =
-        readableDatabase.rawQuery("SELECT COUNT(*) FROM outbox WHERE kind NOT IN ('clip', 'daily')", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM outbox WHERE kind NOT IN ('clip', 'photo', 'daily')", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
     @Synchronized
     fun clear() {

@@ -35,6 +35,7 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
   bool _notifications = false;
   bool _sms = false;
   bool _microphone = false;
+  bool _camera = false;
   bool _battery = false;
   String _brand = '';
 
@@ -66,6 +67,7 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
       Permission.notification.isGranted,
       Permission.sms.isGranted,
       Permission.microphone.isGranted,
+      Permission.camera.isGranted,
       engine.batteryOptimisationOff(),
     ]);
     if (!mounted) return;
@@ -75,7 +77,8 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
       _notifications = results[2];
       _sms = results[3];
       _microphone = results[4];
-      _battery = results[5];
+      _camera = results[5];
+      _battery = results[6];
       _brand = ((info['manufacturer'] as String?) ?? '').toLowerCase();
     });
     AppScope.read(context).registerDevice();
@@ -141,6 +144,7 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
       if (await Permission.location.isGranted) await ask(Permission.locationAlways, _locationAlways);
       await ask(Permission.notification, _notifications);
       await ask(Permission.microphone, _microphone);
+      await ask(Permission.camera, _camera);
       await ask(Permission.sms, _sms);
       final smsBlocked = !await Permission.sms.isGranted;
       if (!_battery) await engine.askBatteryOptimisationOff();
@@ -181,12 +185,13 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
     final accepted = state.guardians.where((g) => g.status == 'accepted').length;
     final protected = _location && _locationAlways && _notifications && _microphone && _battery && accepted > 0;
     // Everything the phone can be asked for (the guardian step needs the guardian, not the phone).
-    final missingPermissions = !(_location && _locationAlways && _notifications && _microphone && _sms && _battery);
+    final missingPermissions = !(_location && _locationAlways && _notifications && _microphone && _camera && _sms && _battery);
     final done = [
       _location,
       _locationAlways,
       _notifications,
       _microphone,
+      _camera,
       _sms,
       _battery,
       accepted > 0,
@@ -233,7 +238,7 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
                       ),
                     ),
                     Text(
-                      '$done/7',
+                      '$done/8',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -246,7 +251,7 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: done / 7,
+                    value: done / 8,
                     minHeight: 6,
                     backgroundColor: Colors.white,
                     color: protected ? AppColors.green : AppColors.amber,
@@ -308,6 +313,13 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
                   text: 'Records audio during an SOS. Only you can listen.',
                   ok: _microphone,
                   onFix: () => _ask(Permission.microphone),
+                ),
+                _Check(
+                  icon: Icons.photo_camera_outlined,
+                  title: 'Camera (recommended)',
+                  text: 'Takes a few photos during an SOS for your guardians, also with the screen off.',
+                  ok: _camera,
+                  onFix: () => _ask(Permission.camera),
                 ),
                 _Check(
                   icon: Icons.sms_outlined,

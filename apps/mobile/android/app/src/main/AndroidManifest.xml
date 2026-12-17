@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- SOS by SMS from the user's own SIM when there is no internet -->
@@ -28,7 +29,7 @@
     <!-- Phase 2: movement type for battery saving and drive mode (feature 5, 7) -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="com.google.android.gms.permission.ACTIVITY_RECOGNITION" />
-    <!-- Phase 2: photos at SOS start and evidence (features 3, 15, 16), only while the screen is open -->
+    <!-- Phase 2: photos during an SOS (also with the screen off) and evidence (features 3, 15, 16) -->
     <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- Screen time on a child phone: only works after the person turns on "Usage access" in Settings. -->
@@ -85,7 +86,7 @@
         <service
             android:name=".engine.SafetyService"
             android:exported="false"
-            android:foregroundServiceType="location|microphone|specialUse">
+            android:foregroundServiceType="location|microphone|camera|specialUse">
             <!-- Shake to SOS "always on" and fall detection: the motion sensors are read while no
                  SOS, journey or full-day location is running (Play Console: special use). -->
             <property

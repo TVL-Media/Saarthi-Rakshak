@@ -170,6 +170,7 @@ class MainActivity : FlutterFragmentActivity() {
                         store.apiUrl = call.argument<String>("apiUrl")
                         store.token = call.argument<String>("token")
                         store.userName = call.argument<String>("userName") ?: "Someone"
+                        store.userId = call.argument<String>("userId")
                         result.success(null)
                     }
                     "clearSession" -> {
@@ -233,6 +234,13 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "endSos" -> {
                         SafetyService.send(this, SafetyService.ACTION_END_SOS, mapOf("sosId" to (call.argument<String>("sosId") ?: "")))
+                        result.success(null)
+                    }
+                    "takeSosPhotos" -> {
+                        if (SafetyService.running || store.sos != null) {
+                            val manual = call.argument<Boolean>("manual") ?: false
+                            SafetyService.send(this, SafetyService.ACTION_SOS_PHOTOS, mapOf("manual" to manual.toString()))
+                        }
                         result.success(null)
                     }
                     "startJourney" -> {

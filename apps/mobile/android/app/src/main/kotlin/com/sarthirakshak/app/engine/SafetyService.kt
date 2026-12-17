@@ -49,6 +49,8 @@ class SafetyService : Service() {
     private lateinit var handler: Handler
     private lateinit var fused: FusedLocationProviderClient
     private lateinit var audio: AudioClips
+    private lateinit var camera: SosCamera
+    private var takingPhotos = false
     private var wakeLock: PowerManager.WakeLock? = null
 
     private lateinit var detectors: Detectors
@@ -76,6 +78,7 @@ class SafetyService : Service() {
         fused = LocationServices.getFusedLocationProviderClient(this)
         LocalClips.cleanup(this)
         detectors = Detectors(this, handler) { trigger, extras -> onDetected(trigger, extras) }
+        camera = SosCamera(this)
         audio = AudioClips(this) { clipId, file, recordedAt, seconds ->
             val sosId = store.sos?.optString("sosId") ?: return@AudioClips
             // Kept on the phone so the user can listen to it in the app (also if the upload fails).
@@ -101,6 +104,12 @@ class SafetyService : Service() {
                     ACTION_START_SOS -> startSos(extras?.getString("args") ?: "{}")
                     ACTION_END_SOS -> endSos(extras?.getString("sosId"))
                     ACTION_CANCEL_COUNTDOWN -> cancelCountdown()
+                    ACTION_SOS_PHOTOS -> {
+                        // From the SOS screen: the button, or the screen opened (then only if there
+                        // are none yet, e.g. the camera was just allowed or refused in the background).
+                        val sos = store.sos
+                        if (sos != null && (extras?.getString("manual") == "true" || photoPairs(sos.getString("sosId")) == 0)) takePhotos()
+                    }
                     ACTION_START_JOURNEY -> startJourney(extras?.getString("args") ?: "{}")
                     ACTION_STOP_JOURNEY -> stopJourney()
                     ACTION_CHECKIN_ANSWER -> checkinAnswered(extras?.getString("args") ?: "{}")
@@ -165,6 +174,7 @@ class SafetyService : Service() {
             }
         }, 3_000L)
         updateNotification()
+        schedulePhotos()
         flush()
         // No answer from the server in time → SMS from the phone's own SIM.
         val waitS = args.optInt("simFallbackSeconds", 10)
@@ -191,6 +201,92 @@ class SafetyService : Service() {
         flush()
         emitState()
         stopIfIdle()
+    }
+
+    // ---- SOS photos -------------------------------------------------------------------------------
+
+    /** Kept on the phone (private storage) so the user can see them in History. The app reads the same folder. */
+    private fun photoDir(sosId: String) = File(filesDir, "sos_media/${store.userId ?: "none"}/$sosId")
+
+    private fun photoPairs(sosId: String): Int {
+        val names = photoDir(sosId).list { _, n -> n.endsWith(".jpg") } ?: return 0
+        return maxOf(names.count { it.startsWith("back_") }, names.count { it.startsWith("front_") })
+    }
+
+    /** A pair at the start of the SOS, then one every minute until the set number of pairs. */
+    private fun schedulePhotos() {
+        handler.removeCallbacks(photoTick)
+        val sos = store.sos ?: return
+        handler.postDelayed(photoTick, if (photoPairs(sos.getString("sosId")) == 0) 1_000L else PHOTO_EVERY_MS)
+    }
+
+    private val photoTick = object : Runnable {
+        override fun run() {
+            val sos = store.sos ?: return
+            if (photoPairs(sos.getString("sosId")) >= maxPhotoPairs()) return
+            takePhotos()
+            handler.postDelayed(this, PHOTO_EVERY_MS)
+        }
+    }
+
+    private fun maxPhotoPairs() = store.triggers.optInt("photoPairsMax", 3)
+
+    private fun photosOn() = store.triggers.optBoolean("featurePhotos", false) && camera.allowed()
+
+    private fun takePhotos() {
+        val sos = store.sos ?: return
+        val sosId = sos.getString("sosId")
+        if (takingPhotos || !photosOn() || batteryPct() < 5 || photoPairs(sosId) >= maxPhotoPairs()) return
+        takingPhotos = true
+        goForeground() // adds the camera to the service, if Android allows it now
+        val dir = photoDir(sosId).apply { mkdirs() }
+        camera.takePair(
+            onPhoto = { side, jpeg ->
+                val id = UUID.randomUUID().toString()
+                val file = File(dir, "${side}_$id.jpg")
+                val part = File(dir, "$id.part") // the app never sees a half-written photo
+                part.writeBytes(jpeg)
+                part.renameTo(file)
+                outbox.add("photo", JSONObject().apply {
+                    put("sosId", store.sos?.takeIf { it.optString("sosId") == sosId }?.let { serverSosId(it) } ?: sosId)
+                    put("photoId", id)
+                    put("camera", side)
+                    put("path", file.absolutePath)
+                    put("recordedAt", System.currentTimeMillis())
+                })
+            },
+            onDone = {
+                handler.post {
+                    takingPhotos = false
+                    flush()
+                }
+            },
+        )
+    }
+
+    private fun sendPhoto(item: Outbox.Item): List<Long> {
+        val b = item.body
+        val file = File(b.getString("path"))
+        if (!file.exists() || file.length() > MAX_PHOTO_BYTES) return listOf(item.id) // moved to the vault, or too big to send
+        val sosId = b.getString("sosId")
+        val bytes = file.readBytes()
+        val link = api.call("POST", "/v1/sos/$sosId/photo-upload", JSONObject().put("photoId", b.getString("photoId")).put("sizeBytes", bytes.size))
+        if (!link.ok) {
+            check(link, "photo link")
+            return listOf(item.id) // refused for good (e.g. the SOS ended long ago); the photo stays on the phone
+        }
+        val headers = HashMap<String, String>()
+        val h = link.json.getJSONObject("headers")
+        h.keys().forEach { headers[it] = h.getString(it) }
+        if (api.put(link.json.getString("uploadUrl"), headers, bytes) !in 200..299) throw StopFlush()
+        val saved = api.call("POST", "/v1/sos/$sosId/photos", JSONObject().apply {
+            put("photoId", b.getString("photoId"))
+            put("camera", b.getString("camera"))
+            put("takenAt", iso(b.getLong("recordedAt")))
+        })
+        check(saved, "photo")
+        if (saved.ok && file.exists()) File("${file.path}.sent").writeText("1")
+        return listOf(item.id)
     }
 
     private fun simFallback(sosId: String) {
@@ -686,8 +782,8 @@ class SafetyService : Service() {
         val serverId = if (reply.ok) reply.json.optString("id") else ""
         if (serverId.isNotEmpty() && serverId != sosId) {
             stored?.put("serverSosId", serverId)
-            // Points and "I'm safe" already waiting were saved with our own id.
-            outbox.peekOrdered(10_000).filter { it.body.optString("sosId") == sosId && it.id != item.id }
+            // Points, recordings, photos and "I'm safe" already waiting were saved with our own id.
+            (outbox.peekOrdered(10_000) + outbox.peekClips(1_000)).filter { it.body.optString("sosId") == sosId && it.id != item.id }
                 .forEach { outbox.update(it.id, it.body.put("sosId", serverId)) }
         }
         if (stored != null) {
@@ -706,7 +802,7 @@ class SafetyService : Service() {
     }
 
     /**
-     * Uploads waiting audio clips. A clip that fails waits longer each time (30 s … 10 min) and is
+     * Uploads waiting audio clips and SOS photos. One that fails waits longer each time (30 s … 10 min) and is
      * given up after a day; it stays on the phone either way. Never stops the other sending.
      */
     private fun flushClips() {
@@ -715,12 +811,16 @@ class SafetyService : Service() {
             val b = item.body
             if (b.optLong("nextTryAt") > now) continue
             try {
-                outbox.remove(sendClip(item))
-                LocalClips.setUploaded(this, b.getString("clipId"), true)
+                if (item.kind == "photo") {
+                    outbox.remove(sendPhoto(item))
+                } else {
+                    outbox.remove(sendClip(item))
+                    LocalClips.setUploaded(this, b.getString("clipId"), true)
+                }
             } catch (e: Exception) {
                 val tries = b.optInt("tries") + 1
                 if (now - b.optLong("recordedAt", now) > CLIP_GIVE_UP_MS) {
-                    Log.w(TAG, "Clip ${b.optString("clipId")} not uploaded after a day; kept on the phone only")
+                    Log.w(TAG, "${item.kind} ${b.optString("clipId")}${b.optString("photoId")} not uploaded after a day; kept on the phone only")
                     outbox.remove(listOf(item.id))
                 } else {
                     val wait = (30_000L shl (tries - 1).coerceAtMost(5)).coerceAtMost(600_000L)
@@ -832,6 +932,16 @@ class SafetyService : Service() {
                 type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             }
+            // SOS photos with the screen off. Android gives the camera only to a service started while
+            // the app is on screen; when it refuses, everything else must still start without it.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && store.sos != null && photosOn()) {
+                try {
+                    startForeground(Alerts.ID_SERVICE, n, type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+                    return
+                } catch (e: Exception) {
+                    Log.w(TAG, "No camera in the background for this SOS", e)
+                }
+            }
             try {
                 startForeground(Alerts.ID_SERVICE, n, type)
             } catch (e: Exception) {
@@ -872,6 +982,7 @@ class SafetyService : Service() {
         if (store.sos != null) {
             acquireWakeLock()
             if (batteryPct() >= 5) audio.start()
+            schedulePhotos()
         }
         if (store.sos != null || store.journey != null) {
             startTracking()
@@ -919,6 +1030,7 @@ class SafetyService : Service() {
         const val ACTION_START_SOS = "sarthi.START_SOS"
         const val ACTION_END_SOS = "sarthi.END_SOS"
         const val ACTION_CANCEL_COUNTDOWN = "sarthi.CANCEL_COUNTDOWN"
+        const val ACTION_SOS_PHOTOS = "sarthi.SOS_PHOTOS"
         const val ACTION_START_JOURNEY = "sarthi.START_JOURNEY"
         const val ACTION_STOP_JOURNEY = "sarthi.STOP_JOURNEY"
         const val ACTION_CHECKIN_ANSWER = "sarthi.CHECKIN_ANSWER"
@@ -928,6 +1040,8 @@ class SafetyService : Service() {
         private const val DAILY_FLUSH_MS = 3 * 60_000L
         private const val FLUSH_MS = 5_000L
         private const val HEARTBEAT_MS = 45_000L
+        private const val PHOTO_EVERY_MS = 60_000L
+        private const val MAX_PHOTO_BYTES = 1024 * 1024L
         private const val CLIP_GIVE_UP_MS = 24 * 3600_000L
 
         private val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }

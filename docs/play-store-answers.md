@@ -9,6 +9,7 @@ The forms are submitted by the account owner. These are the answers the code sup
 | `PACKAGE_USAGE_STATS` (Usage access) | Parent-approved screen time on a child's phone. Only app name, category and seconds per day are read. The child turns it on in Settings and sees what is shared. |
 | `BIND_VPN_SERVICE` (VpnService) | Parent-approved website protection. A local VPN that only answers website-name lookups (DNS) and blocks listed sites. Page content is never read or sent. A notification stays visible while it runs. Play requires the VPN declaration form: select "Parental controls / content filtering". |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | Safety engine and the website filter (subtypes are written in the manifest). |
+| `FOREGROUND_SERVICE_CAMERA` | During an SOS the user started, takes a few back and front photos for the user's chosen emergency contacts, also when the screen is off. A notification stays visible. Never used outside an SOS. |
 | Location (fine, background), microphone, camera, SMS | Already declared for SOS and journeys. |
 
 ## Data safety form (draft)

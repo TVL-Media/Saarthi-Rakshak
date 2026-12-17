@@ -7,6 +7,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/format.dart';
 import '../sos/recordings_screen.dart';
+import '../sos/sos_photos.dart';
 
 String historyTitle(HistoryItem i) {
   if (i.type == 'journey') return 'Journey to ${i.destinationLabel ?? 'destination'}';
@@ -347,6 +348,15 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                     icon: const Icon(Icons.headphones, color: AppColors.red),
                     label: const Text('Recordings on this phone'),
                   ),
+                  const SizedBox(height: 16),
+                  SosPhotos(sosId: d.item.id, active: false),
+                  if (d.item.status != 'active' && AppScope.of(context).feature('vault'))
+                    OutlinedButton.icon(
+                      key: const Key('sos-to-vault'),
+                      onPressed: () => saveSosToVault(context, d.item.id, d.item.startedAt),
+                      icon: const Icon(Icons.lock_outline),
+                      label: const Text('Save photos and recording to Mere Saboot'),
+                    ),
                 ],
                 if (d.clips.isNotEmpty) ...[
                   const SizedBox(height: 20),

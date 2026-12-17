@@ -250,7 +250,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
     await _loadNotices();
     try {
-      await engine.setSession(api.baseUrl, token, m.firstName.isEmpty ? 'Someone' : m.firstName).timeout(const Duration(seconds: 5));
+      await engine.setSession(api.baseUrl, token, m.firstName.isEmpty ? 'Someone' : m.firstName, userId: m.id).timeout(const Duration(seconds: 5));
     } catch (e) {
       // The engine keeps its last session; a failure here must never block the app from opening.
       debugPrint('Engine session not updated: $e');
@@ -332,6 +332,8 @@ class AppState extends ChangeNotifier {
           'featureVoice': feature('voice'),
           'featureCrash': feature('crash'),
           'featureFall': feature('fall'),
+          'featurePhotos': feature('photos'),
+          'photoPairsMax': rule('sos.photo_pairs_max', 3),
         },
         daily: {
           'enabled': daily.enabled && feature('daily_location'),
@@ -419,7 +421,7 @@ class AppState extends ChangeNotifier {
     if (name == null || name.isEmpty || (me?.name ?? '').trim().isNotEmpty) return;
     try {
       me = await api.updateProfile(name: name);
-      await engine.setSession(api.baseUrl, api.token!, me!.firstName);
+      await engine.setSession(api.baseUrl, api.token!, me!.firstName, userId: me!.id);
     } on ApiException {
       // The profile step asks for the name instead.
     }
@@ -446,7 +448,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> profileSaved(Me updated) async {
     me = updated;
-    await engine.setSession(api.baseUrl, api.token!, updated.firstName);
+    await engine.setSession(api.baseUrl, api.token!, updated.firstName, userId: updated.id);
     if (stage == Stage.profile) stage = await _stageFor(updated);
     notifyListeners();
   }
