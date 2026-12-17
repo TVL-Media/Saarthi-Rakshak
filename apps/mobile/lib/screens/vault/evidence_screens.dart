@@ -166,15 +166,33 @@ class _EvidenceItemScreenState extends State<EvidenceItemScreen> {
 
   Future<void> _delete() async {
     if (_item.locked) {
-      showInfo(context, 'This item is protected from deletion until ${dateTime(_item.deleteLockedUntil)}.');
+      // A dialog, not a short message at the bottom: it was easy to think the item was deleted.
+      final hide = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Not deleted'),
+          content: Text('Evidence is protected, so nobody can force you to delete it. '
+              'You can delete this item after ${dateTime(_item.deleteLockedUntil)}.'
+              '${_item.hidden ? '' : ' Until then you can hide it.'}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('OK')),
+            if (!_item.hidden) TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Hide it')),
+          ],
+        ),
+      );
+      if (hide == true && mounted) await _hide();
       return;
     }
     if (!await confirm(context, 'Delete this evidence?', 'It will be deleted for good. This cannot be undone.', yes: 'Delete', danger: true)) return;
     if (!mounted || !await confirmVault(context, 'Confirm to delete evidence')) return;
     try {
-      await _state.api.deleteEvidence(_item.id);
-      await _vault.log('deleted', itemId: _item.id, incidentId: _item.incidentId);
-      if (mounted) Navigator.pop(context);
+      await _vault.deleteItem(_item);
+      unawaited(_vault.log('deleted', itemId: _item.id, incidentId: _item.incidentId));
+      if (!mounted) return;
+      showInfo(context, 'Deleted.');
+      Navigator.pop(context);
+    } on VaultProblem catch (e) {
+      if (mounted) showInfo(context, e.message);
     } catch (e) {
       if (mounted) showError(context, e);
     }

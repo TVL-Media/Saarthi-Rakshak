@@ -484,6 +484,9 @@ class VaultSession extends ChangeNotifier {
   /// Items being uploaded right now (never the same one twice at a time).
   final Set<String> _uploading = {};
 
+  /// Uploaded, and the server is saving the record now: too late to delete only on this phone.
+  final Set<String> _finishing = {};
+
   bool isUploading(String id) => _uploading.contains(id);
 
   /// Why the last upload was refused for good (e.g. storage full), shown on the vault screen.
@@ -511,6 +514,8 @@ class VaultSession extends ChangeNotifier {
       final body = jsonDecode(await meta.readAsString()) as Map<String, dynamic>;
       final link = await _app.api.evidenceUploadLink(id, enc.lengthSync());
       await _app.api.uploadFile(link, enc.path);
+      if (!meta.existsSync()) return; // deleted by the user while it was uploading
+      _finishing.add(id);
       await _app.api.saveEvidence(body);
       meta.deleteSync();
       enc.deleteSync();
@@ -525,8 +530,38 @@ class VaultSession extends ChangeNotifier {
       uploadErrors[id] = 'Could not reach the file storage. Will try again.';
     } finally {
       _uploading.remove(id);
+      _finishing.remove(id);
+      if (!File('${(await _pendingDir()).path}/$id.json').existsSync()) uploadErrors.remove(id);
       notifyListeners();
     }
+  }
+
+  /// Deletes an item for good. One not uploaded yet is only on this phone, so it is removed here (the
+  /// server does not know it); any other is deleted by the server, which refuses protected items.
+  /// The decrypted copy made for viewing or sharing goes too.
+  Future<void> deleteItem(EvidenceItem item) async {
+    final dir = await _pendingDir();
+    final meta = File('${dir.path}/${item.id}.json');
+    if (meta.existsSync()) {
+      if (_finishing.contains(item.id)) throw VaultProblem('This item is just being uploaded. Try again in a moment.');
+      meta.deleteSync(); // first: without it the item is not listed or uploaded any more
+      final enc = File('${dir.path}/${item.id}.enc');
+      if (enc.existsSync()) enc.deleteSync();
+      uploadErrors.remove(item.id);
+    } else {
+      await _app.api.deleteEvidence(item.id);
+    }
+    _detailsCache.remove(item.id);
+    final cache = (await getTemporaryDirectory()).path;
+    // 'share_plus': the share sheet's own copy.
+    for (final name in const ['vault', 'share_plus']) {
+      final opened = Directory('$cache/$name');
+      if (!opened.existsSync()) continue;
+      for (final f in opened.listSync().whereType<File>()) {
+        if (f.uri.pathSegments.last.startsWith('${item.id}.')) f.deleteSync();
+      }
+    }
+    notifyListeners();
   }
 
   /// The encrypted file of an item still waiting on this phone (null once uploaded).

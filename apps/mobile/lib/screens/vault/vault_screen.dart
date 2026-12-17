@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../api/api_client.dart';
 import '../../api/maps_service.dart';
@@ -246,7 +247,11 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _busy = true);
     try {
+      // The camera and the file picker leave an unencrypted copy in the app's cache: removed once
+      // the encrypted one is made. A file outside the cache is the user's own and is never touched.
+      final cache = (await getTemporaryDirectory()).path;
       await _vault.addFile(
+        deleteSource: path.startsWith('$cache/'),
         path: path,
         kind: kind,
         details: ItemDetails(note: note, fileName: name, mime: mime, lat: place?.lat, lng: place?.lng, place: place?.place),
