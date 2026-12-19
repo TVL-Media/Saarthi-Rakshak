@@ -19,6 +19,12 @@ beforeAll(async () => {
   const admin = join(root, 'admin');
   const guardian = join(root, 'guardian');
   const commandCentre = join(root, 'cc');
+  const landing = join(root, 'landing');
+  mkdirSync(landing, { recursive: true });
+  writeFileSync(join(landing, 'index.html'), '<title>landing</title>');
+  writeFileSync(join(landing, 'privacy.html'), '<title>privacy</title>');
+  writeFileSync(join(landing, 'terms.html'), '<title>terms</title>');
+  writeFileSync(join(landing, 'styles.css'), 'body{}');
   mkdirSync(join(admin, 'assets'), { recursive: true });
   mkdirSync(join(guardian, 'assets'), { recursive: true });
   mkdirSync(join(commandCentre, 'assets'), { recursive: true });
@@ -35,7 +41,7 @@ beforeAll(async () => {
     await Test.createTestingModule({ imports: [AppModule] }).compile()
   ).createNestApplication();
   configureApp(app, env);
-  serveWeb(app, { admin, guardian, commandCentre });
+  serveWeb(app, { admin, guardian, commandCentre, landing });
   await app.init();
 });
 
@@ -47,7 +53,7 @@ afterAll(async () => {
 const get = (path: string) => request(app.getHttpServer() as App).get(path);
 
 it('serves the admin panel for its pages, and its built files', async () => {
-  for (const path of ['/', '/login', '/users', '/users/6f1c2a3b', '/live']) {
+  for (const path of ['/login', '/users', '/users/6f1c2a3b', '/live']) {
     const res = await get(path).expect(200);
     expect(res.text).toBe('<title>admin</title>');
     expect(res.headers['cache-control']).toBe('no-cache');
@@ -55,6 +61,25 @@ it('serves the admin panel for its pages, and its built files', async () => {
   const js = await get('/assets/app-abc123.js').expect(200);
   expect(js.text).toContain('admin');
   expect(js.headers['cache-control']).toContain('immutable');
+});
+
+it('shows the landing page at / for visitors, and the admin dashboard for a logged-in admin', async () => {
+  const visitor = await get('/').expect(200);
+  expect(visitor.text).toBe('<title>landing</title>');
+  expect(visitor.headers['cache-control']).toBe('no-cache');
+  expect(visitor.headers.vary).toContain('Cookie');
+  const admin = await get('/').set('Cookie', '__Host-sr_admin=abc').expect(200);
+  expect(admin.text).toBe('<title>admin</title>');
+});
+
+it('serves the privacy policy, terms and landing files', async () => {
+  for (const path of ['/privacy', '/privacy/']) {
+    expect((await get(path).expect(200)).text).toBe('<title>privacy</title>');
+  }
+  expect((await get('/terms').expect(200)).text).toBe('<title>terms</title>');
+  expect((await get('/lp/styles.css').expect(200)).text).toBe('body{}');
+  expect((await get('/lp/missing.css')).status).toBe(404);
+  expect((await get('/lp/../secret.txt')).text).not.toContain('outside');
 });
 
 it('serves the guardian page for SMS links and its files under /gw/', async () => {
