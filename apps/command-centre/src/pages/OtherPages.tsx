@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ApiError, post, type AuditPage, type Me, type ShiftState, type Summary } from '../api';
-import { ACTION_LABEL, OUTCOME_LABEL, clock, dateTime } from '../format';
+import { ACTION_LABEL, OUTCOME_LABEL, caseId, clock, dateTime } from '../format';
+import { Icon } from '../icons';
 import { usePoll } from '../usePoll';
 
 interface Props {
@@ -38,12 +39,19 @@ export function ShiftPage({ onSessionLost }: Props) {
   if (!data)
     return (
       <div className="cc-page">
-        <p className="cc-muted">Loading…</p>
+        <p className="cc-muted">
+          <span className="cc-spinner" aria-hidden="true" /> Loading…
+        </p>
       </div>
     );
   return (
     <div className="cc-page">
-      <h2>My shift</h2>
+      <div className="cc-page-head">
+        <h2>My shift</h2>
+        <span className={`cc-pill ${data.current ? 'cc-pill-ok' : ''}`}>
+          {data.current ? 'On shift' : 'Off shift'}
+        </span>
+      </div>
       {problem && (
         <p className="cc-error" role="alert">
           {problem}
@@ -91,6 +99,9 @@ export function ShiftPage({ onSessionLost }: Props) {
       <h2>Handovers waiting</h2>
       {data.handovers.length === 0 ? (
         <div className="cc-empty">
+          <span className="cc-empty-icon" aria-hidden="true">
+            <Icon name="check" size={26} />
+          </span>
           <b>No handovers waiting</b>
           <span>
             When a colleague ends a shift, their note appears here until you acknowledge it.
@@ -122,7 +133,9 @@ export function ReportsPage({ onSessionLost }: Props) {
   if (!data)
     return (
       <div className="cc-page">
-        <p className="cc-muted">Loading…</p>
+        <p className="cc-muted">
+          <span className="cc-spinner" aria-hidden="true" /> Loading…
+        </p>
       </div>
     );
   return (
@@ -130,6 +143,9 @@ export function ReportsPage({ onSessionLost }: Props) {
       <h2>Last {data.days} days</h2>
       {data.closed === 0 ? (
         <div className="cc-empty">
+          <span className="cc-empty-icon" aria-hidden="true">
+            <Icon name="chart" size={26} />
+          </span>
           <b>No closed cases yet</b>
           <span>
             Numbers appear after operators close their first cases. TEST SOS are not counted.
@@ -179,7 +195,9 @@ export function ActivityPage({ onSessionLost }: Props) {
   if (!data)
     return (
       <div className="cc-page">
-        <p className="cc-muted">Loading…</p>
+        <p className="cc-muted">
+          <span className="cc-spinner" aria-hidden="true" /> Loading…
+        </p>
       </div>
     );
   return (
@@ -188,29 +206,42 @@ export function ActivityPage({ onSessionLost }: Props) {
       <p className="cc-muted">Every sign-in, view and action. It cannot be edited or deleted.</p>
       {data.entries.length === 0 ? (
         <div className="cc-empty">
+          <span className="cc-empty-icon" aria-hidden="true">
+            <Icon name="log" size={26} />
+          </span>
           <b>No activity yet</b>
         </div>
       ) : (
-        <table className="cc-table">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Who</th>
-              <th>What</th>
-              <th>Case</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.entries.map((e) => (
-              <tr key={e.id}>
-                <td className="cc-mono">{dateTime(e.created_at)}</td>
-                <td>{e.operator ?? e.login_id ?? 'Unknown'}</td>
-                <td>{(ACTION_LABEL[e.action] ?? e.action) + (e.reason ? ` (${e.reason})` : '')}</td>
-                <td className="cc-mono">{e.target_id ? e.target_id.slice(0, 8) : ''}</td>
+        <div className="cc-card cc-table-wrap">
+          <table className="cc-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Who</th>
+                <th>What</th>
+                <th>Case</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.entries.map((e) => (
+                <tr key={e.id}>
+                  <td className="cc-mono">{dateTime(e.created_at)}</td>
+                  <td>{e.operator ?? e.login_id ?? 'Unknown'}</td>
+                  <td>
+                    {(ACTION_LABEL[e.action] ?? e.action) + (e.reason ? ` (${e.reason})` : '')}
+                  </td>
+                  <td>
+                    {e.case_no !== null && e.case_no !== undefined ? (
+                      <span className="cc-caseid">{caseId(e.case_no)}</span>
+                    ) : (
+                      ''
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

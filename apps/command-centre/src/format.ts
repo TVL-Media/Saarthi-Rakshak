@@ -1,5 +1,21 @@
 import type { AlertKind, Outcome, Priority } from './api';
 
+/** The running case number as people say it: 7 becomes "CC-0007". */
+export const caseId = (n: number) => `CC-${String(n).padStart(4, '0')}`;
+
+/** "CC-0007", "cc7", "0007" and "7" all mean case 7. */
+export function caseNumberFrom(text: string): number | null {
+  const m = /^(?:cc)?[-\s]?0*(\d+)$/i.exec(text.trim());
+  return m ? Number(m[1]) : null;
+}
+
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return (
+    (parts[0]?.[0] ?? '?') + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '')
+  ).toUpperCase();
+}
+
 export function elapsed(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   const h = Math.floor(s / 3600);

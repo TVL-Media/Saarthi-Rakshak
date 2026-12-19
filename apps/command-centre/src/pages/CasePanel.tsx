@@ -6,10 +6,13 @@ import {
   PRIORITY_LABEL,
   TRIGGER_LABEL,
   ago,
+  caseId,
   clock,
   elapsed,
+  initials,
   mapsLink,
 } from '../format';
+import { Icon } from '../icons';
 import { usePoll } from '../usePoll';
 
 interface Props {
@@ -81,14 +84,20 @@ export function CasePanel({ id, me, onClose, onChanged, onSessionLost }: Props) 
     <aside className="cc-panel" aria-label="Case">
       <div className="cc-panel-head">
         <div>
-          <div className="cc-id">SOS {c.id.slice(0, 8)}</div>
+          <div className="cc-eyebrow">Case</div>
+          <div className="cc-id">{caseId(c.caseNo)}</div>
           <div className="cc-muted">
             {TRIGGER_LABEL[c.trigger] ?? c.trigger} · started {clock(c.startedAt)} ·{' '}
             {active ? `running ${elapsed(c.elapsedSeconds)}` : 'over'}
           </div>
         </div>
-        <button className="cc-link" onClick={onClose}>
-          Close panel
+        <button
+          className="cc-icon-btn"
+          onClick={onClose}
+          aria-label="Close panel"
+          title="Close panel"
+        >
+          <Icon name="close" />
         </button>
       </div>
 
@@ -108,18 +117,27 @@ export function CasePanel({ id, me, onClose, onChanged, onSessionLost }: Props) 
       )}
 
       <section>
-        <h3>Person</h3>
-        <p>
-          <b>{c.user.name ?? 'Name not shared'}</b>{' '}
-          <span className="cc-mono">{c.user.phone ?? ''}</span>
-        </p>
+        <h3>
+          <Icon name="user" size={15} /> Person
+        </h3>
+        <div className="cc-person">
+          <span className="cc-avatar cc-avatar-lg" aria-hidden="true">
+            {initials(c.user.name ?? '?')}
+          </span>
+          <div>
+            <b>{c.user.name ?? 'Name not shared'}</b>
+            <div className="cc-mono">{c.user.phone ?? ''}</div>
+          </div>
+        </div>
         <p className="cc-muted">
           Phone numbers are partly hidden. Calling the user from here is not available yet.
         </p>
       </section>
 
       <section>
-        <h3>Location</h3>
+        <h3>
+          <Icon name="pin" size={15} /> Location
+        </h3>
         {c.location ? (
           <>
             <p>
@@ -154,7 +172,8 @@ export function CasePanel({ id, me, onClose, onChanged, onSessionLost }: Props) 
 
       <section>
         <h3>
-          Guardians ({c.guardians.responding} responding of {c.guardians.accepted})
+          <Icon name="users" size={15} /> Guardians ({c.guardians.responding} responding of{' '}
+          {c.guardians.accepted})
         </h3>
         {c.guardianList.length === 0 ? (
           <p className="cc-muted">This user has no accepted guardians.</p>
@@ -184,7 +203,9 @@ export function CasePanel({ id, me, onClose, onChanged, onSessionLost }: Props) 
 
       {canAct && (
         <section>
-          <h3>Actions</h3>
+          <h3>
+            <Icon name="check" size={15} /> Actions
+          </h3>
           {problem && (
             <p className="cc-error" role="alert">
               {problem}
@@ -306,7 +327,9 @@ export function CasePanel({ id, me, onClose, onChanged, onSessionLost }: Props) 
       )}
 
       <section>
-        <h3>Timeline</h3>
+        <h3>
+          <Icon name="clock" size={15} /> Timeline
+        </h3>
         <ol className="cc-timeline">
           {c.timeline.map((t, i) => (
             <li key={`${t.at}-${i}`} className={`cc-src-${t.source}`}>
