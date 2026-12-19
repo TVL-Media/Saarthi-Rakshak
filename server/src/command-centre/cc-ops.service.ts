@@ -158,6 +158,26 @@ export class CcOpsService {
       .limit(limit + 1);
     if (before) q = q.where('a.id', '<', before);
     const rows = await q.execute();
-    return { entries: rows.slice(0, limit), more: rows.length > limit };
+    const page = rows.slice(0, limit);
+    // A case action points at an SOS: show its running number (CC-0001) beside the entry.
+    const sosIds = [
+      ...new Set(page.filter((r) => r.target_type === 'sos').map((r) => r.target_id)),
+    ];
+    const numbers = new Map<string, number>();
+    if (sosIds.length > 0) {
+      const found = await this.database.db
+        .selectFrom('sos_events')
+        .select(['id', sql<number>`case_no::int`.as('case_no')])
+        .where('id', 'in', sosIds as string[])
+        .execute();
+      for (const f of found) numbers.set(f.id, f.case_no);
+    }
+    return {
+      entries: page.map((r) => ({
+        ...r,
+        case_no: r.target_type === 'sos' && r.target_id ? (numbers.get(r.target_id) ?? null) : null,
+      })),
+      more: rows.length > limit,
+    };
   }
 }

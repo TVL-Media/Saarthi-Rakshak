@@ -23,6 +23,8 @@ export type CcAlertKind =
 
 export interface CcQueueRow {
   id: string;
+  /** The running number shown as CC-0001. */
+  caseNo: number;
   isTest: boolean;
   trigger: string;
   /** "active" while the SOS runs; "ended" after (the case stays until an operator closes it). */
@@ -43,6 +45,7 @@ export interface CcQueueRow {
 
 interface RawRow {
   id: string;
+  case_no: number;
   status: 'active' | 'ended' | 'cancelled';
   is_test: boolean;
   trigger: string;
@@ -92,7 +95,7 @@ export class CcCasesService {
   /** Raw cases: every active SOS, and ended ones from the last 7 days (closed or not). */
   private async raw(): Promise<RawRow[]> {
     const { rows } = await sql<RawRow>`
-      SELECT s.id, s.status, s.is_test, s.trigger, s.started_at, u.phone, s.rules,
+      SELECT s.id, s.case_no::int AS case_no, s.status, s.is_test, s.trigger, s.started_at, u.phone, s.rules,
              p.last_location_at,
              (SELECT count(*) FROM guardians g WHERE g.user_id = s.user_id AND g.invite_status = 'accepted')::int AS accepted,
              (SELECT count(DISTINCT l.guardian_id) FROM guardian_links l
@@ -153,6 +156,7 @@ export class CcCasesService {
 
     return {
       id: r.id,
+      caseNo: r.case_no,
       isTest: r.is_test,
       trigger: r.trigger,
       sosStatus: r.status,
@@ -210,13 +214,14 @@ export class CcCasesService {
     const sla = await this.slaMinutes();
     const { rows } = await sql<{
       id: string;
+      case_no: number;
       lat: number;
       lng: number;
       accuracy_m: number | null;
       recorded_at: Date;
       is_test: boolean;
     }>`
-      SELECT s.id, s.is_test, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng,
+      SELECT s.id, s.case_no::int AS case_no, s.is_test, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng,
              p.accuracy_m, p.recorded_at
       FROM sos_events s
       JOIN LATERAL (SELECT location, accuracy_m, recorded_at FROM location_points
@@ -230,6 +235,7 @@ export class CcCasesService {
       generatedAt: new Date(),
       pins: rows.map((r) => ({
         id: r.id,
+        caseNo: r.case_no,
         isTest: r.is_test,
         lat: r.lat,
         lng: r.lng,
