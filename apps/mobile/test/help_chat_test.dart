@@ -202,6 +202,32 @@ void main() {
       expect(find.text('how to stop sos'), findsOneWidget);
     });
 
+    testWidgets('after an unknown question, every next question and its answer show on screen', (t) async {
+      await open(t, makeState(), DateTime.now);
+      final input = t.getRect(find.byKey(const Key('help-input')));
+      for (final (q, answer) in [
+        ('what is the weather in paris today', null),
+        ('how to stop sos', faqs[2].answer),
+        ('another strange question xyz', null),
+        ('who can see my location', faqs[8].answer),
+        ('why should the app run in background', faqs[9].answer),
+        ('how do journeys and check ins work', faqs[7].answer),
+        ('delete my account', faqs[10].answer),
+      ]) {
+        await ask(t, q);
+        // The question just sent is above the typing box, not hidden below it.
+        final asked = t.getRect(find.text(q).last);
+        expect(asked.bottom, lessThanOrEqualTo(input.top), reason: q);
+        expect(asked.top, greaterThan(0), reason: q);
+        if (answer != null) {
+          final shown = t.getRect(find.text(answer).last);
+          expect(shown.bottom, lessThanOrEqualTo(input.top), reason: 'answer to $q');
+        } else {
+          expect(t.getRect(find.text('Send to our team').last).bottom, lessThanOrEqualTo(input.top), reason: q);
+        }
+      }
+    });
+
     testWidgets('a question the bot cannot answer can be sent to the team once', (t) async {
       await open(t, makeState(), DateTime.now);
       await ask(t, 'what is the weather in paris today');
