@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 /// "11:28 pm"
@@ -28,6 +29,27 @@ String? normaliseIndianMobile(String input) {
   final digits = input.replaceAll(RegExp(r'[^0-9+]'), '');
   final m = RegExp(r'^(?:\+91|0091|91|0)?([6-9]\d{9})$').firstMatch(digits);
   return m == null ? null : '+91${m.group(1)}';
+}
+
+/// The mobile number field (the "+91" is shown in front): digits only, at most 10. A pasted
+/// "+91 98123 44521", "919812344521" or "09812344521" becomes "9812344521".
+class IndianMobileFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > 10) {
+      if (digits.startsWith('0091') && digits.length == 14) {
+        digits = digits.substring(4);
+      } else if (digits.startsWith('91') && digits.length == 12) {
+        digits = digits.substring(2);
+      } else if (digits.startsWith('0') && digits.length == 11) {
+        digits = digits.substring(1);
+      }
+    }
+    if (digits.length > 10) return oldValue; // an 11th digit is not taken
+    if (digits == newValue.text) return newValue; // typed as is: keep the cursor where it is
+    return TextEditingValue(text: digits, selection: TextSelection.collapsed(offset: digits.length));
+  }
 }
 
 /// "+919876543210" → "+91 98765 43210" (other formats unchanged).

@@ -239,10 +239,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   controller: _phone,
                                   keyboardType: TextInputType.phone,
                                   autofillHints: const [AutofillHints.telephoneNumber],
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.allow(RegExp(r'[0-9 +]')),
-                                    LengthLimitingTextInputFormatter(16),
-                                  ],
+                                  inputFormatters: [IndianMobileFormatter()],
                                   decoration: const InputDecoration(
                                     prefixIcon: Row(
                                       mainAxisSize: MainAxisSize.min,

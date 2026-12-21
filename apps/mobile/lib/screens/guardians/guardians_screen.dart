@@ -389,6 +389,7 @@ class _GuardianFormState extends State<_GuardianForm> {
               key: const Key('guardian-phone'),
               controller: _phone,
               keyboardType: TextInputType.phone,
+              inputFormatters: [IndianMobileFormatter()],
               decoration: const InputDecoration(
                 // "+91" always shows in front (it is not typed).
                 prefixIcon: Padding(
