@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +46,64 @@ void main() {
       expect(question('I want to file a complaint'), 'How do I report a problem or raise a grievance?');
       for (final f in faqs) {
         expect(botReply(f.question).faq, faqs.indexOf(f), reason: f.question);
+      }
+    });
+
+    test('every question is answered with its words in any order, in lower case, or with a typo', () {
+      final random = Random(7);
+      for (final (i, f) in faqs.indexed) {
+        final words = f.question.replaceAll(RegExp(r'[?.]'), '').split(' ');
+        final longest = words.reduce((a, b) => a.length >= b.length ? a : b);
+        final tries = <String>[
+          words.reversed.join(' '),
+          f.question.toLowerCase(),
+          for (var n = 0; n < 5; n++) ([...words]..shuffle(random)).join(' '),
+          // Two letters swapped in the longest word ("guardians" → "guadrians").
+          words
+              .map((w) => w == longest && w.length > 5 ? w.substring(0, 3) + w[4] + w[3] + w.substring(5) : w)
+              .join(' '),
+        ];
+        for (final q in tries) {
+          expect(matchFaq(q), i, reason: '"$q" should be: ${f.question}');
+        }
+      }
+    });
+
+    test('everyday wording, typos and Hinglish', () {
+      const asked = {
+        'sos kaise bheje': 1,
+        'how to trigger emergency alert': 1,
+        'sos band kaise kare': 2,
+        'cancel the sos i pressed by mistake': 2,
+        'gaurdian ko app chahiye kya': 3,
+        'does my family need to install the app': 3,
+        'guardian kaise jode': 4,
+        'can i add more than 5 guardians': 4,
+        'invite not accepted yet': 5,
+        'guardian ne request accept nahi ki': 5,
+        'sos without intrnet': 6,
+        'no network during emergency': 6,
+        'what happens if i stop during my journey': 7,
+        'safar mein check in kyu aata hai': 7,
+        'can anyone track me': 8,
+        'who sees my location': 8,
+        'app gets killed in backround': 9,
+        'battery saver stopping app': 9,
+        'delet my acount': 10,
+        'account kaise delete kare': 10,
+        'shikayat kaise kare': 11,
+        'i want to raise a complaint': 11,
+        'what does sarthi rakshak do': 0,
+        'is it a 24x7 monitoring service': 0,
+        'stop sos how': 2,
+        'guardian accept not invite': 5,
+        'my location who can see': 8,
+        'how to change guardian name': 4,
+        'my guardian did not get the sms': 3,
+        'who can see where i am': 8,
+      };
+      for (final e in asked.entries) {
+        expect(matchFaq(e.key), e.value, reason: '"${e.key}" should be: ${faqs[e.value].question}');
       }
     });
 

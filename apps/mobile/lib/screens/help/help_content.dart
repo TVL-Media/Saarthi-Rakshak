@@ -117,6 +117,142 @@ String _clean(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9/ ]'), ' 
 bool _has(String text, List<String> words, String key) =>
     key.contains(' ') ? ' $text '.contains(' $key') : words.any((w) => w.startsWith(key));
 
+// ---- Matching a question to an FAQ, whatever the word order, small typos or word forms ----------
+
+/// Words that say nothing about the topic.
+const _stop = {
+  'i', 'me', 'my', 'mine', 'myself', 'the', 'a', 'an', 'to', 'do', 'does', 'did', 'done', 'is', 'am', 'are', 'was',
+  'were', 'be', 'been', 'can', 'could', 'how', 'what', 'why', 'who', 'whom', 'which', 'when', 'where', 'if', 'of',
+  'in', 'on', 'at', 'by', 'for', 'from', 'it', 'its', 'this', 'that', 'these', 'those', 'you', 'your', 'we', 'our',
+  'us', 'and', 'or', 'but', 'so', 'should', 'would', 'will', 'shall', 'may', 'might', 'must', 'with', 'please', 'pls',
+  'plz', 'tell', 'about', 'there', 'have', 'has', 'had', 'any', 'some', 'get', 'got', 'now', 'then', 'just', 'also',
+  'want', 'know', 'way', 'use', 'using', 'one', 'someone', 'sir', 'mam', 'hai', 'hain', 'ka', 'ki',
+  'ke', 'ko', 'se', 'mein', 'main', 'mera', 'meri', 'mere', 'kya', 'kaise', 'kyu', 'kyun', 'kab', 'kaun', 'aur', 'ye',
+  'yeh', 'woh', 'kar', 'karo', 'karna', 'karu', 'karein', 'hota', 'hoga', 'ho', 'tha', 'what s', 'whats',
+};
+
+/// Other words for the same thing (also common Hinglish), turned into the word the FAQs use.
+const _same = {
+  'emergency': 'sos', 'panic': 'sos', 'alarm': 'sos',
+  'guardians': 'guardian', 'gaurdian': 'guardian', 'gardian': 'guardian',
+  'family': 'guardian', 'parents': 'guardian',
+  'end': 'stop', 'finish': 'stop', 'band': 'stop', 'rok': 'stop', 'roko': 'stop', 'rokna': 'stop', 'switch': 'turn',
+  'bhejo': 'send', 'bhejna': 'send', 'bhej': 'send', 'trigger': 'send', 'raise': 'send',
+  'jodo': 'add', 'jodna': 'add', 'joden': 'add', 'jode': 'add', 'jod': 'add', 'jodu': 'add',
+  'bheje': 'send', 'bhejein': 'send', 'bheju': 'send', 'hataye': 'remove', 'hatau': 'remove', 'mitaye': 'delete',
+  'rokein': 'stop', 'roke': 'stop', 'hatao': 'remove', 'hatana': 'remove', 'hata': 'remove',
+  'mitao': 'delete', 'mitana': 'delete', 'erase': 'delete', 'deactivate': 'delete',
+  'net': 'internet', 'wifi': 'internet', 'offline': 'internet', 'signal': 'internet', 'network': 'internet',
+  'safar': 'journey', 'yatra': 'journey', 'trip': 'journey', 'ride': 'journey', 'travel': 'journey', 'checkin': 'check',
+  'shikayat': 'complaint', 'complain': 'complaint', 'grievance': 'complaint', 'issue': 'problem', 'bug': 'problem',
+  'jagah': 'location', 'place': 'location', 'gps': 'location', 'tracking': 'track',
+  'text': 'sms', 'msg': 'sms', 'message': 'sms', 'messages': 'sms',
+  'invitation': 'invite', 'request': 'invite', 'accepted': 'accept',
+  'nahi': 'not', 'nhi': 'not', 'na': 'not',
+};
+
+/// Same word in another form: "guardians" → "guardian", "deleted" → "delet", "stopping" → "stopp".
+String _stem(String w) {
+  if (w.length > 4 && w.endsWith('ies')) return '${w.substring(0, w.length - 3)}y';
+  if (w.length > 5 && w.endsWith('ing')) return w.substring(0, w.length - 3);
+  if (w.length > 4 && w.endsWith('ed')) return w.substring(0, w.length - 2);
+  if (w.length > 4 && w.endsWith('es')) return w.substring(0, w.length - 2);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.substring(0, w.length - 1);
+  return w;
+}
+
+/// The words that matter in a text, each in one form.
+List<String> _terms(String text) => [
+      for (final w in _clean(text).split(' '))
+        if (w.isNotEmpty && !_stop.contains(w)) _stem(_same[w] ?? w),
+    ];
+
+/// Letters to change, add, remove or swap to turn [a] into [b] (stops early once over [max]).
+int _distance(String a, String b, int max) {
+  if ((a.length - b.length).abs() > max) return max + 1;
+  final d = List.generate(a.length + 1, (i) => List.filled(b.length + 1, 0));
+  for (var i = 0; i <= a.length; i++) {
+    d[i][0] = i;
+  }
+  for (var j = 0; j <= b.length; j++) {
+    d[0][j] = j;
+  }
+  for (var i = 1; i <= a.length; i++) {
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+      var v = [d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost].reduce((x, y) => x < y ? x : y);
+      if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] && d[i - 2][j - 2] + 1 < v) {
+        v = d[i - 2][j - 2] + 1;
+      }
+      d[i][j] = v;
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/// The same word, allowing a typo or two in longer words (short words must match exactly).
+bool _alike(String a, String b) {
+  if (a == b) return true;
+  final shorter = a.length < b.length ? a.length : b.length;
+  if (shorter < 4) return false;
+  if (shorter >= 4 && (a.startsWith(b) || b.startsWith(a)) && (a.length - b.length).abs() <= 2) return true;
+  return _distance(a, b, shorter >= 7 ? 2 : 1) <= (shorter >= 7 ? 2 : 1);
+}
+
+/// Each FAQ's words: from its question and its keywords.
+final List<Set<String>> _faqTerms = [
+  for (final f in faqs) {..._terms(f.question), for (final k in f.keywords) ..._terms(k)},
+];
+
+/// The words of each FAQ's question only (to prefer the FAQ whose question was asked).
+final List<Set<String>> _questionTerms = [for (final f in faqs) _terms(f.question).toSet()];
+
+/// How telling a word is: one found in few FAQs counts more than one found in many.
+double _weight(String term) {
+  final inFaqs = _faqTerms.where((t) => t.any((x) => _alike(x, term))).length;
+  if (inFaqs == 0) return 0;
+  return 1 + _ln(faqs.length / inFaqs);
+}
+
+double _ln(double x) {
+  // Natural log without dart:math, close enough for weights.
+  var n = 0;
+  while (x > 2) {
+    x /= 2.718281828;
+    n++;
+  }
+  final y = (x - 1) / (x + 1);
+  return n + 2 * (y + y * y * y / 3 + y * y * y * y * y / 5);
+}
+
+/// Which FAQ a question is about, or null when none fits.
+int? matchFaq(String message) {
+  final text = _clean(message);
+  final words = text.split(' ');
+  final asked = _terms(message).toSet();
+  int? best;
+  var bestScore = 0.0;
+  for (var i = 0; i < faqs.length; i++) {
+    var score = 0.0;
+    for (final term in asked) {
+      if (_faqTerms[i].any((x) => _alike(x, term))) score += _weight(term);
+    }
+    if (score == 0) continue;
+    // Whole keyword phrases in the right order ("by mistake", "who can see") count extra.
+    for (final k in faqs[i].keywords) {
+      if (k.contains(' ') && _has(text, words, k)) score += 1.5;
+    }
+    // More of this FAQ's own question asked: a little extra, to settle near ties.
+    final q = _questionTerms[i];
+    if (q.isNotEmpty) score += q.where((x) => asked.any((t) => _alike(x, t))).length / q.length;
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 1.5 ? best : null;
+}
+
 /// The bot's answer to one message. Danger always comes first: this chat can never send help.
 BotReply botReply(String message) {
   final text = _clean(message);
@@ -128,28 +264,17 @@ BotReply botReply(String message) {
       action: HelpAction.call112,
     );
   }
-  if (text.isEmpty || _greetings.contains(text)) {
+  final faq = matchFaq(message);
+  if (faq != null) return BotReply(faqs[faq].answer, faq: faq);
+  if (text.isEmpty || _greetings.contains(text) || _greetings.contains(words.first)) {
     return const BotReply('Hello! Ask me about SOS, guardians, journeys, your location or your account.');
   }
   if (_thanks.any((k) => text.startsWith(k))) {
     return const BotReply('You are welcome. Stay safe!');
   }
-  var best = -1;
-  var bestScore = 0;
-  for (var i = 0; i < faqs.length; i++) {
-    // Longer matches count more, so "internet" outweighs the "sos" that many questions share.
-    final score = faqs[i].keywords.where((k) => _has(text, words, k)).fold(0, (sum, k) => sum + k.length);
-    if (score > bestScore) {
-      best = i;
-      bestScore = score;
-    }
-  }
-  if (best < 0) {
-    return const BotReply(
-      'Sorry, I could not find an answer to that. You can send your question to our team; they reply within '
-      '1 working day.',
-      action: HelpAction.sendToTeam,
-    );
-  }
-  return BotReply(faqs[best].answer, faq: best);
+  return const BotReply(
+    'Sorry, I could not find an answer to that. You can send your question to our team; they reply within '
+    '1 working day.',
+    action: HelpAction.sendToTeam,
+  );
 }
