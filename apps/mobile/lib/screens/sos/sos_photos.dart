@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -23,16 +22,16 @@ Future<Directory> sosMediaDir(AppState state, String sosId) async {
 
 /// One photo taken during an SOS.
 class _Shot {
-  _Shot(this.id, this.camera, this.path, this.takenAt);
-  final String id;
-  final String camera; // back / front
+  _Shot(this.path, this.camera, this.takenAt, this.sent);
   final String path;
+  final String camera; // back / front
   final DateTime takenAt;
-  bool sent = false;
+  final bool sent;
 }
 
-/// Photos during an SOS (feature 9): while the SOS screen is open the phone takes a back and a
-/// front photo, and guardians see them on the live page. Up to the set number of pairs.
+/// Photos of an SOS (feature 9). The safety engine takes them (back and front, also with the screen
+/// off) and sends them to the guardians' live page; this card shows the ones kept on this phone,
+/// during the SOS and later in History.
 class SosPhotos extends StatefulWidget {
   const SosPhotos({super.key, required this.sosId, required this.active});
   final String sosId;
@@ -44,113 +43,93 @@ class SosPhotos extends StatefulWidget {
 
 class _SosPhotosState extends State<SosPhotos> {
   late final AppState _state = AppScope.read(context);
-  final List<_Shot> _shots = [];
-  bool _taking = false;
+  List<_Shot> _shots = const [];
   bool _noCamera = false;
-  Timer? _retry;
+  int _countWhenAsked = 0;
+  DateTime? _askedAt;
+  Timer? _refresh;
 
   int get _maxPairs => _state.me?.rule('sos.photo_pairs_max', 3) ?? 3;
   int get _pairs => _shots.where((s) => s.camera == 'back').length;
 
+  /// Waiting for the engine after a request (it gives up silently if the camera is busy).
+  bool get _taking =>
+      _askedAt != null && _shots.length < _countWhenAsked + 2 && DateTime.now().difference(_askedAt!) < const Duration(seconds: 12);
+
   @override
   void initState() {
     super.initState();
-    _loadSaved().then((_) {
-      if (widget.active && _shots.isEmpty) _takePair();
-    });
-    _retry = Timer.periodic(const Duration(seconds: 20), (_) => _sendPending());
+    _load();
+    if (widget.active && _state.feature('photos')) _take();
+    _refresh = Timer.periodic(const Duration(seconds: 3), (_) => _load());
   }
 
   @override
   void dispose() {
-    _retry?.cancel();
+    _refresh?.cancel();
     super.dispose();
   }
 
-  Future<void> _loadSaved() async {
-    final dir = await sosMediaDir(_state, widget.sosId);
-    final files = dir.listSync().where((f) => f.path.endsWith('.jpg')).toList();
-    for (final f in files) {
-      final name = f.uri.pathSegments.last.replaceAll('.jpg', '');
-      final parts = name.split('_'); // camera_id
-      if (parts.length != 2) continue;
-      final s = _Shot(parts[1], parts[0], f.path, (await f.stat()).modified);
-      s.sent = await File('${f.path}.sent').exists();
-      _shots.add(s);
-    }
-    _shots.sort((a, b) => a.takenAt.compareTo(b.takenAt));
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _takePair() async {
-    if (_taking || _pairs >= _maxPairs) return;
-    if (!await Permission.camera.request().isGranted) {
-      if (mounted) setState(() => _noCamera = true);
-      return;
-    }
-    setState(() {
-      _taking = true;
-      _noCamera = false;
-    });
+  Future<void> _load() async {
+    final shots = <_Shot>[];
     try {
-      final cams = await availableCameras();
-      for (final dir in [CameraLensDirection.back, CameraLensDirection.front]) {
-        final desc = cams.where((c) => c.lensDirection == dir).firstOrNull;
-        if (desc == null) continue;
-        final c = CameraController(desc, ResolutionPreset.medium, enableAudio: false, imageFormatGroup: ImageFormatGroup.jpeg);
-        try {
-          await c.initialize();
-          final pic = await c.takePicture();
-          final id = const Uuid().v4();
-          final camera = dir == CameraLensDirection.back ? 'back' : 'front';
-          final path = '${(await sosMediaDir(_state, widget.sosId)).path}/${camera}_$id.jpg';
-          await File(pic.path).copy(path);
-          unawaited(File(pic.path).delete().catchError((_) => File('')));
-          final shot = _Shot(id, camera, path, DateTime.now());
-          if (mounted) setState(() => _shots.add(shot));
-          unawaited(_send(shot));
-        } finally {
-          await c.dispose();
-        }
+      final dir = await sosMediaDir(_state, widget.sosId);
+      for (final f in dir.listSync().whereType<File>().where((f) => f.path.endsWith('.jpg'))) {
+        final camera = f.uri.pathSegments.last.split('_').first;
+        shots.add(_Shot(f.path, camera, f.statSync().modified, File('${f.path}.sent').existsSync()));
       }
     } catch (_) {
-      if (mounted) setState(() => _noCamera = true);
-    } finally {
-      if (mounted) setState(() => _taking = false);
+      return; // e.g. being moved to the vault: read again in a moment
     }
+    shots.sort((a, b) => a.takenAt.compareTo(b.takenAt));
+    if (mounted) setState(() => _shots = shots);
   }
 
-  Future<void> _send(_Shot s) async {
-    if (s.sent) return;
+  Future<void> _take({bool manual = false}) async {
     try {
-      final size = await File(s.path).length();
-      if (size > 1024 * 1024) return; // too big for the live page; it is still kept for the vault
-      final link = await _state.api.sosPhotoUploadLink(widget.sosId, s.id, size);
-      await _state.api.uploadFile(link, s.path);
-      await _state.api.saveSosPhoto(widget.sosId, s.id, s.camera, s.takenAt);
-      s.sent = true;
-      await File('${s.path}.sent').writeAsString('1');
-      if (mounted) setState(() {});
+      final ok = await Permission.camera.request().isGranted;
+      if (!mounted) return;
+      setState(() {
+        _noCamera = !ok;
+        if (ok) {
+          _askedAt = DateTime.now();
+          _countWhenAsked = _shots.length;
+        }
+      });
+      if (ok) await _state.engine.takeSosPhotos(manual: manual);
     } catch (_) {
-      // Offline: tried again every 20 seconds while this screen is open.
+      if (mounted) setState(() => _askedAt = null);
     }
   }
 
-  Future<void> _sendPending() async {
-    for (final s in _shots.where((s) => !s.sent).toList()) {
-      await _send(s);
-    }
-  }
+  void _view(_Shot s) => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            backgroundColor: Colors.black,
+            appBar: AppBar(title: Text(dateTime(s.takenAt))),
+            body: Center(child: InteractiveViewer(child: Image.file(File(s.path)))),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    if (!_state.feature('photos')) return const SizedBox.shrink();
+    if (!_state.feature('photos') && _shots.isEmpty) return const SizedBox.shrink();
+    final String empty;
+    if (!widget.active) {
+      empty = 'No photos of this SOS on this phone.';
+    } else if (_noCamera) {
+      empty = 'The camera is not allowed. Turn it on in App permissions.';
+    } else {
+      empty = _taking ? 'Taking photos…' : 'No photos yet.';
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_shots.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
-            _noCamera ? 'The camera is not allowed or not available.' : (_taking ? 'Taking photos…' : 'No photos yet.'),
+            empty,
             style: const TextStyle(color: AppColors.muted, fontSize: 16),
           ),
         )
@@ -162,8 +141,11 @@ class _SosPhotosState extends State<SosPhotos> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: [
-            for (final shot in _shots)
-              Stack(fit: StackFit.expand, children: [
+            for (final (i, shot) in _shots.indexed)
+              GestureDetector(
+                key: Key('sos-photo-$i'),
+                onTap: () => _view(shot),
+                child: Stack(fit: StackFit.expand, children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: Image.file(File(shot.path), fit: BoxFit.cover, cacheWidth: 300),
@@ -174,13 +156,14 @@ class _SosPhotosState extends State<SosPhotos> {
                   child: Icon(shot.sent ? Icons.cloud_done : Icons.cloud_upload_outlined, size: 18, color: Colors.white),
                 ),
               ]),
+              ),
           ],
         ),
       if (widget.active && _pairs < _maxPairs) ...[
         const SizedBox(height: 10),
         OutlinedButton.icon(
           key: const Key('sos-photos-again'),
-          onPressed: _taking ? null : _takePair,
+          onPressed: _taking ? null : () => _take(manual: true),
           icon: _taking
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.photo_camera_outlined),

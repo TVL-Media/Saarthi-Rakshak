@@ -29,7 +29,11 @@ import { UserSessionsService } from './auth/user-sessions.service';
 import { AppExceptionFilter } from './common/app-exception.filter';
 import { AppRateLimiter } from './common/rate-limit';
 import { AppSettings } from './common/app-settings';
-import { GuardiansController, InviteController } from './guardians/guardians.controller';
+import {
+  GuardianRequestsController,
+  GuardiansController,
+  InviteController,
+} from './guardians/guardians.controller';
 import { GuardiansService } from './guardians/guardians.service';
 import { OutgoingMessages } from './messages/outgoing-messages';
 import { ProfileController } from './profile/profile.controller';
@@ -62,7 +66,13 @@ import { ChildController, ChildService } from './phase4/child';
 import { Phase4Gate } from './phase4/common';
 import { AiController, AiService } from './phase5/ai';
 import { AdminPlatformController } from './phase5/admin-platform';
-import { DeepfakeChecker, EmailSender, IntegrationStatus, ThreatFeedService, UploadScanner } from './phase5/adapters';
+import {
+  DeepfakeChecker,
+  EmailSender,
+  IntegrationStatus,
+  ThreatFeedService,
+  UploadScanner,
+} from './phase5/adapters';
 import { DevicesController, DevicesService } from './phase5/devices';
 import { MeetingsController, MeetingsService } from './phase5/meetings';
 import { ScreenTimeController, ScreenTimeService } from './phase5/screen-time';
@@ -82,6 +92,7 @@ import { SafetyServicesController, SafetyServicesService } from './phase4/suppor
     AppAuthController,
     ProfileController,
     GuardiansController,
+    GuardianRequestsController,
     InviteController,
     SosController,
     LocationsController,

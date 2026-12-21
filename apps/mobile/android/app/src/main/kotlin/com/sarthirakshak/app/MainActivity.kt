@@ -170,14 +170,26 @@ class MainActivity : FlutterFragmentActivity() {
                         store.apiUrl = call.argument<String>("apiUrl")
                         store.token = call.argument<String>("token")
                         store.userName = call.argument<String>("userName") ?: "Someone"
+                        // Recordings made before 1.1.20 belong to whoever was logged in until now.
+                        val userId = call.argument<String>("userId")
+                        (store.userId ?: userId)?.let { LocalClips(this).adopt(it) }
+                        store.userId = userId
                         result.success(null)
                     }
                     "clearSession" -> {
                         // "Available now" ends with the session (the app told the server already).
                         RakshakPresenceService.stop(this, tellServer = false)
+                        // SOS recordings stay on the phone, in this account's own folder: nobody else who
+                        // logs in here sees them, and they are back when the same person logs in again.
+                        // A session can also end by itself, so ending one must never delete them.
+                        val userId = store.clipOwner
+                        val clips = LocalClips(this)
+                        userId?.let { clips.adopt(it) }
+                        if (call.argument<Boolean>("accountDeleted") == true && userId != null) {
+                            clips.deleteAll(userId)
+                            File(filesDir, "sos_media/$userId").deleteRecursively()
+                        }
                         store.clearSession()
-                        // Recordings are private: nobody who logs in next on this phone may hear them.
-                        LocalClips.dir(this).deleteRecursively()
                         // The vault key leaves this phone too (evidence stays encrypted; the
                         // recovery phrase brings it back).
                         Vault.forget(this)
@@ -189,7 +201,7 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "listClips" -> {
-                        val clips = LocalClips.list(this, call.argument<String>("sosId"))
+                        val clips = LocalClips(this).list(store.userId, call.argument<String>("sosId"))
                         result.success(clips.map { c ->
                             mapOf(
                                 "id" to c.optString("id"),
@@ -201,7 +213,7 @@ class MainActivity : FlutterFragmentActivity() {
                         })
                     }
                     "playClip" -> {
-                        val file = LocalClips.file(this, call.argument<String>("id")!!)
+                        val file = LocalClips(this).file(store.userId, call.argument<String>("id")!!)
                         if (!file.exists()) {
                             result.error("not_found", "This recording is no longer on the phone.", null)
                         } else {
@@ -212,7 +224,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "exportClip" -> {
                         // An SOS recording, decrypted into the private cache so the vault can
                         // encrypt it with the vault key (the cache copy is deleted right after).
-                        val file = LocalClips.file(this, call.argument<String>("id")!!)
+                        val file = LocalClips(this).file(store.userId, call.argument<String>("id")!!)
                         if (!file.exists()) {
                             result.success(null)
                         } else {
@@ -233,6 +245,13 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "endSos" -> {
                         SafetyService.send(this, SafetyService.ACTION_END_SOS, mapOf("sosId" to (call.argument<String>("sosId") ?: "")))
+                        result.success(null)
+                    }
+                    "takeSosPhotos" -> {
+                        if (SafetyService.running || store.sos != null) {
+                            val manual = call.argument<Boolean>("manual") ?: false
+                            SafetyService.send(this, SafetyService.ACTION_SOS_PHOTOS, mapOf("manual" to manual.toString()))
+                        }
                         result.success(null)
                     }
                     "startJourney" -> {
@@ -449,6 +468,12 @@ class MainActivity : FlutterFragmentActivity() {
                     SafetyService.send(this, SafetyService.ACTION_CONFIG)
                 }
                 result.success(null)
+            }
+            "dailySend" -> {
+                // The timeline is open: send what is still waiting on the phone now. Answers how many.
+                val waiting = Outbox(this).countDaily()
+                if (waiting > 0 && SafetyService.running) SafetyService.send(this, SafetyService.ACTION_DAILY_SEND)
+                result.success(waiting)
             }
             "dailyClear" -> {
                 // Location history deleted on the server: drop points still waiting on the phone too.
@@ -742,6 +767,14 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        // Voice SOS lost the microphone in the background (e.g. after a restart): on screen it may have it again.
+        if (SafetyService.running && SafetyService.voiceLost(this)) {
+            try {
+                SafetyService.send(this, SafetyService.ACTION_CONFIG)
+            } catch (e: Exception) {
+                // tried again by the engine's own check
+            }
+        }
     }
 
     override fun onPause() {

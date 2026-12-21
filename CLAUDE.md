@@ -82,7 +82,7 @@ docker-compose.yml   Local PostgreSQL + Redis + SeaweedFS (file storage)
 | Rule | Default |
 | --- | --- |
 | SOS countdown | 5 seconds, cancel without PIN |
-| Check-in: stopped too long | 3 minutes |
+| Check-in: stopped too long | 5 minutes (owner, 17 Dec 2026; set in Settings) |
 | Check-in: off route | 500 m |
 | Check-in: late arrival | 15 minutes |
 | Wait for check-in reply | 2 minutes, then alert guardians (not a full SOS) |

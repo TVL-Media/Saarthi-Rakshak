@@ -99,13 +99,17 @@ class _Root extends StatefulWidget {
 class _RootState extends State<_Root> {
   StreamSubscription<RemoteMessage>? _push;
   StreamSubscription<RemoteMessage>? _opened;
-  bool _checkinOpen = false;
+  Route<void>? _checkinRoute;
+  String? _checkinId;
   late final AppState _state = AppScope.read(context);
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     final state = _state;
+    // Back in the app: a guardian request may have come (or been answered by its link) meanwhile.
+    _lifecycle = AppLifecycleListener(onResume: () => state.refreshGuardianRequests().ignore());
     state.launchAction.addListener(_onLaunch);
     state.checkinAlert.addListener(_onCheckin);
     if (firebaseReady) {
@@ -136,6 +140,7 @@ class _RootState extends State<_Root> {
     final state = _state;
     state.launchAction.removeListener(_onLaunch);
     state.checkinAlert.removeListener(_onCheckin);
+    _lifecycle.dispose();
     _push?.cancel();
     _opened?.cancel();
     super.dispose();
@@ -176,10 +181,16 @@ class _RootState extends State<_Root> {
 
   void _onCheckin() {
     final a = AppScope.read(context).checkinAlert.value;
-    if (a == null || _checkinOpen) return;
-    _checkinOpen = true;
-    navigatorKey.currentState!
-        .push(MaterialPageRoute(
+    if (a == null) return;
+    final id = a['checkinId'] as String?;
+    final nav = navigatorKey.currentState!;
+    final open = _checkinRoute;
+    if (open != null) {
+      if (id == null || id == _checkinId) return; // already on screen
+      // A real check-in never waits behind a preview or an older one.
+      nav.removeRoute(open);
+    }
+    final route = MaterialPageRoute<void>(
           fullscreenDialog: true,
           builder: (_) => CheckinScreen(
             checkinId: a['checkinId'] as String?,
@@ -187,13 +198,18 @@ class _RootState extends State<_Root> {
             journeyId: a['journeyId'] as String?,
             preview: (a['preview'] as bool?) ?? false,
           ),
-        ))
-        .whenComplete(() => _checkinOpen = false);
+        );
+    _checkinRoute = route;
+    _checkinId = id;
+    nav.push(route).whenComplete(() {
+      if (_checkinRoute == route) _checkinRoute = null;
+    });
   }
 
   /// Push while the app is open: show it as a message (closed apps get the system notification).
   void _onPush(RemoteMessage m) {
     _keepNotice(m);
+    if (m.data['type'] == 'guardian_alert' && m.data['kind'] == 'invite') _state.refreshGuardianRequests().ignore();
     final ctx = navigatorKey.currentContext;
     final title = m.notification?.title;
     if (ctx == null || title == null) return;

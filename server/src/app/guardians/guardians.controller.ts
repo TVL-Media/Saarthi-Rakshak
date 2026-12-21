@@ -14,6 +14,7 @@ import {
   AddGuardianRequest,
   UpdateGuardianRequest,
   type Guardian,
+  type GuardianRequest,
   type InviteInfo,
   type InviteLinkResponse,
 } from '@sarthi/shared';
@@ -73,6 +74,29 @@ export class GuardiansController {
   @HttpCode(204)
   async remove(@Req() req: AppRequest, @Param('id', guardianId) id: string): Promise<void> {
     await this.guardians.remove(req.user!.id, id);
+  }
+}
+
+/** Requests from others to this user ("be my guardian"), answered in the app. */
+@Controller('v1/guardian-requests')
+export class GuardianRequestsController {
+  constructor(private readonly guardians: GuardiansService) {}
+
+  @Get()
+  list(@Req() req: AppRequest): Promise<GuardianRequest[]> {
+    return this.guardians.requests(req.user!.id);
+  }
+
+  @Post(':id/accept')
+  @HttpCode(204)
+  async accept(@Req() req: AppRequest, @Param('id', guardianId) id: string): Promise<void> {
+    await this.guardians.answerRequest(req.user!.id, id, 'accept');
+  }
+
+  @Post(':id/decline')
+  @HttpCode(204)
+  async decline(@Req() req: AppRequest, @Param('id', guardianId) id: string): Promise<void> {
+    await this.guardians.answerRequest(req.user!.id, id, 'decline');
   }
 }
 

@@ -122,6 +122,17 @@ A number that declined can't be invited again by the same user. Guardians can't 
 The invite SMS has the link `GUARDIAN_WEB_URL/i/<code>`, valid 7 days; a resend or a shared link (`invite-link`) makes a
 new link and the old one stops working. Until Part B, the SMS is only printed in the server console (number masked).
 
+Requests from others to this user ("be my guardian"), for the app (login needed):
+
+| Call | Reply |
+| --- | --- |
+| `GET /v1/guardian-requests` | `[{ id, fromName, invitedAt }]`, newest first; `fromName` can be null |
+| `POST /v1/guardian-requests/:id/accept` | `204` |
+| `POST /v1/guardian-requests/:id/decline` | `204` |
+
+Matched by the user's own number. A request stays until it is answered or taken back: it does not expire with the link,
+and is there for someone who joins after it was sent. Already answered or taken back → `not_found`.
+
 Used by the guardian's invite page (no login):
 
 | Call | Reply |
@@ -153,8 +164,9 @@ Used by the guardian's invite page (no login):
 - `simSmsSentTo`: guardian ids the phone already reached by SMS from its own SIM (no internet at the time). They get
   only the live link, never a second SOS SMS.
 - `Sos` = `{ id, trigger, isTest, status, startedAt, endedAt, guardians: [{ guardianId, name, relation, alertedAt, openedAt, respondingAt }] }`.
-- The same `id` sent again returns the same SOS (no second alert). While an SOS is active, a new start returns the
-  active one.
+- The same `id` sent again returns the same SOS (no second alert). While an SOS is active, a start
+  within 2 minutes of it returns the active one (a double press). A later start is a new call for help: the old SOS is
+  closed (`end_reason` `replaced`, its links stop at once, no "safe" message) and guardians get a fresh alert and link.
 - `startedAt` may be up to a day old (sent late after being offline), but not more than 1 minute in the future.
 - A real SOS reaches guardians who accepted **or have not answered yet**, each with a secret live link
   (`GUARDIAN_WEB_URL/l/<code>`); declined ones get nothing.

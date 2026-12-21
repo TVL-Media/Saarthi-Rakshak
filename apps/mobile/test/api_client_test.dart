@@ -33,7 +33,7 @@ void main() {
     );
     await expectLater(
       api.uploadFile(UploadLink('k', 'http://storage/put', const {}), file.path),
-      throwsA(isA<ApiException>().having((e) => e.message, 'message', 'No internet connection. Please try again.')),
+      throwsA(isA<ApiException>().having((e) => e.message, 'message', ApiClient.uploadUnreachable)),
     );
   });
 

@@ -3,6 +3,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type {
   AddGuardianRequest,
   Guardian,
+  GuardianRequest,
   InviteInfo,
   InviteLinkResponse,
   UpdateGuardianRequest,
@@ -198,6 +199,46 @@ export class GuardiansService {
     if (result.numDeletedRows === 0n) throw appError.notFound('Guardian not found.');
   }
 
+  // ----- Guardian side (in the app, logged in) -------------------------------------------
+
+  /**
+   * Requests to this user that wait for an answer, so one missed as a push or SMS is still there
+   * whenever they open the app (also when they joined after it was sent, or the link expired).
+   * Their number was checked by OTP, so it is the same person the invite was sent to.
+   */
+  async requests(userId: string): Promise<GuardianRequest[]> {
+    const rows = await this.requestsTo(userId)
+      .select(['g.id', 'g.invited_at', 'asker.name as fromName'])
+      .orderBy('g.invited_at', 'desc')
+      .orderBy('g.id')
+      .execute();
+    return rows.map((r) => ({
+      id: r.id,
+      fromName: r.fromName?.trim() || null,
+      invitedAt: r.invited_at.toISOString(),
+    }));
+  }
+
+  async answerRequest(userId: string, id: string, answer: 'accept' | 'decline'): Promise<void> {
+    const row = await this.requestsTo(userId)
+      .select(['g.id', 'g.user_id', 'g.phone'])
+      .where('g.id', '=', id)
+      .executeTakeFirst();
+    if (!row) throw appError.notFound('This request was already answered or taken back.');
+    if (answer === 'accept') await this.markAccepted(row.id);
+    else await this.markDeclined(row.id, row.user_id, row.phone!);
+  }
+
+  /** Unanswered invites sent to this user's own number. */
+  private requestsTo(userId: string) {
+    return this.database.db
+      .selectFrom('guardians as g')
+      .innerJoin('users as me', 'me.phone', 'g.phone')
+      .innerJoin('users as asker', 'asker.id', 'g.user_id')
+      .where('me.id', '=', userId)
+      .where('g.invite_status', '=', 'pending');
+  }
+
   // ----- Guardian side (invite link, no login) -------------------------------------------
 
   async inviteInfo(code: string): Promise<InviteInfo> {
@@ -218,29 +259,37 @@ export class GuardiansService {
     if (row.invite_status === 'accepted') return;
     if (row.invite_status === 'declined') throw appError.conflict('This invite was declined.');
     if (row.invite_expires_at! <= new Date()) throw linkExpired();
+    await this.markAccepted(row.id);
+  }
+
+  async decline(code: string): Promise<void> {
+    const row = await this.findByCode(code);
+    if (row.invite_status === 'declined') return;
+    if (row.invite_expires_at! <= new Date()) throw linkExpired();
+    await this.markDeclined(row.id, row.user_id, row.phone!);
+  }
+
+  private async markAccepted(guardianId: string): Promise<void> {
     await this.database.db
       .updateTable('guardians')
       .set({ invite_status: 'accepted', responded_at: sql<Date>`now()` })
-      .where('id', '=', row.id)
+      .where('id', '=', guardianId)
       .where('invite_status', '=', 'pending')
       .execute();
   }
 
   /** Declining removes the number and remembers only its hash, so it can't be invited again. */
-  async decline(code: string): Promise<void> {
-    const row = await this.findByCode(code);
-    if (row.invite_status === 'declined') return;
-    if (row.invite_expires_at! <= new Date()) throw linkExpired();
+  private async markDeclined(guardianId: string, userId: string, phone: string): Promise<void> {
     await this.database.db.transaction().execute(async (trx) => {
       await trx
         .insertInto('guardian_invite_blocklist')
-        .values({ user_id: row.user_id, phone_hash: this.phoneHash(row.phone!) })
+        .values({ user_id: userId, phone_hash: this.phoneHash(phone) })
         .onConflict((oc) => oc.doNothing())
         .execute();
       await trx
         .updateTable('guardians')
         .set({ invite_status: 'declined', phone: null, responded_at: sql<Date>`now()` })
-        .where('id', '=', row.id)
+        .where('id', '=', guardianId)
         .execute();
     });
   }

@@ -13,7 +13,11 @@ import java.util.UUID
  * Records the SOS in 30-second AAC clips. Each finished clip is encrypted on the phone (key in the
  * Keystore, never leaves the phone) and handed over for upload; the plain file is deleted.
  */
-class AudioClips(private val context: Context, private val onClip: (clipId: String, file: File, recordedAt: Long, seconds: Int) -> Unit) {
+class AudioClips(
+    private val context: Context,
+    private val clipDir: () -> File,
+    private val onClip: (clipId: String, file: File, recordedAt: Long, seconds: Int) -> Unit,
+) {
     private var recorder: MediaRecorder? = null
     private var current: File? = null
     private var startedAt = 0L
@@ -92,9 +96,8 @@ class AudioClips(private val context: Context, private val onClip: (clipId: Stri
         }
         val seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt().coerceIn(0, 120)
         try {
-            val dir = File(context.filesDir, "clips").apply { mkdirs() }
             val id = UUID.randomUUID().toString()
-            val enc = File(dir, "$id.enc")
+            val enc = File(clipDir(), "$id.enc")
             enc.writeBytes(Crypto.encrypt(Crypto.AUDIO_KEY, file.readBytes()))
             onClip(id, enc, startedAt, seconds)
         } finally {

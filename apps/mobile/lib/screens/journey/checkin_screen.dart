@@ -59,11 +59,28 @@ class _CheckinScreenState extends State<CheckinScreen> {
 
   Future<void> _answer(String answer) async {
     final state = AppScope.read(context);
+    if (widget.preview) {
+      // Never told to the engine: it would keep the real check-ins quiet for minutes.
+      state.checkinAlert.value = null;
+      Navigator.of(context).pop();
+      return;
+    }
     final pause = state.me?.rule('checkin.traffic_pause_minutes', 10) ?? 10;
     setState(() => _busy = true);
+    if (answer == 'sos') {
+      // The SOS starts first: it never waits for the server to take the answer.
+      final nav = Navigator.of(context);
+      final sosId = state.newId();
+      await state.engine.startSos(sosId: sosId, trigger: 'checkin', journeyId: widget.journeyId, noInternetSmsAfterSeconds: 10);
+      state.engine.checkinAnswered(widget.reason, answer, pauseMinutes: pause).ignore();
+      if (widget.checkinId != null) state.api.answerCheckin(widget.checkinId!, answer).ignore();
+      state.checkinAlert.value = null;
+      if (mounted) nav.pushReplacement(MaterialPageRoute(builder: (_) => SosActiveScreen(sosId: sosId)));
+      return;
+    }
     try {
       await state.engine.checkinAnswered(widget.reason, answer, pauseMinutes: pause);
-      if (!widget.preview && widget.checkinId != null) {
+      if (widget.checkinId != null) {
         await state.api.answerCheckin(widget.checkinId!, answer);
       }
     } on ApiException catch (e) {
@@ -72,14 +89,7 @@ class _CheckinScreenState extends State<CheckinScreen> {
     }
     if (!mounted) return;
     state.checkinAlert.value = null;
-    if (answer == 'sos' && !widget.preview) {
-      final sosId = state.newId();
-      await state.engine.startSos(sosId: sosId, trigger: 'checkin', journeyId: widget.journeyId, noInternetSmsAfterSeconds: 10);
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => SosActiveScreen(sosId: sosId)));
-    } else {
-      Navigator.of(context).pop();
-    }
+    Navigator.of(context).pop();
   }
 
   @override
@@ -106,7 +116,9 @@ class _CheckinScreenState extends State<CheckinScreen> {
                     ),
                   ),
                 const SizedBox(width: 8),
-                const Text('Are you safe?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+                const Expanded(
+                  child: Text('Are you safe?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+                ),
               ]),
               const SizedBox(height: 12),
               Text(

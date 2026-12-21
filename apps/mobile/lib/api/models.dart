@@ -63,6 +63,21 @@ class Me {
       );
 }
 
+/// Someone who asked this user to be their guardian and has no answer yet.
+class GuardianRequest {
+  GuardianRequest({required this.id, required this.fromName, required this.invitedAt});
+
+  final String id;
+  final String? fromName;
+  final DateTime invitedAt;
+
+  factory GuardianRequest.fromJson(Map<String, dynamic> j) => GuardianRequest(
+        id: j['id'] as String,
+        fromName: _str(j['fromName']),
+        invitedAt: DateTime.parse(j['invitedAt'] as String).toLocal(),
+      );
+}
+
 class Guardian {
   Guardian({
     required this.id,
@@ -286,6 +301,17 @@ class HistoryItem {
   final String? destinationLabel;
   final DateTime startedAt;
   final DateTime? endedAt;
+
+  factory HistoryItem.ofSos(Sos s) => HistoryItem(
+        type: 'sos',
+        id: s.id,
+        status: s.status,
+        isTest: s.isTest,
+        trigger: null,
+        destinationLabel: null,
+        startedAt: s.startedAt,
+        endedAt: s.endedAt,
+      );
 
   factory HistoryItem.fromJson(Map<String, dynamic> j) => HistoryItem(
         type: j['type'] as String,

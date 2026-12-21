@@ -6,22 +6,27 @@ import java.io.File
 
 /**
  * Audio clips kept on this phone (encrypted, key in the Keystore) so the user can listen to them in
- * the app, also when the upload failed. Each clip is `clips/<id>.enc` with `clips/<id>.json` beside
- * it. Deleted after [KEEP_DAYS] like on the server.
+ * the app, also when the upload failed. Each account has its own folder: `clips/<account>/<id>.enc`
+ * with `<id>.json` beside it. Nobody else who logs in on this phone sees them, and they are still
+ * there when the same person logs in again. Deleted after [KEEP_DAYS] like on the server, or with
+ * the account.
  */
-object LocalClips {
-    const val KEEP_DAYS = 30
+class LocalClips(private val root: File) {
+    constructor(context: Context) : this(File(context.filesDir, "clips"))
 
-    fun dir(context: Context) = File(context.filesDir, "clips").apply { mkdirs() }
+    /** The folder for new recordings of this account. */
+    fun dir(owner: String?) = File(root, folder(owner)).apply { mkdirs() }
 
-    fun file(context: Context, id: String) = File(dir(context), "$id.enc")
+    private fun folder(owner: String?) = owner?.takeIf { it.isNotBlank() } ?: NO_OWNER
 
-    private fun meta(context: Context, id: String) = File(dir(context), "$id.json")
+    /** One recording of this account (it may not exist). */
+    fun file(owner: String?, id: String) = File(File(root, folder(owner)), "$id.enc")
 
-    fun save(context: Context, id: String, sosId: String, recordedAt: Long, seconds: Int) {
-        meta(context, id).writeText(
+    /** The details go beside the recording itself. */
+    fun save(clip: File, sosId: String, recordedAt: Long, seconds: Int) {
+        meta(clip).writeText(
             JSONObject()
-                .put("id", id)
+                .put("id", clip.nameWithoutExtension)
                 .put("sosId", sosId)
                 .put("recordedAt", recordedAt)
                 .put("seconds", seconds)
@@ -30,8 +35,8 @@ object LocalClips {
         )
     }
 
-    fun setUploaded(context: Context, id: String, uploaded: Boolean) {
-        val m = meta(context, id)
+    fun setUploaded(clip: File, uploaded: Boolean) {
+        val m = meta(clip)
         if (!m.exists()) return
         try {
             m.writeText(JSONObject(m.readText()).put("uploaded", uploaded).toString())
@@ -40,21 +45,62 @@ object LocalClips {
         }
     }
 
-    /** Newest first; only clips whose file is still there. */
-    fun list(context: Context, sosId: String? = null): List<JSONObject> =
-        (dir(context).listFiles { f -> f.name.endsWith(".json") } ?: emptyArray())
-            .mapNotNull { f -> try { JSONObject(f.readText()) } catch (e: Exception) { null } }
-            .filter { file(context, it.optString("id")).exists() }
+    /** Newest first; only this account's clips, and only those whose file is still there. */
+    fun list(owner: String?, sosId: String? = null): List<JSONObject> =
+        read(File(root, folder(owner)))
+            .map { it.second }
             .filter { sosId == null || it.optString("sosId") == sosId }
             .sortedByDescending { it.optLong("recordedAt") }
 
-    fun cleanup(context: Context) {
-        val cutoff = System.currentTimeMillis() - KEEP_DAYS * 24L * 3600_000L
-        for (m in list(context)) {
-            if (m.optLong("recordedAt") < cutoff) {
-                file(context, m.optString("id")).delete()
-                meta(context, m.optString("id")).delete()
+    /**
+     * Before 1.1.20 all clips were directly in `clips/` and belonged to whoever was logged in.
+     * They move to that account's folder, so nothing is lost with the update.
+     */
+    fun adopt(owner: String) {
+        val old = root.listFiles { f -> f.isFile } ?: return
+        if (old.isEmpty()) return
+        val to = dir(owner)
+        for (f in old) f.renameTo(File(to, f.name))
+    }
+
+    /** Where a clip is now: the upload list may still hold the place it had before [adopt]. */
+    fun locate(path: String): File {
+        val f = File(path)
+        if (f.exists()) return f
+        return accounts().map { File(it, f.name) }.firstOrNull { it.exists() } ?: f
+    }
+
+    /** Deletes what is older than [KEEP_DAYS], of every account on this phone. */
+    fun cleanup(now: Long = System.currentTimeMillis()) {
+        val cutoff = now - KEEP_DAYS * 24L * 3600_000L
+        for (folder in accounts() + root) {
+            for ((clip, m) in read(folder)) {
+                if (m.optLong("recordedAt") < cutoff) {
+                    clip.delete()
+                    meta(clip).delete()
+                }
             }
         }
+    }
+
+    /** "Delete my account": this account's recordings go too. */
+    fun deleteAll(owner: String?) {
+        File(root, folder(owner)).deleteRecursively()
+    }
+
+    private fun accounts(): List<File> = (root.listFiles { f -> f.isDirectory } ?: emptyArray()).toList()
+
+    private fun read(folder: File): List<Pair<File, JSONObject>> =
+        (folder.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: emptyArray()).mapNotNull { f ->
+            val clip = File(folder, "${f.nameWithoutExtension}.enc")
+            if (!clip.exists()) return@mapNotNull null
+            try { clip to JSONObject(f.readText()) } catch (e: Exception) { null }
+        }
+
+    private fun meta(clip: File) = File(clip.parentFile, "${clip.nameWithoutExtension}.json")
+
+    companion object {
+        const val KEEP_DAYS = 30
+        private const val NO_OWNER = "none"
     }
 }

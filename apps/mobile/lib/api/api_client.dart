@@ -135,18 +135,23 @@ class ApiClient {
       unawaited(file.openRead().pipe(req.sink).catchError((_) {}));
       res = await sending;
     } on Exception catch (e) {
-      // No connection to the file storage: say so (a plain network error showed nothing at all).
-      throw _networkError(e);
+      // Files go straight to the file storage, not to our server, so the phone's internet may be
+      // fine: never claim "No internet connection" here.
+      throw _networkError(e, otherwise: uploadUnreachable);
     }
     if (res.statusCode >= 300) throw ApiException(res.statusCode, 'upload_failed', 'Upload failed. Please try again.');
   }
 
   /// A network failure while sending or fetching a file, as a message for the user.
-  static ApiException _networkError(Exception e) => switch (e) {
+  static ApiException _networkError(Exception e, {String otherwise = 'No internet connection. Please try again.'}) => switch (e) {
         ApiException() => e,
         TimeoutException() => ApiException(0, 'offline', 'The upload is taking too long. Check your internet and try again.', timedOut: true),
-        _ => ApiException(0, 'offline', 'No internet connection. Please try again.'),
+        _ => ApiException(0, 'offline', otherwise),
       };
+
+  /// The file storage did not answer. Our server gave the upload link a moment before, so the
+  /// phone's internet is most likely fine and the storage is down or not set up.
+  static const uploadUnreachable = 'The file storage is not answering, so the file could not be uploaded. Please try again later.';
 
   /// Downloads a file to disk.
   Future<void> downloadFile(String url, String path) async {
@@ -241,6 +246,13 @@ class ApiClient {
       _obj(await _call('POST', '/v1/guardians/$id/invite-link'))['text'] as String;
 
   Future<void> removeGuardian(String id) => _call('DELETE', '/v1/guardians/$id');
+
+  /// People waiting for this user's answer to "be my guardian" (they stay until answered).
+  Future<List<GuardianRequest>> guardianRequests() async =>
+      (await _call('GET', '/v1/guardian-requests') as List).map((g) => GuardianRequest.fromJson(_obj(g))).toList();
+
+  Future<void> answerGuardianRequest(String id, {required bool accept}) =>
+      _call('POST', '/v1/guardian-requests/$id/${accept ? 'accept' : 'decline'}');
 
   // ---- A4 SOS ---------------------------------------------------------------------------------
 

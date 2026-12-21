@@ -30,6 +30,8 @@ object Alerts {
     const val ID_DETECTION = 4
     const val ID_FAKE_CALL = 5
     const val ID_RAKSHAK = 6
+    const val ID_VOICE = 7
+    const val CH_VOICE = "voice_sos"
     const val CH_FAKE_CALL = "fake_call"
 
     private var alarm: Ringtone? = null
@@ -42,6 +44,7 @@ object Alerts {
             setSound(null, null) // the alert sound is played by the app, louder
         })
         nm.createNotificationChannel(NotificationChannel(CH_SOS, "SOS by SMS", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_VOICE, "Voice SOS paused", NotificationManager.IMPORTANCE_HIGH))
         // Used by push notifications from the server (Firebase).
         nm.createNotificationChannel(NotificationChannel(CH_PUSH, "Guardian updates", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_FAKE_CALL, "Fake call", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -143,6 +146,24 @@ object Alerts {
             first && loud -> startAlarm(context)
             !loud && !quiet -> vibrator(context)?.vibrate(VibrationEffect.createOneShot(if (first) 700L else 450L, VibrationEffect.DEFAULT_AMPLITUDE))
         }
+    }
+
+    /** Voice SOS is on but cannot hear: the user must know, and opening the app turns it on again. */
+    fun voicePaused(context: Context) {
+        val n = builder(context, CH_VOICE)
+            .setSmallIcon(R.drawable.ic_sos)
+            .setContentTitle("Voice SOS is paused")
+            .setContentText("It cannot hear you now. Tap to turn it on.")
+            .setPriority(Notification.PRIORITY_HIGH)
+            .setContentIntent(openApp(context, requestCode = 11))
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ID_VOICE, n)
+    }
+
+    fun clearVoicePaused(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(ID_VOICE)
     }
 
     fun clearDetection(context: Context) {
@@ -260,13 +281,20 @@ object Alerts {
         appContext?.let { vibrator(it)?.cancel() }
     }
 
-    private fun vibrator(context: Context): Vibrator? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    /**
+     * Always from the application context. Android only stops a vibration for the same Vibrator
+     * object that started it, and every context (service, screen, app) has its own: started from
+     * the service and stopped from the app, the check-in buzzed until the app was closed.
+     */
+    private fun vibrator(context: Context): Vibrator? {
+        val app = context.applicationContext
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            app.getSystemService(VibratorManager::class.java)?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator?
+            app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator?
         }
+    }
 
     @Suppress("DEPRECATION")
     /** Older Android (before 12): coloured button text, as close to a call as it allows. */

@@ -77,10 +77,11 @@ class IncidentDetails {
 
 /// A file waiting to be uploaded (kept encrypted on the phone until it is).
 class PendingUpload {
-  PendingUpload(this.id, this.kind, this.capturedAt);
+  PendingUpload(this.id, this.kind, this.capturedAt, this.incidentId);
   final String id;
   final String kind;
   final DateTime capturedAt;
+  final String? incidentId;
 }
 
 /// The evidence vault while it is open. No backdoor:
@@ -484,10 +485,18 @@ class VaultSession extends ChangeNotifier {
   /// Items being uploaded right now (never the same one twice at a time).
   final Set<String> _uploading = {};
 
+  /// Uploaded, and the server is saving the record now: too late to delete only on this phone.
+  final Set<String> _finishing = {};
+
   bool isUploading(String id) => _uploading.contains(id);
 
   /// Why the last upload was refused for good (e.g. storage full), shown on the vault screen.
   String? uploadProblem;
+
+  // Each is shown after "Saved on this phone · ": the file is safe, only the backup is missing.
+  static const storageDown = 'not backed up yet: our file storage is not answering. Tried again each time you open Mere Saboot.';
+  static const uploadSlow = 'not backed up yet: the upload took too long. Tried again each time you open Mere Saboot.';
+  static const serverUnreachable = 'not backed up yet: could not reach our server. Tried again each time you open Mere Saboot.';
 
   /// Why the last try for one waiting item failed (shown under it), so a stuck upload is never silent.
   final Map<String, String> uploadErrors = {};
@@ -498,7 +507,29 @@ class VaultSession extends ChangeNotifier {
     if (!meta.existsSync()) return null;
     final j = jsonDecode(await meta.readAsString()) as Map<String, dynamic>;
     final now = DateTime.now().toUtc().toIso8601String();
-    return EvidenceItem.fromJson({...j, 'receivedAt': now, 'hasFile': true, 'hidden': false, 'deleteLockedUntil': now});
+    return EvidenceItem.fromJson({...j, 'receivedAt': now, 'hasFile': true, 'hidden': false, 'deleteLockedUntil': now, 'waiting': true});
+  }
+
+  /// The waiting items of one incident, so they show there at once and not only after the upload.
+  Future<List<EvidenceItem>> pendingOf(String incidentId) async {
+    final items = <EvidenceItem>[];
+    for (final p in await pending()) {
+      if (p.incidentId != incidentId) continue;
+      final item = await pendingItem(p.id);
+      if (item != null) items.add(item);
+    }
+    return items;
+  }
+
+  /// Changes the note or the incident of an item; one not uploaded yet is changed on this phone.
+  Future<EvidenceItem> updateItem(EvidenceItem item, Map<String, Object?> change) async {
+    if (change.containsKey('lockedDetails')) _detailsCache.remove(item.id);
+    final meta = File('${(await _pendingDir()).path}/${item.id}.json');
+    if (!meta.existsSync()) return _app.api.updateEvidence(item.id, change);
+    if (_finishing.contains(item.id)) throw VaultProblem('This item is just being uploaded. Try again in a moment.');
+    meta.writeAsStringSync(jsonEncode({...jsonDecode(meta.readAsStringSync()) as Map<String, dynamic>, ...change}));
+    notifyListeners();
+    return (await pendingItem(item.id))!;
   }
 
   Future<void> _upload(String id) async {
@@ -508,9 +539,19 @@ class VaultSession extends ChangeNotifier {
       final meta = File('${dir.path}/$id.json');
       final enc = File('${dir.path}/$id.enc');
       if (!meta.existsSync() || !enc.existsSync()) return;
-      final body = jsonDecode(await meta.readAsString()) as Map<String, dynamic>;
       final link = await _app.api.evidenceUploadLink(id, enc.lengthSync());
-      await _app.api.uploadFile(link, enc.path);
+      try {
+        await _app.api.uploadFile(link, enc.path);
+      } on ApiException catch (e) {
+        // The server answered just now, so this is the file storage, not the phone's internet.
+        debugPrint('Vault upload failed: ${e.status} ${e.code}');
+        uploadErrors[id] = e.timedOut ? uploadSlow : storageDown;
+        return;
+      }
+      if (!meta.existsSync()) return; // deleted by the user while it was uploading
+      _finishing.add(id);
+      // Read now, not before the upload: the note or incident may have been changed meanwhile.
+      final body = jsonDecode(meta.readAsStringSync()) as Map<String, dynamic>;
       await _app.api.saveEvidence(body);
       meta.deleteSync();
       enc.deleteSync();
@@ -518,15 +559,45 @@ class VaultSession extends ChangeNotifier {
       uploadErrors.remove(id);
     } on ApiException catch (e) {
       // Refused (e.g. storage full): say why; the file stays encrypted here for a later retry.
-      uploadErrors[id] = e.message;
+      uploadErrors[id] = e.isOffline ? serverUnreachable : e.message;
       if (e.code == 'limit_reached' || e.status == 400 || e.status == 409) uploadProblem = e.message;
     } catch (e) {
       // Offline, slow network or file storage not answering: tried again later, and the reason is kept.
       uploadErrors[id] = 'Could not reach the file storage. Will try again.';
     } finally {
       _uploading.remove(id);
+      _finishing.remove(id);
+      if (!File('${(await _pendingDir()).path}/$id.json').existsSync()) uploadErrors.remove(id);
       notifyListeners();
     }
+  }
+
+  /// Deletes an item for good. One not uploaded yet is only on this phone, so it is removed here (the
+  /// server does not know it); any other is deleted by the server, which refuses protected items.
+  /// The decrypted copy made for viewing or sharing goes too.
+  Future<void> deleteItem(EvidenceItem item) async {
+    final dir = await _pendingDir();
+    final meta = File('${dir.path}/${item.id}.json');
+    if (meta.existsSync()) {
+      if (_finishing.contains(item.id)) throw VaultProblem('This item is just being uploaded. Try again in a moment.');
+      meta.deleteSync(); // first: without it the item is not listed or uploaded any more
+      final enc = File('${dir.path}/${item.id}.enc');
+      if (enc.existsSync()) enc.deleteSync();
+      uploadErrors.remove(item.id);
+    } else {
+      await _app.api.deleteEvidence(item.id);
+    }
+    _detailsCache.remove(item.id);
+    final cache = (await getTemporaryDirectory()).path;
+    // 'share_plus': the share sheet's own copy.
+    for (final name in const ['vault', 'share_plus']) {
+      final opened = Directory('$cache/$name');
+      if (!opened.existsSync()) continue;
+      for (final f in opened.listSync().whereType<File>()) {
+        if (f.uri.pathSegments.last.startsWith('${item.id}.')) f.deleteSync();
+      }
+    }
+    notifyListeners();
   }
 
   /// The encrypted file of an item still waiting on this phone (null once uploaded).
@@ -544,7 +615,7 @@ class VaultSession extends ChangeNotifier {
       if (!f.path.endsWith('.json')) continue;
       try {
         final j = jsonDecode(await File(f.path).readAsString()) as Map<String, dynamic>;
-        list.add(PendingUpload(j['id'] as String, j['kind'] as String, DateTime.parse(j['capturedAt'] as String).toLocal()));
+        list.add(PendingUpload(j['id'] as String, j['kind'] as String, DateTime.parse(j['capturedAt'] as String).toLocal(), j['incidentId'] as String?));
       } catch (_) {}
     }
     return list;

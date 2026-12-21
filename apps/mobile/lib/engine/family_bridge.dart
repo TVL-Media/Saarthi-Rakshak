@@ -52,6 +52,8 @@ class FamilyBridge {
     return (r ?? const []).map((e) => (e as Map).cast<String, dynamic>()).toList();
   }
 
+  /// False in the Play build: Google Play does not allow the local VPN that website protection uses.
+  Future<bool> webFilterAvailable() async => (await _call<bool>('webFilterAvailable')) ?? false;
   Future<bool> webFilterOn() async => (await _call<bool>('webFilterOn')) ?? false;
   Future<void> setWebLists(List<String> block, List<String> allow, String version) =>
       _call<void>('setWebLists', {'block': block, 'allow': allow, 'version': version});

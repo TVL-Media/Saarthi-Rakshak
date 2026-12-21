@@ -83,22 +83,28 @@ class ParentFamilyScreen extends StatelessWidget {
 }
 
 class ChildFamilyScreen extends StatelessWidget {
-  const ChildFamilyScreen({super.key, required this.linkId, required this.name});
+  ChildFamilyScreen({super.key, required this.linkId, required this.name, FamilyBridge? bridge})
+      : _webAvailable = (bridge ?? FamilyBridge()).webFilterAvailable();
   final String linkId;
   final String name;
+  // Website protection is not in the Play build (Google Play does not allow its local VPN).
+  final Future<bool> _webAvailable;
   @override
   Widget build(BuildContext context) {
     final s = AppScope.read(context);
     return Scaffold(
       appBar: AppBar(title: Text(name)),
-      body: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+      body: FutureBuilder<bool>(
+        future: _webAvailable,
+        builder: (context, web) => ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
         MenuGroup(children: [
           if (s.feature4('family_devices')) MenuRow(icon: Icons.devices_other, title: 'Devices and permissions', subtitle: 'Pair a phone, see what is on or off', accent: true, onTap: () => _push(context, DevicesScreen(linkId: linkId))),
           if (s.feature4('screen_time')) MenuRow(icon: Icons.timer_outlined, title: 'Screen time and gaming', subtitle: 'Daily time, limits, bedtime', accent: true, onTap: () => _push(context, ScreenTimeScreen(linkId: linkId))),
-          if (s.feature4('web_protection')) MenuRow(icon: Icons.shield_outlined, title: 'Website protection', subtitle: 'Block or allow websites', accent: true, onTap: () => _push(context, WebProtectionScreen(linkId: linkId))),
+          if (s.feature4('web_protection') && web.data == true) MenuRow(icon: Icons.shield_outlined, title: 'Website protection', subtitle: 'Block or allow websites', accent: true, onTap: () => _push(context, WebProtectionScreen(linkId: linkId))),
           if (s.feature4('ai_safety')) MenuRow(icon: Icons.fact_check_outlined, title: 'Check a message or link', subtitle: 'Warning signs, with reasons', accent: true, onTap: () => _push(context, AiCheckScreen(linkId: linkId))),
         ]),
       ]),
+      ),
     );
   }
 }
@@ -303,6 +309,7 @@ class _ChildPhoneScreenState extends State<ChildPhoneScreen> with WidgetsBinding
   String? _deviceId;
   bool _usage = false;
   bool _web = false;
+  bool _webAvailable = false;
   bool _busy = false;
   bool _loaded = false;
   String? _note;
@@ -331,9 +338,10 @@ class _ChildPhoneScreenState extends State<ChildPhoneScreen> with WidgetsBinding
   Future<void> _refresh() async {
     final id = await FamilySync.pairedDeviceId();
     final usage = await _sync.bridge.usageGranted();
-    final web = await _sync.bridge.webFilterOn();
+    final webAvailable = await _sync.bridge.webFilterAvailable();
+    final web = webAvailable && await _sync.bridge.webFilterOn();
     if (!mounted) return;
-    setState(() { _deviceId = id; _usage = usage; _web = web; _loaded = true; });
+    setState(() { _deviceId = id; _usage = usage; _webAvailable = webAvailable; _web = web; _loaded = true; });
     if (id != null) await _push2();
   }
 
@@ -403,7 +411,7 @@ class _ChildPhoneScreenState extends State<ChildPhoneScreen> with WidgetsBinding
                       onChanged: (_) async { await _sync.bridge.openUsageSettings(); },
                     ),
                   ),
-                if (android && caps['websiteProtection']!.available) ...[
+                if (android && _webAvailable && caps['websiteProtection']!.available) ...[
                   const SizedBox(height: 10),
                   AppCard(
                     child: SwitchListTile(

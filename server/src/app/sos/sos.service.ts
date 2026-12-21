@@ -20,6 +20,12 @@ const MAX_CLOCK_AHEAD_MS = 60_000;
 /** An SOS saved offline may arrive late, but not older than this. */
 const MAX_AGE_MS = 24 * 3600_000;
 
+/**
+ * A start this soon after the active SOS is the same emergency (a double press). Later than this it
+ * is a new call for help: the old SOS may have been forgotten for days, so guardians are alerted again.
+ */
+export const SAME_SOS_MS = 2 * 60_000;
+
 /** Test SOS per user per day. */
 export const TEST_SOS_PER_DAY = 5;
 
@@ -45,8 +51,8 @@ export class SosService {
   ) {}
 
   /**
-   * Starts a real SOS. The same id again returns the same SOS; while one is active, a new start
-   * returns the active one.
+   * Starts a real SOS. The same id again returns the same SOS. While one is active, a start within
+   * [SAME_SOS_MS] returns the active one; a later start closes that one and alerts guardians afresh.
    */
   async start(userId: string, input: StartSosRequest): Promise<Sos> {
     const startedAt = checkTime(input.startedAt, 'startedAt');
@@ -65,8 +71,16 @@ export class SosService {
         if (same.user_id !== userId) throw appError.conflict('This SOS id is already used.');
         return null;
       }
-      const active = await this.activeId(userId, trx);
-      if (active) return { id: active, links: [] as NewLink[], existing: true };
+      const active = await trx
+        .selectFrom('sos_events')
+        .select(['id', 'started_at'])
+        .where('user_id', '=', userId)
+        .where('status', '=', 'active')
+        .executeTakeFirst();
+      if (active && startedAt.getTime() - new Date(active.started_at).getTime() <= SAME_SOS_MS) {
+        return { id: active.id, links: [] as NewLink[], existing: true, replaced: null };
+      }
+      if (active) await this.replace(active.id, trx);
 
       if (input.journeyId) await this.checkJourney(userId, input.journeyId, trx);
 
@@ -129,9 +143,10 @@ export class SosService {
           )
           .execute();
       }
-      return { id: input.id, links, existing: false };
+      return { id: input.id, links, existing: false, replaced: active?.id ?? null };
     });
 
+    if (created?.replaced) await this.live.changed('sos', created.replaced);
     if (created && !created.existing) {
       await this.alertGuardians(userId, input.id, created.links, new Set(input.simSmsSentTo ?? []));
       // Police / ERSS handoff: never waits and never fails the SOS (Call 112 is always available).
@@ -149,6 +164,28 @@ export class SosService {
         .catch(() => undefined); // the lost-contact sweep also catches missed timers
     }
     return this.get(userId, created?.id ?? input.id);
+  }
+
+  /**
+   * Closes an SOS that was still active when the user asked for help again. Its links close at once:
+   * an ended SOS shows "is safe" on the guardian page, and that would be wrong here. No "safe" SMS.
+   */
+  private async replace(sosId: string, trx: Transaction<Database>): Promise<void> {
+    await trx
+      .updateTable('sos_events')
+      .set({
+        status: 'ended',
+        ended_at: sql<Date>`now()`,
+        end_reason: 'replaced',
+        guardian_link_expires_at: sql<Date>`now()`,
+      })
+      .where('id', '=', sosId)
+      .execute();
+    await trx
+      .updateTable('guardian_links')
+      .set({ expires_at: sql<Date>`now()` })
+      .where('sos_event_id', '=', sosId)
+      .execute();
   }
 
   /** "I'm safe": ends the SOS; guardian links stay open a little longer, then expire. */
@@ -359,11 +396,8 @@ export class SosService {
     };
   }
 
-  private async activeId(
-    userId: string,
-    db: Transaction<Database> | DatabaseService['db'] = this.database.db,
-  ): Promise<string | null> {
-    const row = await db
+  private async activeId(userId: string): Promise<string | null> {
+    const row = await this.database.db
       .selectFrom('sos_events')
       .select('id')
       .where('user_id', '=', userId)

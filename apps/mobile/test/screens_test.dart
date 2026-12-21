@@ -128,7 +128,7 @@ void main() {
     expect((jsonDecode(cancelled.single.body) as Map)['trigger'], 'widget');
   });
 
-  testWidgets('Check-in preview: answering tells the engine and sends nothing', (tester) async {
+  testWidgets('Check-in preview: answering tells nobody (the engine would quiet the real ones)', (tester) async {
     await tester.pumpWidget(host(
       makeState(),
       const CheckinScreen(checkinId: null, reason: 'stopped', journeyId: null, preview: true),
@@ -137,8 +137,7 @@ void main() {
     expect(find.text('2:00'), findsOneWidget);
     await tester.tap(find.text('I’m safe'));
     await tester.pumpAndSettle();
-    final answered = engineCalls.where((c) => c.method == 'checkinAnswered').single.arguments as Map;
-    expect(answered['answer'], 'fine');
+    expect(engineCalls.where((c) => c.method == 'checkinAnswered'), isEmpty);
     expect(serverCalls, isEmpty);
   });
 

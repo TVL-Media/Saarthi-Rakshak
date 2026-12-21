@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../api/api_client.dart';
 import '../../api/maps_service.dart';
@@ -17,6 +18,16 @@ import 'vault_setup_screen.dart';
 
 /// Shown on the vault screens and in onboarding (feature 21).
 const vaultTagline = 'Mere Saboot Mere Paas Hai';
+
+/// "Theft · 3 items · 1 waiting to upload": items still on the phone count too.
+String incidentSubtitle(Incident i, int waiting) {
+  final count = i.itemsCount + waiting;
+  return [
+    '${incidentKinds[i.kind]}',
+    '$count item${count == 1 ? '' : 's'}',
+    if (waiting > 0) '$waiting waiting to upload',
+  ].join(' · ');
+}
 
 const incidentKinds = {
   'blackmail': 'Blackmail',
@@ -205,8 +216,9 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Saved on this phone'),
-        content: Text(_vault.uploadErrors[p.id] ??
-            'This file is encrypted and kept on your phone until it reaches the server. You can still open it here.'),
+        content: Text(_vault.uploadErrors[p.id] != null
+            ? 'Your file is safe on this phone: ${_vault.uploadErrors[p.id]}'
+            : 'This file is encrypted and kept on your phone until it reaches the server. You can still open it here.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, 'view'), child: const Text('Open')),
           TextButton(onPressed: () => Navigator.pop(ctx, 'retry'), child: const Text('Try upload again')),
@@ -228,7 +240,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     await _load();
     if (!mounted) return;
     final err = _vault.uploadErrors[p.id];
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err ?? 'Uploaded.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err == null ? 'Uploaded.' : 'Saved on this phone: $err')));
   }
 
   Future<void> _open(Widget screen) async {
@@ -246,7 +258,11 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _busy = true);
     try {
+      // The camera and the file picker leave an unencrypted copy in the app's cache: removed once
+      // the encrypted one is made. A file outside the cache is the user's own and is never touched.
+      final cache = (await getTemporaryDirectory()).path;
       await _vault.addFile(
+        deleteSource: path.startsWith('$cache/'),
         path: path,
         kind: kind,
         details: ItemDetails(note: note, fileName: name, mime: mime, lat: place?.lat, lng: place?.lng, place: place?.place),
@@ -374,6 +390,10 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       );
 
   Widget _openView() {
+    // A waiting item of an incident is shown inside that incident, not in the general list.
+    final uploaded = _items.map((i) => i.id).toSet();
+    final waiting = _pending.where((p) => !uploaded.contains(p.id)).toList();
+    final looseWaiting = waiting.where((p) => !_incidents.any((i) => i.id == p.incidentId)).toList();
     final shown = _items.where((i) => !i.hidden && _matches(i)).toList();
     final hidden = _items.where((i) => i.hidden).length;
     final usage = _usage;
@@ -404,10 +424,10 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
               const SizedBox(height: 14),
             ],
             if (_busy) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator(color: AppColors.red)),
-            if (_pending.isNotEmpty) ...[
+            if (looseWaiting.isNotEmpty) ...[
               const SectionLabel('Waiting to upload'),
               MenuGroup(children: [
-                for (final p in _pending)
+                for (final p in looseWaiting)
                   MenuRow(
                     icon: evidenceIcon(p.kind),
                     title: evidenceLabel(p.kind),
@@ -447,6 +467,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                     builder: (ctx) => _IncidentsListScreen(
                       incidents: _incidents,
                       details: _incidentDetails,
+                      waitingIn: (id) => waiting.where((p) => p.incidentId == id).length,
                       onOpen: (i) => _open(IncidentScreen(incident: i, details: _incidentDetails[i.id]!, all: _items, incidents: _incidents, incidentDetails: _incidentDetails)),
                       onNew: () => _open(const IncidentFormScreen()),
                     ),
@@ -543,9 +564,10 @@ class _AddEvidenceScreen extends StatelessWidget {
 
 /// Incidents (design 71): groups of items you can turn into one report.
 class _IncidentsListScreen extends StatelessWidget {
-  const _IncidentsListScreen({required this.incidents, required this.details, required this.onOpen, required this.onNew});
+  const _IncidentsListScreen({required this.incidents, required this.details, required this.waitingIn, required this.onOpen, required this.onNew});
   final List<Incident> incidents;
   final Map<String, IncidentDetails> details;
+  final int Function(String incidentId) waitingIn;
   final void Function(Incident) onOpen;
   final VoidCallback onNew;
 
@@ -565,7 +587,7 @@ class _IncidentsListScreen extends StatelessWidget {
                     MenuRow(
                       icon: Icons.description_outlined,
                       title: details[i.id]?.title ?? 'Incident',
-                      subtitle: '${incidentKinds[i.kind]}. ${i.itemsCount} item${i.itemsCount == 1 ? '' : 's'}',
+                      subtitle: incidentSubtitle(i, waitingIn(i.id)),
                       onTap: () {
                         Navigator.pop(context);
                         onOpen(i);

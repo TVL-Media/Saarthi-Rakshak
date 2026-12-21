@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -9,6 +11,8 @@ import '../community/community_screen.dart';
 import '../daily/daily_location_screen.dart';
 import '../vault/vault_screen.dart';
 import '../fakecall/fake_call_screen.dart';
+import '../guardians/guardian_requests.dart';
+import '../history/history_screen.dart';
 import '../journey/journey_on_screen.dart';
 import '../journey/start_journey_screen.dart';
 import '../notifications/notifications_screen.dart';
@@ -45,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final state = AppScope.read(context);
+    unawaited(state.checkOpenSos());
     try {
       final places = await state.api.places();
       if (mounted) setState(() => _places = places);
@@ -178,7 +183,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ),
-                    if (state.hasUnreadNotices)
+                    if (state.hasUnreadNotices || state.guardianRequests.isNotEmpty)
                       Positioned(
                         right: 12,
                         top: 11,
@@ -283,7 +288,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (engine.sosId != null)
+              if (engine.sosId != null && engine.sosId == state.stoppingSosId)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: _Banner(
+                    color: AppColors.green,
+                    icon: Icons.verified_user_outlined,
+                    text: 'Stopping your SOS…',
+                    // Still opens the SOS, so "I’m safe" can be tapped again if the phone did not stop it.
+                    onTap: () => _open(SosActiveScreen(sosId: engine.sosId!)),
+                  ),
+                )
+              else if (engine.sosId != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   child: _Banner(
@@ -291,6 +307,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     icon: Icons.sos,
                     text: 'SOS is active. Tap to open.',
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SosActiveScreen(sosId: engine.sosId!))),
+                  ),
+                ),
+              if (engine.sosId == null && state.openSos != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: _Banner(
+                    color: AppColors.red,
+                    icon: Icons.sos,
+                    text: 'An earlier SOS is still active. Tap to stop it.',
+                    onTap: () => _open(HistoryDetailScreen(item: HistoryItem.ofSos(state.openSos!))),
                   ),
                 ),
               if (engine.journeyId != null && engine.sosId == null)
@@ -303,6 +329,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JourneyOnScreen(journeyId: engine.journeyId!))),
                   ),
                 ),
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: GuardianRequests()),
               SizedBox(
                 height: 240,
                 child: PageView.builder(

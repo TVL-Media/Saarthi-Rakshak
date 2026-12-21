@@ -31,6 +31,7 @@ class EngineState {
         dailyActive = (m['dailyActive'] as bool?) ?? false,
         dailyQueued = (m['dailyQueued'] as int?) ?? 0,
         activity = (m['activity'] as String?) ?? 'unknown',
+        sosStartedAt = (m['sosStartedAt'] as int?) == null ? null : DateTime.fromMillisecondsSinceEpoch(m['sosStartedAt'] as int),
         voiceListening = (m['voiceListening'] as bool?) ?? false,
         voicePaused = (m['voicePaused'] as bool?) ?? false,
         journeyStatus = m['journeyStatus'] as String?;
@@ -89,7 +90,10 @@ class EngineState {
   final String activity;
   final bool voiceListening;
 
-  /// Voice SOS is on but could not listen (microphone busy or not allowed).
+  /// When the SOS this phone is running was started.
+  final DateTime? sosStartedAt;
+
+  /// Voice SOS is on but cannot hear (microphone busy, refused or not allowed).
   final bool voicePaused;
 
   bool get sosActive => sosId != null;
@@ -126,10 +130,14 @@ class SafetyEngine {
       .asBroadcastStream();
 
   /// The server address and our session, so the engine can work without the app open.
-  Future<void> setSession(String apiUrl, String token, String userName) =>
-      _ch.invokeMethod('setSession', {'apiUrl': apiUrl, 'token': token, 'userName': userName});
+  Future<void> setSession(String apiUrl, String token, String userName, {String? userId}) =>
+      _ch.invokeMethod('setSession', {'apiUrl': apiUrl, 'token': token, 'userName': userName, 'userId': userId});
 
-  Future<void> clearSession() => _ch.invokeMethod('clearSession');
+  /// Asks the engine for SOS photos: [manual] = the button; otherwise only if there are none yet.
+  Future<void> takeSosPhotos({bool manual = false}) => _ch.invokeMethod('takeSosPhotos', {'manual': manual});
+
+  /// The session ended. SOS recordings stay on the phone for the same account, unless it was deleted.
+  Future<void> clearSession({bool accountDeleted = false}) => _ch.invokeMethod('clearSession', {'accountDeleted': accountDeleted});
 
   /// Guardians (with full numbers) for SMS from the SIM when there is no internet.
   Future<void> cacheGuardians(List<Guardian> guardians) => _ch.invokeMethod('cacheGuardians', {
@@ -167,7 +175,7 @@ class SafetyEngine {
         'destLng': journey.destination.lng,
         'arriveBy': journey.expectedArrivalAt.millisecondsSinceEpoch,
         'route': journey.route,
-        'stoppedMinutes': rules['checkin.stopped_minutes'] ?? 3,
+        'stoppedMinutes': rules['checkin.stopped_minutes'] ?? 5,
         'offRouteMetres': rules['checkin.off_route_metres'] ?? 500,
         'lateMinutes': rules['checkin.late_minutes'] ?? 15,
         'replyWaitMinutes': rules['checkin.reply_wait_minutes'] ?? 2,
@@ -234,6 +242,9 @@ class SafetyEngine {
   Future<bool> practiceShake({double g = 2.5, int seconds = 10}) async =>
       (await _ch.invokeMethod<bool>('practiceShake', {'g': g, 'seconds': seconds})) ?? false;
   /// Drops full-day points still waiting on the phone (after "Delete all location history").
+  /// Sends full-day points still waiting on this phone now; answers how many are waiting.
+  Future<int> dailySend() async => (await _ch.invokeMethod<int>('dailySend')) ?? 0;
+
   Future<void> dailyClear() => _ch.invokeMethod('dailyClear');
   /// Decrypts an SOS recording into the private cache (for Mere Saboot); null if it is gone.
   Future<String?> exportClip(String id) => _ch.invokeMethod<String>('exportClip', {'id': id});

@@ -14,6 +14,7 @@ import '../../widgets/common.dart';
 import '../../widgets/format.dart';
 import '../home/shell.dart';
 import 'journey_complete_screen.dart';
+import 'travel_left.dart';
 
 /// Journey on (design frame 10, without the "Safety score": Phase 1 has no score).
 class JourneyOnScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class JourneyOnScreen extends StatefulWidget {
 
 class _JourneyOnScreenState extends State<JourneyOnScreen> {
   Journey? _journey;
+  TravelLeft? _travel;
   GoogleMapController? _map;
   Timer? _tick;
 
@@ -46,7 +48,12 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
   Future<void> _load() async {
     try {
       final j = await AppScope.read(context).api.journey(widget.journeyId);
-      if (mounted) setState(() => _journey = j);
+      final planned = await plannedTravel(j.id);
+      if (!mounted) return;
+      setState(() {
+        _journey = j;
+        _travel = TravelLeft(j, planned: planned);
+      });
     } on ApiException catch (e) {
       if (mounted) showError(context, e);
     }
@@ -76,6 +83,13 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
     final state = AppScope.of(context);
     final engine = state.engineState;
     final j = _journey;
+    if (engine.lastLat != null && engine.lastLng != null && engine.journeyId == widget.journeyId) {
+      _travel?.update(engine.lastLat!, engine.lastLng!, stopped: engine.journeyStatus == 'stopped');
+    }
+    final left = _travel?.left;
+    // Shown once the rest of the way no longer fits before the planned time.
+    final arrival = DateTime.now().add(left ?? Duration.zero);
+    final delayed = j != null && left != null && arrival.isAfter(j.expectedArrivalAt.add(const Duration(minutes: 1)));
     final accepted = state.guardians.where((g) => g.status == 'accepted').toList();
     final (statusText, statusColor) = switch (engine.journeyStatus) {
       'stopped' => ('Stopped', AppColors.amber),
@@ -126,11 +140,11 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         child: IntrinsicHeight(
                           child: Row(children: [
-                            _Fact(value: _left(j.expectedArrivalAt), title: 'Left'),
+                            _Fact(value: _left(left), title: 'Left'),
                             const VerticalDivider(width: 1, color: AppColors.line),
                             _Fact(value: '$togo km', title: 'To go'),
                             const VerticalDivider(width: 1, color: AppColors.line),
-                            _Fact(value: 'By ${clock(j.expectedArrivalAt)}', title: 'Reach'),
+                            _Fact(value: delayed ? 'About ${clock(arrival)}' : 'By ${clock(j.expectedArrivalAt)}', title: 'Reach'),
                           ]),
                         ),
                       ),
@@ -174,9 +188,12 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
     );
   }
 
-  String _left(DateTime by) {
-    final m = by.difference(DateTime.now()).inMinutes;
-    return m >= 0 ? '$m min' : '${-m} min late';
+  /// Travel time from here, not a countdown: it stays the same while the user does not move.
+  String _left(Duration? left) {
+    if (left == null) return '—';
+    final m = (left.inSeconds / 60).ceil();
+    if (m < 1) return 'Arriving';
+    return m < 60 ? '$m min' : '${m ~/ 60} h ${m % 60} min';
   }
 
   Widget _mapOrFallback(Journey j, double? lat, double? lng) {

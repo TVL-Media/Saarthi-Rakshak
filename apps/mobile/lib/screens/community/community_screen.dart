@@ -398,7 +398,16 @@ class _CommunityReportScreenState extends State<CommunityReportScreen> {
         }
         if (mounted) setState(() => _progress = 'Uploading the photo…');
         final link = await state.api.communityPhotoLink(size);
-        await state.api.uploadFile(link, _photo!.path);
+        try {
+          await state.api.uploadFile(link, _photo!.path);
+        } on ApiException {
+          // The photo is optional: a file storage problem must not stop the report itself.
+          if (mounted) {
+            setState(() => _error = 'The photo could not be uploaded, so your report was not sent. '
+                'Try again, or remove the photo (✕) and send the report without it.');
+          }
+          return;
+        }
         photoKey = link.key;
       }
       if (mounted) setState(() => _progress = 'Sending your report…');

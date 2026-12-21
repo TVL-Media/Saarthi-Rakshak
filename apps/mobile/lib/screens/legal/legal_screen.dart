@@ -91,20 +91,22 @@ const _privacy = <(String, String)>[
     'Audio recordings',
     'During an SOS, the app records short audio clips. Each clip is locked (encrypted) on your phone with a key '
         'that never leaves your phone. Only your phone can play them — not your guardians, not our team. Clips are '
-        'deleted after 30 days unless you choose to keep them, and the copies on your phone are removed when you '
-        'log out.'
+        'deleted after 30 days unless you choose to keep them. The copies on your phone stay when you log out, but '
+        'only your account can open them. They are deleted after 30 days, or when you delete your account.'
   ),
   (
     'SOS triggers and the microphone',
     'If you turn them on, the app can start an SOS countdown when you shake the phone, when it feels a crash or '
-        'a fall, or when you say your own phrase during a journey. Voice SOS works offline on your phone: what you '
-        'say is not recorded or sent anywhere, and your phrase stays on your phone.'
+        'a fall, or when you say your own phrase. Voice SOS listens during a journey. If you choose "Always", the microphone '
+        'stays on all the time, also when the app is closed, and a notification shows it. Voice SOS works offline on '
+        'your phone: what you say is not recorded or sent anywhere, and your phrase stays on your phone.'
   ),
   (
     'SOS photos',
-    'While the SOS screen is open, the phone can take photos with the back and front camera. They are shared with '
-        'your guardians on the live page and deleted from our server after 30 days. You can save copies in Mere '
-        'Saboot first.'
+    'During an SOS, if you allow the camera, the phone takes a few photos with the back and front camera, also when '
+        'the screen is off or the app is in the background. They are shared with your guardians on the live page and '
+        'deleted from our server after 30 days. They also stay on your phone: see them in History, or save them in '
+        'Mere Saboot.'
   ),
   (
     'Mere Saboot (evidence vault)',

@@ -6,6 +6,7 @@ import '../../widgets/common.dart';
 import '../../widgets/format.dart';
 import '../community/community_screen.dart';
 import '../community/rakshak_screen.dart';
+import '../guardians/guardian_requests.dart';
 import '../phase3/bookings_screen.dart';
 import '../settings/plans_screen.dart';
 
@@ -55,7 +56,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final guardians = state.guardians;
     return Scaffold(
       appBar: AppBar(title: const Text('Notifications')),
-      body: notices.isEmpty && guardians.isEmpty
+      body: notices.isEmpty && guardians.isEmpty && state.guardianRequests.isEmpty
           ? const Center(
               child: EmptyState(
                 icon: Icons.notifications_none_rounded,
@@ -65,6 +66,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               children: [
+                const GuardianRequests(),
                 if (notices.isNotEmpty) ...[
                   const SectionLabel('Recent'),
                   AppCard(

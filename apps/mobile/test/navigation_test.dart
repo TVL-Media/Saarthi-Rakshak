@@ -15,7 +15,6 @@ import 'package:sarthi_rakshak/screens/community/community_screen.dart';
 import 'package:sarthi_rakshak/screens/community/rakshak_screen.dart';
 import 'package:sarthi_rakshak/screens/daily/daily_location_screen.dart';
 import 'package:sarthi_rakshak/screens/fakecall/fake_call_screen.dart';
-import 'package:sarthi_rakshak/screens/guardians/guardians_screen.dart';
 import 'package:sarthi_rakshak/screens/history/history_screen.dart';
 import 'package:sarthi_rakshak/screens/home/shell.dart';
 import 'package:sarthi_rakshak/screens/home/profile_tab.dart';

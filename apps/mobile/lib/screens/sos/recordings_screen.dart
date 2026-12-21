@@ -90,7 +90,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                   icon: Icons.lock_outline,
                   color: AppColors.ink,
                   background: AppColors.greenSoft,
-                  text: 'Recordings play only on the phone that made them. Nobody else can listen. Recorded during your SOS, 30 seconds each; deleted after 30 days or when you log out.',
+                  text: 'Recordings play only on the phone that made them. Nobody else can listen. Recorded during your SOS, 30 seconds each; deleted after 30 days.',
                 ),
                 const SizedBox(height: 16),
                 if (_error != null)

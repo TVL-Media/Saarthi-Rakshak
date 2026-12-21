@@ -25,8 +25,27 @@ class DailyLocationScreen extends StatefulWidget {
   State<DailyLocationScreen> createState() => _DailyLocationScreenState();
 }
 
-class _DailyLocationScreenState extends State<DailyLocationScreen> {
+class _DailyLocationScreenState extends State<DailyLocationScreen> with WidgetsBindingObserver {
   late final AppState _state = AppScope.read(context);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _state.recheckDaily().ignore();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    // Back from the phone's settings: start at once if location is now allowed all the time.
+    if (s == AppLifecycleState.resumed) _state.recheckDaily().ignore();
+  }
 
   Future<void> _save(Map<String, Object?> change) async {
     try {
@@ -226,6 +245,8 @@ class _TimelineScreenState extends State<TimelineScreen> {
       _error = null;
     });
     try {
+      if (!_state.dailyKnown) await _state.recheckDaily();
+      if (DateUtils.isSameDay(_day, DateTime.now())) await _sendWaiting();
       final t = await _state.api.timeline(_day);
       final maps = MapsService();
       for (final s in t.stops.take(30)) {
@@ -239,6 +260,52 @@ class _TimelineScreenState extends State<TimelineScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Points are sent every few minutes; those still on the phone go now, so today is up to date.
+  Future<void> _sendWaiting() async {
+    try {
+      var waiting = await _state.engine.dailySend();
+      for (var i = 0; i < 5 && waiting > 0; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        waiting = _state.engineState.dailyQueued;
+      }
+    } catch (_) {
+      // Shown as far as the server has it.
+    }
+  }
+
+  Future<void> _openSwitch() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyLocationScreen()));
+    if (mounted) await _load();
+  }
+
+  /// Says why nothing is being recorded (null = it is recording, or the setting is not loaded yet).
+  Widget? _notRecording(AppState state) {
+    final d = state.daily;
+    if (!state.dailyKnown) return null;
+    final String text;
+    if (!d.enabled) {
+      text = 'Full-day location is off, so your day is not being recorded. Allowing location is not enough: it has its own switch.';
+    } else if (d.paused) {
+      text = 'Recording is paused until ${clock(d.pausedUntil!)}.';
+    } else if (!state.engineState.dailyActive) {
+      text = 'Recording is waiting: the battery is low, or location is not allowed all the time.';
+    } else {
+      return null;
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        NoticeBox(text: text, icon: Icons.location_off_outlined),
+        const SizedBox(height: 10),
+        FilledButton(
+          key: const Key('timeline-turn-on'),
+          onPressed: _openSwitch,
+          child: Text(d.enabled ? 'Open Full-day location' : 'Turn on Full-day location'),
+        ),
+      ]),
+    );
   }
 
   Future<void> _pickDay() async {
@@ -313,6 +380,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
   Widget build(BuildContext context) {
     final t = _t;
     final today = DateUtils.isSameDay(_day, DateTime.now());
+    final notRecording = today && !_loading ? _notRecording(AppScope.of(context)) : null;
     return Scaffold(
       appBar: AppBar(
         title: const Text('My timeline'),
@@ -342,8 +410,16 @@ class _TimelineScreenState extends State<TimelineScreen> {
           const SizedBox(height: 16),
           if (_loading && t == null) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
           if (_error != null) NoticeBox(text: _error!, icon: Icons.error_outline, color: AppColors.red, background: AppColors.redSoft),
+          ?notRecording,
           if (t != null && t.pointsCount == 0)
-            const AppCard(child: EmptyState(icon: Icons.location_off_outlined, text: 'Nothing recorded on this day.')),
+            AppCard(
+              child: EmptyState(
+                icon: Icons.location_off_outlined,
+                text: today && notRecording == null
+                    ? 'Nothing recorded yet today. Your first place shows after a few minutes. Pull down to refresh.'
+                    : 'Nothing recorded on this day.',
+              ),
+            ),
           if (t != null && t.pointsCount > 0) ...[
             Row(children: [
               Expanded(child: _Stat('Distance', distanceText(t.distanceM))),
@@ -358,7 +434,12 @@ class _TimelineScreenState extends State<TimelineScreen> {
               const SizedBox(height: 16),
             ],
             const SectionLabel('Your day'),
-            AppCard(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: _Entries(t)),
+            AppCard(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: t.stops.isEmpty && t.routes.isEmpty
+                  ? const Text('Recording has started. A place shows here after 5 minutes.', style: TextStyle(color: AppColors.muted))
+                  : _Entries(t),
+            ),
           ],
         ]),
       ),

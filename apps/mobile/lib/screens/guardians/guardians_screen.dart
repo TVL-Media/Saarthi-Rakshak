@@ -8,6 +8,7 @@ import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/format.dart';
+import 'guardian_requests.dart';
 
 /// Trusted Guardians (design: "Trusted Guardian"). Setup step 1 of 2 and the Guardians tab.
 class GuardiansScreen extends StatefulWidget {
@@ -96,6 +97,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
             padding: EdgeInsets.fromLTRB(20, showBar ? 4 : 12, 20, 24),
             children: [
               const TabHeader('Your guardians', subtitle: 'People who get your SOS and can follow your journeys.'),
+              const GuardianRequests(),
               if (_loading && list.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(32),

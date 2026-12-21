@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -47,13 +48,29 @@ class SafetyService : Service() {
     private lateinit var api: Api
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
+
+    /** Clips and photos go up on their own thread: a slow or broken file storage must never hold up an SOS or "I'm safe". */
+    private lateinit var uploadThread: HandlerThread
+    private lateinit var uploadHandler: Handler
+    @Volatile private var uploading = false
     private lateinit var fused: FusedLocationProviderClient
     private lateinit var audio: AudioClips
+    private lateinit var clips: LocalClips
+    private lateinit var camera: SosCamera
+    private var takingPhotos = false
     private var wakeLock: PowerManager.WakeLock? = null
 
     private lateinit var detectors: Detectors
     private var lastDailyFlush = 0L
+    private var lastDailyPointAt = 0L
+    private var dailyTickSet = false
     private var voicePaused = false
+    private var voicePausedSince = 0L
+    private var voiceWarned = false
+    private var voiceKey = ""
+
+    /** Android refused the microphone in the background (e.g. after a restart): only opening the app helps. */
+    private var voiceRefused = false
 
     private var watch: JourneyWatch? = null
     private var lastFix: Location? = null
@@ -73,16 +90,22 @@ class SafetyService : Service() {
         api = Api(store)
         thread = HandlerThread("safety-engine").apply { start() }
         handler = Handler(thread.looper)
+        uploadThread = HandlerThread("safety-uploads").apply { start() }
+        uploadHandler = Handler(uploadThread.looper)
         fused = LocationServices.getFusedLocationProviderClient(this)
-        LocalClips.cleanup(this)
+        clips = LocalClips(this)
+        store.userId?.let { clips.adopt(it) }
+        clips.cleanup()
         detectors = Detectors(this, handler) { trigger, extras -> onDetected(trigger, extras) }
-        audio = AudioClips(this) { clipId, file, recordedAt, seconds ->
+        camera = SosCamera(this)
+        audio = AudioClips(this, { clips.dir(store.clipOwner) }) { clipId, file, recordedAt, seconds ->
             val sosId = store.sos?.optString("sosId") ?: return@AudioClips
             // Kept on the phone so the user can listen to it in the app (also if the upload fails).
-            LocalClips.save(this, clipId, sosId, recordedAt, seconds)
+            clips.save(file, sosId, recordedAt, seconds)
             outbox.add("clip", JSONObject().apply {
-                put("sosId", sosId)
+                put("sosId", store.sos?.let { serverSosId(it) } ?: sosId)
                 put("clipId", clipId)
+                put("owner", store.clipOwner ?: "")
                 put("path", file.absolutePath)
                 put("recordedAt", recordedAt)
                 put("seconds", seconds)
@@ -101,10 +124,20 @@ class SafetyService : Service() {
                     ACTION_START_SOS -> startSos(extras?.getString("args") ?: "{}")
                     ACTION_END_SOS -> endSos(extras?.getString("sosId"))
                     ACTION_CANCEL_COUNTDOWN -> cancelCountdown()
+                    ACTION_SOS_PHOTOS -> {
+                        // From the SOS screen: the button, or the screen opened (then only if there
+                        // are none yet, e.g. the camera was just allowed or refused in the background).
+                        val sos = store.sos
+                        if (sos != null && (extras?.getString("manual") == "true" || photoPairs(sos.getString("sosId")) == 0)) takePhotos()
+                    }
                     ACTION_START_JOURNEY -> startJourney(extras?.getString("args") ?: "{}")
                     ACTION_STOP_JOURNEY -> stopJourney()
                     ACTION_CHECKIN_ANSWER -> checkinAnswered(extras?.getString("args") ?: "{}")
                     ACTION_CONFIG, ACTION_ACTIVITY -> applyConfig()
+                    ACTION_DAILY_SEND -> {
+                        flushDaily(force = true)
+                        emitState()
+                    }
                     else -> resume()
                 }
             } catch (e: Exception) {
@@ -124,6 +157,7 @@ class SafetyService : Service() {
         Alerts.stopAlarm()
         wakeLock?.let { if (it.isHeld) it.release() }
         thread.quitSafely()
+        uploadThread.quitSafely()
         super.onDestroy()
     }
 
@@ -149,6 +183,7 @@ class SafetyService : Service() {
         Alerts.clearDetection(this)
         // The microphone goes to the SOS recorder; no new detections during an SOS.
         VoiceSos.stop()
+        Alerts.clearVoicePaused(this)
         detectors.stop()
         outbox.add("sos_start", JSONObject().put("sosId", sosId))
         acquireWakeLock()
@@ -165,6 +200,7 @@ class SafetyService : Service() {
             }
         }, 3_000L)
         updateNotification()
+        schedulePhotos()
         flush()
         // No answer from the server in time → SMS from the phone's own SIM.
         val waitS = args.optInt("simFallbackSeconds", 10)
@@ -173,11 +209,17 @@ class SafetyService : Service() {
         emitState()
     }
 
+    /**
+     * The id the server uses for this SOS. Normally our own; when an earlier SOS was still active
+     * there, the server continues that one, and points and "I'm safe" must name it.
+     */
+    private fun serverSosId(sos: JSONObject): String = sos.optString("serverSosId").ifEmpty { sos.getString("sosId") }
+
     private fun endSos(sosId: String?) {
         val sos = store.sos ?: return emitState()
         if (sosId != null && sos.optString("sosId") != sosId) return
         audio.stop()
-        outbox.add("sos_end", JSONObject().put("sosId", sos.getString("sosId")))
+        outbox.add("sos_end", JSONObject().put("sosId", serverSosId(sos)))
         store.sos = null
         releaseWakeLock()
         if (needsTracking()) startTracking() else stopTracking()
@@ -185,6 +227,92 @@ class SafetyService : Service() {
         flush()
         emitState()
         stopIfIdle()
+    }
+
+    // ---- SOS photos -------------------------------------------------------------------------------
+
+    /** Kept on the phone (private storage) so the user can see them in History. The app reads the same folder. */
+    private fun photoDir(sosId: String) = File(filesDir, "sos_media/${store.userId ?: "none"}/$sosId")
+
+    private fun photoPairs(sosId: String): Int {
+        val names = photoDir(sosId).list { _, n -> n.endsWith(".jpg") } ?: return 0
+        return maxOf(names.count { it.startsWith("back_") }, names.count { it.startsWith("front_") })
+    }
+
+    /** A pair at the start of the SOS, then one every minute until the set number of pairs. */
+    private fun schedulePhotos() {
+        handler.removeCallbacks(photoTick)
+        val sos = store.sos ?: return
+        handler.postDelayed(photoTick, if (photoPairs(sos.getString("sosId")) == 0) 1_000L else PHOTO_EVERY_MS)
+    }
+
+    private val photoTick = object : Runnable {
+        override fun run() {
+            val sos = store.sos ?: return
+            if (photoPairs(sos.getString("sosId")) >= maxPhotoPairs()) return
+            takePhotos()
+            handler.postDelayed(this, PHOTO_EVERY_MS)
+        }
+    }
+
+    private fun maxPhotoPairs() = store.triggers.optInt("photoPairsMax", 3)
+
+    private fun photosOn() = store.triggers.optBoolean("featurePhotos", false) && camera.allowed()
+
+    private fun takePhotos() {
+        val sos = store.sos ?: return
+        val sosId = sos.getString("sosId")
+        if (takingPhotos || !photosOn() || batteryPct() < 5 || photoPairs(sosId) >= maxPhotoPairs()) return
+        takingPhotos = true
+        goForeground() // adds the camera to the service, if Android allows it now
+        val dir = photoDir(sosId).apply { mkdirs() }
+        camera.takePair(
+            onPhoto = { side, jpeg ->
+                val id = UUID.randomUUID().toString()
+                val file = File(dir, "${side}_$id.jpg")
+                val part = File(dir, "$id.part") // the app never sees a half-written photo
+                part.writeBytes(jpeg)
+                part.renameTo(file)
+                outbox.add("photo", JSONObject().apply {
+                    put("sosId", store.sos?.takeIf { it.optString("sosId") == sosId }?.let { serverSosId(it) } ?: sosId)
+                    put("photoId", id)
+                    put("camera", side)
+                    put("path", file.absolutePath)
+                    put("recordedAt", System.currentTimeMillis())
+                })
+            },
+            onDone = {
+                handler.post {
+                    takingPhotos = false
+                    flush()
+                }
+            },
+        )
+    }
+
+    private fun sendPhoto(item: Outbox.Item): List<Long> {
+        val b = item.body
+        val file = File(b.getString("path"))
+        if (!file.exists() || file.length() > MAX_PHOTO_BYTES) return listOf(item.id) // moved to the vault, or too big to send
+        val sosId = b.getString("sosId")
+        val bytes = file.readBytes()
+        val link = api.call("POST", "/v1/sos/$sosId/photo-upload", JSONObject().put("photoId", b.getString("photoId")).put("sizeBytes", bytes.size))
+        if (!link.ok) {
+            check(link, "photo link")
+            return listOf(item.id) // refused for good (e.g. the SOS ended long ago); the photo stays on the phone
+        }
+        val headers = HashMap<String, String>()
+        val h = link.json.getJSONObject("headers")
+        h.keys().forEach { headers[it] = h.getString(it) }
+        if (api.put(link.json.getString("uploadUrl"), headers, bytes) !in 200..299) throw StopFlush()
+        val saved = api.call("POST", "/v1/sos/$sosId/photos", JSONObject().apply {
+            put("photoId", b.getString("photoId"))
+            put("camera", b.getString("camera"))
+            put("takenAt", iso(b.getLong("recordedAt")))
+        })
+        check(saved, "photo")
+        if (saved.ok && file.exists()) File("${file.path}.sent").writeText("1")
+        return listOf(item.id)
     }
 
     private fun simFallback(sosId: String) {
@@ -240,16 +368,23 @@ class SafetyService : Service() {
         val j = store.journey ?: return
         if (store.sos != null) return // no check-ins during an SOS
         val w = watch ?: JourneyWatch(j).also { watch = it }
-        val reason = w.onPoint(fix.time, fix.latitude, fix.longitude) ?: return
+        val reason = w.onPoint(fix.time, fix.latitude, fix.longitude, if (fix.hasAccuracy()) fix.accuracy.toDouble() else 0.0) ?: return
         val now = System.currentTimeMillis()
         if (j.optLong("pausedUntil") > now) return
-        if (j.optString("pendingCheckinId").isNotEmpty()) return
+        // After its reply time an old one no longer counts, also if the phone closed the app meanwhile
+        // (the timer below is lost then, and no check-in would ever come again).
+        if (j.optString("pendingCheckinId").isNotEmpty() && j.optLong("pendingUntil") > now) return
         if (j.optJSONObject("quiet")?.optLong(reason, 0L) ?: 0L > now) return
 
         val checkinId = UUID.randomUUID().toString()
         val journeyId = j.getString("journeyId")
+        val waitMs = (j.optDouble("replyWaitMinutes", 2.0) * 60_000).toLong()
         j.put("pendingCheckinId", checkinId)
+        j.put("pendingUntil", now + waitMs)
         j.put("pendingReason", reason)
+        // Not answered in time: the guardians are told then, and the same question waits before it comes again.
+        val quiet = j.optJSONObject("quiet") ?: JSONObject().also { j.put("quiet", it) }
+        quiet.put(reason, now + waitMs + JourneyWatch.askAgainMs(j))
         store.journey = j
         outbox.add("checkin", JSONObject().apply {
             put("journeyId", journeyId)
@@ -261,7 +396,6 @@ class SafetyService : Service() {
         Alerts.checkin(this, reason, extras)
         EngineBus.emit("checkin", extras)
         // After the reply time the server alerts the guardians; stop the alarm then.
-        val waitMs = (j.optDouble("replyWaitMinutes", 2.0) * 60_000).toLong()
         handler.postDelayed({
             val cur = store.journey
             if (cur != null && cur.optString("pendingCheckinId") == checkinId) {
@@ -279,7 +413,7 @@ class SafetyService : Service() {
         val j = store.journey ?: return
         val now = System.currentTimeMillis()
         when (a.optString("answer")) {
-            "fine" -> j.getJSONObject("quiet").put(a.optString("reason"), now + 5 * 60_000L)
+            "fine" -> j.getJSONObject("quiet").put(a.optString("reason"), now + JourneyWatch.FINE_MS)
             "traffic_pause" -> j.put("pausedUntil", now + a.optInt("pauseMinutes", 10) * 60_000L)
         }
         j.remove("pendingCheckinId")
@@ -305,9 +439,11 @@ class SafetyService : Service() {
             if (dailyActive()) addDailyPoint(fix) else if (store.dailyOn) startOrStopDaily()
             return
         }
+        // The timeline shows the whole day, journeys and SOS too.
+        if (dailyActive()) addDailyPoint(fix)
         outbox.add("point", JSONObject().apply {
             put("clientPointId", UUID.randomUUID().toString())
-            sos?.let { put("sosId", it.getString("sosId")) }
+            sos?.let { put("sosId", serverSosId(it)) }
             journey?.let { put("journeyId", it.getString("journeyId")) }
             put("lat", fix.latitude)
             put("lng", fix.longitude)
@@ -331,7 +467,9 @@ class SafetyService : Service() {
         val d = store.daily
         if (!d.optBoolean("enabled", false)) return false
         if (d.optLong("pausedUntil", 0L) > System.currentTimeMillis()) return false
-        if (checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) return false
+        // "All the time" is a separate permission only from Android 10.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) return false
         val pausePct = d.optInt("batteryPausePct", 20)
         return batteryPct() >= pausePct || charging()
     }
@@ -346,13 +484,18 @@ class SafetyService : Service() {
     private fun startOrStopDaily() {
         if (needsTracking()) {
             if (trackingIntervalMs != intervalMs()) startTracking()
-            if (dailyActive()) scheduleDailyTick()
         } else {
             stopTracking()
         }
+        // Also while it waits (location not allowed all the time yet, battery low, paused): the tick
+        // checks again, so it starts by itself once nothing is in the way.
+        if (store.dailyOn) scheduleDailyTick()
     }
 
     private fun addDailyPoint(fix: Location) {
+        // An SOS or journey gives a point every few seconds; the timeline needs far fewer.
+        if ((store.sos != null || store.journey != null) && fix.time - lastDailyPointAt < DAILY_POINT_BUSY_MS) return
+        lastDailyPointAt = fix.time
         outbox.add("daily", JSONObject().apply {
             put("clientPointId", UUID.randomUUID().toString())
             put("lat", fix.latitude)
@@ -364,19 +507,24 @@ class SafetyService : Service() {
         })
         // The interval follows the activity (still / walking / vehicle) and the battery.
         if (intervalMs() != trackingIntervalMs) startTracking()
+        // Sent from here when due: the tick's clock stands still while the phone sleeps.
+        if (store.sos == null && store.journey == null) flushDaily()
     }
 
+    /** Never moves a tick that is already set: frequent changes (still / walking) must not put it off. */
     private fun scheduleDailyTick() {
-        handler.removeCallbacks(dailyTick)
+        if (dailyTickSet) return
+        dailyTickSet = true
         handler.postDelayed(dailyTick, DAILY_FLUSH_MS)
     }
 
     private val dailyTick = object : Runnable {
         override fun run() {
+            dailyTickSet = false
             flushDaily(force = true)
-            startOrStopDaily()
-            if (store.dailyOn) handler.postDelayed(this, DAILY_FLUSH_MS)
-            else stopIfIdle()
+            startOrStopDaily() // sets the next tick while it is on
+            emitState()
+            if (!store.dailyOn) stopIfIdle()
         }
     }
 
@@ -429,22 +577,92 @@ class SafetyService : Service() {
             ),
         )
         if (store.dailyOn) ActivityWatch.start(this) else ActivityWatch.stop(this)
-        // Voice SOS listens only during an active journey (not during an SOS: the recorder has the mic).
-        val wantVoice = !sosOn && journey != null && t.optBoolean("voiceOn", false) && t.optBoolean("featureVoice", true)
-        if (wantVoice && !VoiceSos.listening) {
-            goForeground(withMic = true)
-            val ok = VoiceSos.start(this, t.optString("voiceLang", "en"), t.optString("voicePhrase", ""),
-                onHeard = { handler.post { onDetected("voice", emptyMap()) } },
-                onStopped = { handler.post { voicePaused = true; updateNotification() } })
-            voicePaused = !ok
-        } else if (!wantVoice && VoiceSos.listening) {
-            VoiceSos.stop()
-            voicePaused = false
-        }
+        applyVoice()
         startOrStopDaily()
         updateNotification()
         emitState()
         stopIfIdle()
+    }
+
+    // ---- Voice SOS ----
+
+    /** During a journey, or always when the user chose that. Not during an SOS: the recorder has the mic. */
+    private fun voiceWanted(): Boolean {
+        val t = store.triggers
+        return store.sos == null && voiceOn(t) && (store.journey != null || t.optBoolean("voiceAlways", false))
+    }
+
+    private val voiceTick = Runnable {
+        val before = voicePaused
+        applyVoice()
+        if (before != voicePaused) {
+            updateNotification()
+            emitState()
+        }
+    }
+
+    /** Starts or stops listening, tries again when the microphone was lost, and warns the user. */
+    private fun applyVoice() {
+        handler.removeCallbacks(voiceTick)
+        if (!voiceWanted()) {
+            if (VoiceSos.listening && !VoiceSos.testing) VoiceSos.stop()
+            voicePaused = false
+            voiceFine()
+            return
+        }
+        if (!VoiceSos.testing) {
+            val t = store.triggers
+            val lang = t.optString("voiceLang", "en")
+            val phrase = t.optString("voicePhrase", "")
+            if (MainActivity.visible) voiceRefused = false // Android gives the microphone to an app on screen
+            val lost = VoiceSos.silent && MainActivity.visible
+            if ((!VoiceSos.listening || voiceKey != "$lang|$phrase" || lost) && !voiceRefused) startVoice(lang, phrase)
+            voicePaused = !VoiceSos.listening || VoiceSos.silent
+            if (voicePaused) voiceProblem() else voiceFine()
+        }
+        handler.postDelayed(voiceTick, VOICE_CHECK_MS)
+    }
+
+    private fun startVoice(lang: String, phrase: String) {
+        VoiceSos.stop()
+        voiceKey = "$lang|$phrase"
+        if (!goForeground(withMic = true) && VoiceSos.micAllowed(this)) {
+            // Without it the phone would "listen" to silence.
+            voiceRefused = true
+            return
+        }
+        VoiceSos.start(this, lang, phrase,
+            onHeard = { handler.post { if (voiceWanted()) onDetected("voice", emptyMap()) } },
+            onStopped = {
+                handler.post {
+                    if (!VoiceSos.testing) VoiceSos.stop()
+                    voicePaused = voiceWanted()
+                    updateNotification()
+                    emitState()
+                }
+            })
+    }
+
+    /** A call or another app has the microphone for a while: no alarm. Anything else is told once. */
+    private fun voiceProblem() {
+        val now = System.currentTimeMillis()
+        if (voicePausedSince == 0L) voicePausedSince = now
+        if (voiceWarned || MainActivity.visible) return
+        if (voiceRefused || (!microphoneBusy() && now - voicePausedSince >= VOICE_WARN_MS)) {
+            voiceWarned = true
+            Alerts.voicePaused(this)
+        }
+    }
+
+    private fun voiceFine() {
+        voicePausedSince = 0L
+        voiceWarned = false
+        Alerts.clearVoicePaused(this)
+    }
+
+    private fun microphoneBusy(): Boolean {
+        val am = getSystemService(AudioManager::class.java)
+        return am.mode != AudioManager.MODE_NORMAL || am.activeRecordingConfigurations.size > (if (VoiceSos.listening) 1 else 0)
     }
 
     /**
@@ -593,7 +811,7 @@ class SafetyService : Service() {
                 api.call("POST", "/v1/heartbeat", JSONObject().apply {
                     put("batteryPct", batteryPct())
                     put("network", network())
-                    if (sos != null && sos.optBoolean("sentToServer")) put("sosId", sos.getString("sosId"))
+                    if (sos != null && sos.optBoolean("sentToServer")) put("sosId", serverSosId(sos))
                     journey?.let { put("journeyId", it.getString("journeyId")) }
                 })
             } catch (e: IOException) {
@@ -675,7 +893,15 @@ class SafetyService : Service() {
             val reached = stored?.optJSONArray("simSmsSentTo")
             if (reached != null && reached.length() > 0) put("simSmsSentTo", reached)
         }
-        check(api.call("POST", "/v1/sos", body), "SOS start")
+        val reply = api.call("POST", "/v1/sos", body)
+        check(reply, "SOS start")
+        val serverId = if (reply.ok) reply.json.optString("id") else ""
+        if (serverId.isNotEmpty() && serverId != sosId) {
+            stored?.put("serverSosId", serverId)
+            // Points, recordings, photos and "I'm safe" already waiting were saved with our own id.
+            (outbox.peekOrdered(10_000) + outbox.peekClips(1_000)).filter { it.body.optString("sosId") == sosId && it.id != item.id }
+                .forEach { outbox.update(it.id, it.body.put("sosId", serverId)) }
+        }
         if (stored != null) {
             stored.put("sentToServer", true)
             store.sos = stored
@@ -687,26 +913,71 @@ class SafetyService : Service() {
     private fun sendPoints(points: List<Outbox.Item>): List<Long> {
         val arr = JSONArray()
         points.forEach { arr.put(it.body) }
-        check(api.call("POST", "/v1/locations", JSONObject().put("points", arr)), "locations")
+        val reply = api.call("POST", "/v1/locations", JSONObject().put("points", arr))
+        if (reply.code == 409) endIfEndedOnServer()
+        check(reply, "locations")
         return points.map { it.id }
     }
 
     /**
-     * Uploads waiting audio clips. A clip that fails waits longer each time (30 s … 10 min) and is
+     * The server takes no more points because this SOS has ended there (stopped from History or from
+     * another phone): stop here too, or the phone records on and says "SOS is active" forever.
+     */
+    private fun endIfEndedOnServer() {
+        val sos = store.sos ?: return
+        if (!sos.optBoolean("sentToServer")) return
+        val reply = api.call("GET", "/v1/sos/${serverSosId(sos)}")
+        if (reply.ok && reply.json.optString("status") == "ended") {
+            Log.i(TAG, "This SOS has ended on the server: stopping here")
+            endSos(sos.optString("sosId"))
+        }
+    }
+
+    /**
+     * Uploads waiting audio clips and SOS photos. One that fails waits longer each time (30 s … 10 min) and is
      * given up after a day; it stays on the phone either way. Never stops the other sending.
      */
     private fun flushClips() {
+        if (uploading) return
         val now = System.currentTimeMillis()
-        for (item in outbox.peekClips()) {
-            val b = item.body
-            if (b.optLong("nextTryAt") > now) continue
+        // Only what is due: waiting ones (or another account's) must not hold up newer ones.
+        val due = outbox.peekClips().filter {
+            val owner = it.body.optString("owner")
+            val ours = owner.isEmpty() || owner == store.userId
+            it.body.optLong("nextTryAt") <= now && (ours || now - it.body.optLong("recordedAt", now) > CLIP_GIVE_UP_MS)
+        }
+        if (due.isEmpty()) return
+        uploading = true
+        uploadHandler.post {
             try {
-                outbox.remove(sendClip(item))
-                LocalClips.setUploaded(this, b.getString("clipId"), true)
+                upload(due.take(CLIPS_AT_ONCE))
+            } catch (e: Exception) {
+                Log.e(TAG, "Uploads failed", e)
+            } finally {
+                handler.post {
+                    uploading = false
+                    emitState()
+                    stopIfIdle() // it waited for these
+                }
+            }
+        }
+    }
+
+    private fun upload(items: List<Outbox.Item>) {
+        for (item in items) {
+            val now = System.currentTimeMillis()
+            val b = item.body
+            try {
+                if (item.kind == "photo") {
+                    outbox.remove(sendPhoto(item))
+                } else {
+                    outbox.remove(sendClip(item))
+                    clips.setUploaded(clips.locate(b.getString("path")), true)
+                }
             } catch (e: Exception) {
                 val tries = b.optInt("tries") + 1
                 if (now - b.optLong("recordedAt", now) > CLIP_GIVE_UP_MS) {
-                    Log.w(TAG, "Clip ${b.optString("clipId")} not uploaded after a day; kept on the phone only")
+                    Log.w(TAG, "${item.kind} ${b.optString("clipId")}${b.optString("photoId")} not uploaded after a day; kept on the phone only")
                     outbox.remove(listOf(item.id))
                 } else {
                     val wait = (30_000L shl (tries - 1).coerceAtMost(5)).coerceAtMost(600_000L)
@@ -718,7 +989,10 @@ class SafetyService : Service() {
 
     private fun sendClip(item: Outbox.Item): List<Long> {
         val b = item.body
-        val file = File(b.getString("path"))
+        // Never sent from another account.
+        val owner = b.optString("owner")
+        if (owner.isNotEmpty() && owner != store.userId) throw StopFlush()
+        val file = clips.locate(b.getString("path"))
         if (!file.exists()) return listOf(item.id)
         val sosId = b.getString("sosId")
         val bytes = file.readBytes()
@@ -759,7 +1033,7 @@ class SafetyService : Service() {
 
     private fun emitState() {
         val sos = store.sos
-        val clips = if (sos != null) LocalClips.list(this, sos.optString("sosId")) else emptyList()
+        val sosClips = if (sos != null) clips.list(store.clipOwner, sos.optString("sosId")) else emptyList()
         val journey = store.journey
         val fix = lastFix
         val reached = sos?.optJSONArray("simSmsSentTo")
@@ -782,12 +1056,13 @@ class SafetyService : Service() {
             "batteryPct" to batteryPct(),
             "online" to online,
             "queued" to outbox.countOrdered(),
+            "sosStartedAt" to sos?.optLong("startedAt"),
             "recording" to audio.recording,
             "audioOff" to (sos != null && !audio.allowed()),
             "audioError" to (if (sos != null && !audio.recording) audio.lastError else null),
             // How much was recorded in this SOS: saved clips + the clip being recorded now.
-            "audioClips" to clips.size,
-            "audioSavedSeconds" to clips.sumOf { it.optInt("seconds") },
+            "audioClips" to sosClips.size,
+            "audioSavedSeconds" to sosClips.sumOf { it.optInt("seconds") },
             "audioClipSince" to (if (sos != null) audio.currentSince else 0L),
             "locationOff" to locationOff,
             // Phase 2
@@ -800,7 +1075,8 @@ class SafetyService : Service() {
         ))
     }
 
-    private fun goForeground(withMic: Boolean = false) {
+    /** Answers true when the service may use the microphone now. */
+    private fun goForeground(withMic: Boolean = false): Boolean {
         val journeyButton = store.journey != null && store.sos == null && store.triggers.optBoolean("journeySosButton", true)
         val n = Alerts.service(this, notificationText(), journeySosButton = journeyButton)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -810,17 +1086,40 @@ class SafetyService : Service() {
             // fall detection alone run as a special-use service (Android 14+).
             val locationWork = store.sos != null || store.journey != null || store.dailyOn || outbox.countOrdered() > 0
             var type = if (locationWork && locationAllowed) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-            val micWanted = store.sos != null || withMic || VoiceSos.listening
+            val micWanted = store.sos != null || withMic || VoiceSos.listening || (voiceWanted() && !voiceRefused)
+            val withoutMic = type
             if (micWanted && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
+            val mic = type != withoutMic
             if (type == 0) {
                 type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             }
+            // SOS photos with the screen off. Android gives the camera only to a service started while
+            // the app is on screen; when it refuses, everything else must still start without it.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && store.sos != null && photosOn()) {
+                try {
+                    startForeground(Alerts.ID_SERVICE, n, type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+                    return mic
+                } catch (e: Exception) {
+                    Log.w(TAG, "No camera in the background for this SOS", e)
+                }
+            }
             try {
                 startForeground(Alerts.ID_SERVICE, n, type)
+                return mic
             } catch (e: Exception) {
+                // Only the microphone refused: location must go on without it.
+                if (mic && withoutMic != 0) {
+                    try {
+                        startForeground(Alerts.ID_SERVICE, n, withoutMic)
+                        Log.w(TAG, "No microphone in the background", e)
+                        return false
+                    } catch (e2: Exception) {
+                        Log.w(TAG, "Location refused too", e2)
+                    }
+                }
                 // e.g. started in the background while Android does not allow that type: try the
                 // special-use type, and never let the safety service crash.
                 Log.e(TAG, "startForeground with type $type failed", e)
@@ -833,15 +1132,27 @@ class SafetyService : Service() {
                 } catch (e2: Exception) {
                     Log.e(TAG, "startForeground failed", e2)
                 }
+                return false
             }
         } else {
             startForeground(Alerts.ID_SERVICE, n)
+            return true
         }
     }
 
-    private fun updateNotification() = goForeground()
+    private fun updateNotification() {
+        goForeground()
+    }
 
-    private fun notificationText(): String = when {
+    /** The user always sees when the microphone is on (or should be, but is not). */
+    private fun notificationText(): String {
+        if (store.sos != null || store.journey != null || !voiceWanted()) return workText()
+        val voice = if (voicePaused) "Voice SOS paused" else "Voice SOS is listening"
+        val work = workText()
+        return if (work == PROTECTION_ON) voice else "$work · $voice"
+    }
+
+    private fun workText(): String = when {
         store.sos != null && store.sos!!.optBoolean("sentToServer") -> "SOS active — your guardians can see your location"
         store.sos != null -> "SOS active — sending…"
         store.journey != null && voicePaused && store.triggers.optBoolean("voiceOn") -> "Journey on — Voice SOS paused"
@@ -849,15 +1160,17 @@ class SafetyService : Service() {
         outbox.countOrdered() > 0 -> "Sending saved updates…"
         store.dailyOn && !dailyActive() -> "Full-day location paused"
         store.dailyOn -> "Location on all day — only you can see it"
-        else -> "Protection on"
+        else -> PROTECTION_ON
     }
 
     private fun resume() {
         // After a restart of the service or the phone: carry on with what was running.
-        store.journey?.let { watch = JourneyWatch(it) }
+        // Only if it is not running already: a new one starts counting the "stopped" minutes again.
+        if (watch == null) store.journey?.let { watch = JourneyWatch(it) }
         if (store.sos != null) {
             acquireWakeLock()
             if (batteryPct() >= 5) audio.start()
+            schedulePhotos()
         }
         if (store.sos != null || store.journey != null) {
             startTracking()
@@ -869,14 +1182,14 @@ class SafetyService : Service() {
         applyConfig()
     }
 
-    /** Runs in the background for full-day location, "Always on" shake or fall detection too. */
+    /** Runs in the background for full-day location, "Always" shake or voice, or fall detection too. */
     private fun keepRunning(): Boolean {
         val t = store.triggers
-        return store.dailyOn || t.optString("shakeMode") == "always" || t.optBoolean("fallOn", false)
+        return store.dailyOn || t.optString("shakeMode") == "always" || t.optBoolean("fallOn", false) || voiceAlways(t)
     }
 
     private fun stopIfIdle() {
-        if (store.sos == null && store.journey == null && outbox.countOrdered() == 0 && !keepRunning()) {
+        if (store.sos == null && store.journey == null && outbox.countOrdered() == 0 && !uploading && !keepRunning()) {
             stopTracking()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -898,6 +1211,12 @@ class SafetyService : Service() {
 
     companion object {
         private const val TAG = "SafetyEngine"
+        private const val PROTECTION_ON = "Protection on"
+        private const val VOICE_CHECK_MS = 20_000L
+        private const val VOICE_WARN_MS = 60_000L
+
+        private fun voiceOn(t: JSONObject) = t.optBoolean("voiceOn", false) && t.optBoolean("featureVoice", true)
+        private fun voiceAlways(t: JSONObject) = voiceOn(t) && t.optBoolean("voiceAlways", false)
 
         /** True while the service is alive: lets the app tell it to re-check (and stop) after a setting changed. */
         @Volatile
@@ -905,16 +1224,22 @@ class SafetyService : Service() {
         const val ACTION_START_SOS = "sarthi.START_SOS"
         const val ACTION_END_SOS = "sarthi.END_SOS"
         const val ACTION_CANCEL_COUNTDOWN = "sarthi.CANCEL_COUNTDOWN"
+        const val ACTION_SOS_PHOTOS = "sarthi.SOS_PHOTOS"
         const val ACTION_START_JOURNEY = "sarthi.START_JOURNEY"
         const val ACTION_STOP_JOURNEY = "sarthi.STOP_JOURNEY"
         const val ACTION_CHECKIN_ANSWER = "sarthi.CHECKIN_ANSWER"
         const val ACTION_RESUME = "sarthi.RESUME"
         const val ACTION_CONFIG = "sarthi.CONFIG"
         const val ACTION_ACTIVITY = "sarthi.ACTIVITY"
+        const val ACTION_DAILY_SEND = "sarthi.DAILY_SEND"
+        private const val DAILY_POINT_BUSY_MS = 30_000L
         private const val DAILY_FLUSH_MS = 3 * 60_000L
         private const val FLUSH_MS = 5_000L
         private const val HEARTBEAT_MS = 45_000L
+        private const val PHOTO_EVERY_MS = 60_000L
+        private const val MAX_PHOTO_BYTES = 1024 * 1024L
         private const val CLIP_GIVE_UP_MS = 24 * 3600_000L
+        private const val CLIPS_AT_ONCE = 20
 
         private val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
@@ -927,11 +1252,17 @@ class SafetyService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
         }
 
+        /** Voice SOS is on but not hearing anything. */
+        fun voiceLost(context: Context): Boolean {
+            val s = Store(context)
+            return voiceOn(s.triggers) && s.sos == null && !VoiceSos.testing && (!VoiceSos.listening || VoiceSos.silent)
+        }
+
         fun hasWork(context: Context): Boolean {
             val s = Store(context)
             val t = s.triggers
             return s.sos != null || s.journey != null || s.dailyOn ||
-                t.optString("shakeMode") == "always" || t.optBoolean("fallOn", false)
+                t.optString("shakeMode") == "always" || t.optBoolean("fallOn", false) || voiceAlways(t)
         }
     }
 }

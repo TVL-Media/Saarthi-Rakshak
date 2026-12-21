@@ -7,6 +7,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/format.dart';
 import '../sos/recordings_screen.dart';
+import '../sos/sos_photos.dart';
 
 String historyTitle(HistoryItem i) {
   if (i.type == 'journey') return 'Journey to ${i.destinationLabel ?? 'destination'}';
@@ -136,7 +137,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   for (final (n, i) in _items.indexed) ...[
                     if (n > 0) const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
                     InkWell(
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HistoryDetailScreen(item: i))),
+                      onTap: () async {
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => HistoryDetailScreen(item: i)));
+                        // It may have been stopped on that screen.
+                        if (mounted && i.type == 'sos' && i.status == 'active') await _reload();
+                      },
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
                         child: Row(children: [
@@ -216,6 +221,7 @@ class HistoryDetailScreen extends StatefulWidget {
 class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
   HistoryDetail? _detail;
   String? _playing;
+  bool _stopping = false;
 
   @override
   void initState() {
@@ -238,6 +244,22 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
       if (mounted) setState(() => _detail = d);
     } catch (e) {
       if (mounted) showError(context, e);
+    }
+  }
+
+  /// Stops an SOS that is still active, also when this phone is no longer running it.
+  Future<void> _safe() async {
+    final ok = await confirm(context, 'Are you safe?', 'Your guardians will get “I am safe”, and sharing stops.', yes: 'I’m safe');
+    if (!ok || !mounted) return;
+    setState(() => _stopping = true);
+    try {
+      await AppScope.read(context).stopSos(widget.item.id);
+      if (mounted) showInfo(context, 'SOS stopped.');
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _stopping = false);
     }
   }
 
@@ -292,6 +314,15 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                     ),
                   ]),
                 ),
+                if (d.item.type == 'sos' && d.item.status == 'active') ...[
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    key: const Key('stop-sos'),
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.green),
+                    onPressed: _stopping ? null : _safe,
+                    child: Text(_stopping ? 'Stopping…' : 'I’m safe — stop this SOS'),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 if (d.timeline.isNotEmpty)
                   AppCard(
@@ -352,6 +383,15 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                     icon: const Icon(Icons.headphones, color: AppColors.red),
                     label: const Text('Recordings on this phone'),
                   ),
+                  const SizedBox(height: 16),
+                  SosPhotos(sosId: d.item.id, active: false),
+                  if (d.item.status != 'active' && AppScope.of(context).feature('vault'))
+                    OutlinedButton.icon(
+                      key: const Key('sos-to-vault'),
+                      onPressed: () => saveSosToVault(context, d.item.id, d.item.startedAt),
+                      icon: const Icon(Icons.lock_outline),
+                      label: const Text('Save photos and recording to Mere Saboot'),
+                    ),
                 ],
                 if (d.clips.isNotEmpty) ...[
                   const SizedBox(height: 20),

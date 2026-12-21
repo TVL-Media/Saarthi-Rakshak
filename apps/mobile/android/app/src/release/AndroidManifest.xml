@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Google Play allows a VPN service only in apps whose main purpose is a VPN, so the
+         Play (release) build leaves out "Website protection" (WebFilterService). Debug builds
+         keep it; the app hides the option when the service is not in the installed build. -->
+    <application>
+        <service
+            android:name=".family.WebFilterService"
+            tools:node="remove" />
+    </application>
+</manifest>

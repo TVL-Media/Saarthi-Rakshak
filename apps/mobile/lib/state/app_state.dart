@@ -38,6 +38,10 @@ class AppState extends ChangeNotifier {
   Stage stage = Stage.loading;
   Me? me;
   List<Guardian> guardians = const [];
+
+  /// People who asked this user to be their guardian and wait for an answer. Read from the server
+  /// each time the app opens, so a missed notification or link never loses one.
+  List<GuardianRequest> guardianRequests = const [];
   EngineState engineState = EngineState.idle;
   StreamSubscription<EngineEvent>? _events;
 
@@ -258,7 +262,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
     await _loadNotices();
     try {
-      await engine.setSession(api.baseUrl, token, m.firstName.isEmpty ? 'Someone' : m.firstName).timeout(const Duration(seconds: 5));
+      await engine.setSession(api.baseUrl, token, m.firstName.isEmpty ? 'Someone' : m.firstName, userId: m.id).timeout(const Duration(seconds: 5));
     } catch (e) {
       // The engine keeps its last session; a failure here must never block the app from opening.
       debugPrint('Engine session not updated: $e');
@@ -287,6 +291,9 @@ class AppState extends ChangeNotifier {
   String voicePhrase = '';
   String voiceLang = 'en';
 
+  /// Voice SOS listens all the time, not only during journeys. Off unless the user turned it on.
+  bool voiceAlways = false;
+
   /// Goes up when a voice-model download makes progress (0–100).
   final ValueNotifier<int> voiceDownload = ValueNotifier(0);
 
@@ -301,6 +308,7 @@ class AppState extends ChangeNotifier {
   bool feature4(String name) => (me?.rules['feature.$name'] ?? 0) >= 1;
 
   String get _voiceKey => 'voice_${me?.id ?? ''}';
+  String get _voiceAlwaysKey => 'voice_always_${me?.id ?? ''}';
 
   /// Loads the Phase 2 settings and hands them to the safety engine (it keeps them across restarts).
   Future<void> syncPhase2() async {
@@ -311,23 +319,39 @@ class AppState extends ChangeNotifier {
         voicePhrase = v[0];
         voiceLang = v[1];
       }
+      voiceAlways = prefs.getBool(_voiceAlwaysKey) ?? false;
       triggers = await api.sosTriggers();
-      daily = await api.dailyTracking();
+      _triggersKnown = true;
     } catch (_) {
       // Offline or an older server: the engine keeps what it had.
+    }
+    try {
+      daily = await api.dailyTracking();
+      dailyKnown = true;
+    } catch (_) {
+      // The same.
     }
     await _configureEngine();
     notifyListeners();
   }
+
+  /// False until the server answered (or the user changed it here): the defaults are not the user's
+  /// settings and must never reach the engine, or a slow server would switch everything off.
+  bool _triggersKnown = false;
+  bool dailyKnown = false;
+
+  /// Tells the engine to check again, e.g. after location was allowed in the phone's settings.
+  Future<void> recheckDaily() => dailyKnown ? _configureEngine() : syncPhase2();
 
   Future<void> _configureEngine() async {
     final rules = me?.rules ?? const {};
     num rule(String k, num d) => rules[k] ?? d;
     try {
       await engine.configure(
-        triggers: {
+        triggers: !_triggersKnown ? null : {
           ...triggers.toJson(),
           'voiceOn': triggers.voiceOn && voicePhrase.isNotEmpty,
+          'voiceAlways': voiceAlways,
           'voicePhrase': voicePhrase,
           'voiceLang': voiceLang,
           'shakeG': rule('detection.shake_g_x10', 25) / 10,
@@ -340,8 +364,10 @@ class AppState extends ChangeNotifier {
           'featureVoice': feature('voice'),
           'featureCrash': feature('crash'),
           'featureFall': feature('fall'),
+          'featurePhotos': feature('photos'),
+          'photoPairsMax': rule('sos.photo_pairs_max', 3),
         },
-        daily: {
+        daily: !dailyKnown ? null : {
           'enabled': daily.enabled && feature('daily_location'),
           'pausedUntil': daily.pausedUntil?.millisecondsSinceEpoch ?? 0,
           'batteryPausePct': rule('daily.battery_pause_pct', 20),
@@ -363,6 +389,8 @@ class AppState extends ChangeNotifier {
     final before = triggers;
     final n = ++_triggerChanges;
     triggers = SosTriggerSettings.fromJson({...triggers.toJson(), ...change});
+    final known = _triggersKnown;
+    _triggersKnown = true;
     notifyListeners();
     unawaited(_configureEngine());
     final done = _saving.then((_) => api.saveSosTriggers(change));
@@ -373,7 +401,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       if (n == _triggerChanges) {
         triggers = before;
-        unawaited(_configureEngine());
+        unawaited(_configureEngine().whenComplete(() => _triggersKnown = known));
       }
       notifyListeners();
       rethrow;
@@ -390,9 +418,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// "Only during journeys" or "Always": kept on this phone, like the phrase.
+  Future<void> saveVoiceAlways(bool on) async {
+    voiceAlways = on;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_voiceAlwaysKey, on);
+    // The engine takes it together with the other trigger settings: load them if they are not here yet.
+    await (_triggersKnown ? _configureEngine() : syncPhase2());
+  }
+
   /// Same as [saveTriggers]: the switch moves at once, the server is told right after.
   Future<void> saveDaily(Map<String, Object?> change) async {
     final before = daily;
+    final known = dailyKnown;
+    dailyKnown = true;
     final n = ++_dailyChanges;
     daily = DailyTracking(
       enabled: change.containsKey('enabled') ? change['enabled']! as bool : daily.enabled,
@@ -412,7 +452,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       if (n == _dailyChanges) {
         daily = before;
-        unawaited(_configureEngine());
+        unawaited(_configureEngine().whenComplete(() => dailyKnown = known));
       }
       notifyListeners();
       rethrow;
@@ -427,7 +467,7 @@ class AppState extends ChangeNotifier {
     if (name == null || name.isEmpty || (me?.name ?? '').trim().isNotEmpty) return;
     try {
       me = await api.updateProfile(name: name);
-      await engine.setSession(api.baseUrl, api.token!, me!.firstName);
+      await engine.setSession(api.baseUrl, api.token!, me!.firstName, userId: me!.id);
     } on ApiException {
       // The profile step asks for the name instead.
     }
@@ -454,7 +494,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> profileSaved(Me updated) async {
     me = updated;
-    await engine.setSession(api.baseUrl, api.token!, updated.firstName);
+    await engine.setSession(api.baseUrl, api.token!, updated.firstName, userId: updated.id);
     if (stage == Stage.profile) stage = await _stageFor(updated);
     notifyListeners();
   }
@@ -479,7 +519,33 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshGuardianRequests() async {
+    final user = me?.id;
+    if (user == null) return;
+    try {
+      final found = await api.guardianRequests();
+      if (me?.id != user) return; // logged out meanwhile
+      guardianRequests = found;
+      notifyListeners();
+    } catch (_) {
+      // Offline, or an older server without this: keep what is shown.
+    }
+  }
+
+  Future<void> answerGuardianRequest(GuardianRequest r, {required bool accept}) async {
+    try {
+      await api.answerGuardianRequest(r.id, accept: accept);
+    } on ApiException catch (e) {
+      // Already answered with the link, or taken back: it must not stay on the screen.
+      if (e.code == 'not_found') await refreshGuardianRequests();
+      rethrow;
+    }
+    guardianRequests = guardianRequests.where((o) => o.id != r.id).toList();
+    notifyListeners();
+  }
+
   Future<void> refreshGuardians({bool quiet = false}) async {
+    unawaited(refreshGuardianRequests());
     try {
       guardians = await api.guardians();
       await engine.cacheGuardians(guardians);
@@ -541,10 +607,10 @@ class AppState extends ChangeNotifier {
   Future<void> accountDeleted() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
-    await _endLocally(toWelcome: true);
+    await _endLocally(accountDeleted: true);
   }
 
-  Future<void> _endLocally({bool toWelcome = false}) async {
+  Future<void> _endLocally({bool accountDeleted = false}) async {
     await _storage.delete(key: _tokenKey);
     // The photo is private: the next person to log in on this phone must not see it.
     if (me != null) {
@@ -558,15 +624,21 @@ class AppState extends ChangeNotifier {
     noticesSeenAt = null;
     triggers = SosTriggerSettings();
     daily = DailyTracking.off;
+    _triggersKnown = false;
+    dailyKnown = false;
     voicePhrase = '';
+    voiceAlways = false;
     vault.lock();
     api.token = null;
     me = null;
     guardians = const [];
+    guardianRequests = const [];
+    openSos = null;
+    stoppingSosId = null;
     try {
-      await engine.clearSession();
+      await engine.clearSession(accountDeleted: accountDeleted);
     } catch (_) {}
-    stage = toWelcome ? Stage.welcome : Stage.login;
+    stage = accountDeleted ? Stage.welcome : Stage.login;
     notifyListeners();
   }
 
@@ -576,7 +648,10 @@ class AppState extends ChangeNotifier {
   void _onEngineEvent(EngineEvent e) {
     switch (e.type) {
       case 'state':
+        final before = engineState.sosId;
         engineState = EngineState(e.data);
+        if (before != null && engineState.sosId == null) openSos = null; // just ended here
+        if (engineState.sosId != stoppingSosId) stoppingSosId = null;
         notifyListeners();
       case 'checkin':
         checkinAlert.value = e.data;
@@ -617,6 +692,66 @@ class AppState extends ChangeNotifier {
       final action = await engine.takeLaunchAction();
       if (action != null) launchAction.value = action;
     } catch (_) {}
+  }
+
+  /// An SOS the server still has as active although this phone is not running one (for example after
+  /// the app was installed again). Home shows it, so it can be stopped.
+  Sos? openSos;
+
+  Future<void> checkOpenSos() async {
+    final token = api.token;
+    try {
+      final found = await api.activeSos();
+      if (api.token != token) return; // logged out meanwhile
+      openSos = found;
+      notifyListeners();
+      // This phone runs an SOS the server does not have as active: did it end there?
+      final running = engineState.sosId;
+      if (running != null && running != found?.id && engineState.sosSentToServer) {
+        await endIfEndedOnServer(await api.sos(running));
+      }
+    } catch (_) {
+      // Offline: asked again the next time Home loads.
+    }
+  }
+
+  /// The SOS the user just stopped, until the engine has stopped it (it may be busy for a moment).
+  String? stoppingSosId;
+
+  /// "I'm safe" for the SOS this phone is running.
+  Future<void> endRunningSos(String sosId) async {
+    stoppingSosId = sosId;
+    notifyListeners();
+    try {
+      await engine.endSos(sosId);
+    } catch (_) {
+      stoppingSosId = null;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// [sos] (from the server) has ended, e.g. stopped from History or another phone, but this phone
+  /// still runs it: it stops here too. Only the user can end an SOS, so nothing is lost.
+  Future<void> endIfEndedOnServer(Sos sos) async {
+    if (sos.status != 'ended' || engineState.sosId != sos.id) return;
+    await endRunningSos(sos.id);
+  }
+
+  /// "I'm safe" for any SOS of this user, also one this phone is not running. The engine ends what it
+  /// is running (works offline); the server is told directly as well (safe to repeat). Throws when
+  /// only the server could end it and did not.
+  Future<void> stopSos(String sosId) async {
+    await _refreshEngineState();
+    final running = engineState.sosId;
+    if (running != null) await endRunningSos(running);
+    try {
+      await api.endSos(sosId);
+    } catch (_) {
+      if (running != sosId) rethrow;
+    }
+    if (openSos?.id == sosId) openSos = null;
+    notifyListeners();
   }
 
   String newId() => _uuid.v4();
