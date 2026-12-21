@@ -83,6 +83,12 @@ class ApiClient {
       throw ApiException(0, 'offline', 'No internet connection. Please try again.');
     }
 
+    // Logged out (and maybe in as someone else) while this was on its way: the answer belongs to
+    // the old account and must never show in, or be saved for, the new one.
+    if (sentToken != null && token != sentToken) {
+      throw ApiException(0, 'session_changed', 'You logged out. Please try again.');
+    }
+
     if (res.statusCode == 204) return null;
     dynamic json;
     try {
