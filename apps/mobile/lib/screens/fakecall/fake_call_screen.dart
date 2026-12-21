@@ -129,7 +129,9 @@ Future<void> openFakeCall(BuildContext context, String caller, {bool answered = 
       builder: (_) => IncomingCallScreen(caller: caller, answered: answered),
     ));
 
-/// Full-screen ringing call; Answer shows a call in progress.
+/// Full-screen ringing call that looks like the phone's own call screen. Answer shows a call in
+/// progress with the usual buttons (mute, keypad, speaker, hold): they only change on screen,
+/// as there is no real call.
 class IncomingCallScreen extends StatefulWidget {
   const IncomingCallScreen({super.key, required this.caller, this.answered = false});
   final String caller;
@@ -145,6 +147,11 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
   bool _answered = false;
   int _seconds = 0;
   Timer? _timer;
+  bool _mute = false;
+  bool _speaker = false;
+  bool _hold = false;
+  bool _keypad = false;
+  String _typed = '';
 
   /// Kept from the start: while the screen closes it can no longer look the engine up, and the
   /// ringtone must always stop (Decline, End, Back or swipe).
@@ -182,51 +189,243 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     Navigator.pop(context);
   }
 
+  String get _time => '${(_seconds ~/ 60).toString().padLeft(2, '0')}:${(_seconds % 60).toString().padLeft(2, '0')}';
+
   @override
   Widget build(BuildContext context) {
-    final time = '${(_seconds ~/ 60).toString().padLeft(2, '0')}:${(_seconds % 60).toString().padLeft(2, '0')}';
     return Scaffold(
-      backgroundColor: const Color(0xFF0E1116),
-      body: SafeArea(
-        child: Column(children: [
-          const SizedBox(height: 60),
-          Initials(widget.caller, size: 110),
-          const SizedBox(height: 18),
-          Text(widget.caller, style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          Text(_answered ? time : 'Mobile · Incoming call', style: const TextStyle(color: Colors.white70, fontSize: 17)),
-          const Spacer(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(48, 0, 48, 48),
-            child: Row(
-              mainAxisAlignment: _answered ? MainAxisAlignment.center : MainAxisAlignment.spaceBetween,
-              children: [
-                _CallButton(color: AppColors.red, icon: Icons.call_end, label: _answered ? 'End' : 'Decline', onTap: _hangUp),
-                if (!_answered) _CallButton(color: const Color(0xFF22C55E), icon: Icons.call, label: 'Answer', onTap: _answer),
-              ],
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF26364A), Color(0xFF141C27), Color(0xFF0B0F15)],
+          ),
+        ),
+        // Fills the screen; scrolls only on a very short screen instead of cutting buttons off.
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: IntrinsicHeight(child: _answered ? _inCall() : _ringing()),
+              ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _caller({required String line, double avatar = 116}) => Column(children: [
+        _Avatar(widget.caller, size: avatar),
+        const SizedBox(height: 20),
+        Text(widget.caller,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w400, letterSpacing: 0.2)),
+        const SizedBox(height: 8),
+        Text(line, style: const TextStyle(color: Color(0xFFB8C2CF), fontSize: 16, letterSpacing: 0.3)),
+      ]);
+
+  Widget _ringing() => Column(children: [
+        const SizedBox(height: 28),
+        const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.phone_in_talk, color: Color(0xFFB8C2CF), size: 16),
+          SizedBox(width: 6),
+          Text('Incoming call', style: TextStyle(color: Color(0xFFB8C2CF), fontSize: 15, letterSpacing: 0.4)),
+        ]),
+        const SizedBox(height: 48),
+        _caller(line: 'Mobile'),
+        const Spacer(),
+        // Quiet extras the phone's own screen has: they do nothing here.
+        const Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          _Extra(icon: Icons.alarm, label: 'Remind me'),
+          _Extra(icon: Icons.message_outlined, label: 'Message'),
+        ]),
+        const SizedBox(height: 40),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(44, 0, 44, 52),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            _RoundButton(color: const Color(0xFFE5393F), icon: Icons.call_end, label: 'Decline', onTap: _hangUp),
+            _RoundButton(color: const Color(0xFF1FB35A), icon: Icons.call, label: 'Answer', onTap: _answer),
+          ]),
+        ),
+      ]);
+
+  Widget _inCall() => Column(children: [
+        const SizedBox(height: 40),
+        _caller(line: _hold ? 'On hold' : _time, avatar: _keypad ? 64 : 104),
+        if (!_keypad) ...[
+          const SizedBox(height: 6),
+          const Text('Mobile', style: TextStyle(color: Color(0xFF8C97A5), fontSize: 14)),
+        ],
+        const Spacer(),
+        if (_keypad) _dialPad() else _controls(),
+        const SizedBox(height: 28),
+        Stack(alignment: Alignment.center, children: [
+          const SizedBox(width: double.infinity, height: 72),
+          _RoundButton(key: const Key('end-call'), color: const Color(0xFFE5393F), icon: Icons.call_end, onTap: _hangUp),
+          if (_keypad)
+            Positioned(
+              right: 40,
+              child: TextButton(
+                onPressed: () => setState(() => _keypad = false),
+                child: const Text('Hide', style: TextStyle(color: Colors.white, fontSize: 16)),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 44),
+      ]);
+
+  Widget _controls() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            _Toggle(icon: _mute ? Icons.mic_off : Icons.mic_none, label: 'Mute', on: _mute, onTap: () => setState(() => _mute = !_mute)),
+            _Toggle(icon: Icons.dialpad, label: 'Keypad', onTap: () => setState(() => _keypad = true)),
+            _Toggle(
+                icon: _speaker ? Icons.volume_up : Icons.volume_up_outlined,
+                label: 'Speaker',
+                on: _speaker,
+                onTap: () => setState(() => _speaker = !_speaker)),
+          ]),
+          const SizedBox(height: 26),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            const _Toggle(icon: Icons.person_add_alt_1_outlined, label: 'Add call'),
+            const _Toggle(icon: Icons.videocam_outlined, label: 'Video call'),
+            _Toggle(icon: Icons.pause, label: 'Hold', on: _hold, onTap: () => setState(() => _hold = !_hold)),
+          ]),
+        ]),
+      );
+
+  Widget _dialPad() {
+    const keys = [
+      ('1', ''), ('2', 'ABC'), ('3', 'DEF'),
+      ('4', 'GHI'), ('5', 'JKL'), ('6', 'MNO'),
+      ('7', 'PQRS'), ('8', 'TUV'), ('9', 'WXYZ'),
+      ('*', ''), ('0', '+'), ('#', ''),
+    ];
+    return Column(children: [
+      SizedBox(
+        height: 40,
+        child: Text(_typed, key: const Key('typed'), style: const TextStyle(color: Colors.white, fontSize: 30, letterSpacing: 2)),
+      ),
+      const SizedBox(height: 8),
+      for (var r = 0; r < 4; r++)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 44, vertical: 4),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            for (final (digit, letters) in keys.sublist(r * 3, r * 3 + 3))
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() => _typed = (_typed + digit).length > 16 ? _typed : _typed + digit),
+                child: SizedBox(
+                  width: 76,
+                  height: 64,
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(digit, style: const TextStyle(color: Colors.white, fontSize: 30)),
+                    if (letters.isNotEmpty)
+                      Text(letters, style: const TextStyle(color: Color(0xFF8C97A5), fontSize: 11, letterSpacing: 1.5)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+    ]);
+  }
+}
+
+/// The caller's first letter on a coloured circle, like a contact without a photo.
+class _Avatar extends StatelessWidget {
+  const _Avatar(this.name, {required this.size});
+  final String name;
+  final double size;
+
+  static const _colors = [Color(0xFF5B7FBF), Color(0xFF3E9E8F), Color(0xFFB86B3E), Color(0xFF8A62B8), Color(0xFFC25478)];
+
+  @override
+  Widget build(BuildContext context) {
+    final letter = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: _colors[name.trim().length % _colors.length], shape: BoxShape.circle),
+      child: Text(letter, style: TextStyle(color: Colors.white, fontSize: size * 0.42, fontWeight: FontWeight.w500)),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({super.key, required this.color, required this.icon, required this.onTap, this.label});
+  final Color color;
+  final IconData icon;
+  final String? label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Material(
+          color: color,
+          shape: const CircleBorder(),
+          elevation: 4,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            child: SizedBox(width: 72, height: 72, child: Icon(icon, color: Colors.white, size: 32)),
+          ),
+        ),
+        if (label != null) ...[
+          const SizedBox(height: 10),
+          Text(label!, style: const TextStyle(color: Colors.white, fontSize: 15)),
+        ],
+      ]);
+}
+
+/// A round in-call button (Mute, Speaker…): white when on. Without [onTap] it is greyed out.
+class _Toggle extends StatelessWidget {
+  const _Toggle({required this.icon, required this.label, this.on = false, this.onTap});
+  final IconData icon;
+  final String label;
+  final bool on;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Opacity(
+      opacity: enabled ? 1 : 0.4,
+      child: SizedBox(
+        width: 84,
+        child: Column(children: [
+          Material(
+            color: on ? Colors.white : const Color(0x1FFFFFFF),
+            shape: const CircleBorder(),
+            child: InkWell(
+              key: Key('call-$label'),
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              child: SizedBox(width: 64, height: 64, child: Icon(icon, color: on ? const Color(0xFF141C27) : Colors.white, size: 28)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(label, style: const TextStyle(color: Color(0xFFD5DCE4), fontSize: 13)),
         ]),
       ),
     );
   }
 }
 
-class _CallButton extends StatelessWidget {
-  const _CallButton({required this.color, required this.icon, required this.label, required this.onTap});
-  final Color color;
+/// A small icon and label above the Answer / Decline buttons.
+class _Extra extends StatelessWidget {
+  const _Extra({required this.icon, required this.label});
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: CircleAvatar(radius: 36, backgroundColor: color, child: Icon(icon, color: Colors.white, size: 34)),
-        ),
-        const SizedBox(height: 8),
-        Text(label, style: const TextStyle(color: Colors.white)),
+        Icon(icon, color: const Color(0xFFB8C2CF), size: 22),
+        const SizedBox(height: 4),
+        Text(label, style: const TextStyle(color: Color(0xFFB8C2CF), fontSize: 13)),
       ]);
 }

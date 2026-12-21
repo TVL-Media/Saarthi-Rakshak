@@ -137,9 +137,34 @@ void main() {
     await tester.pumpWidget(host(makeState(), const IncomingCallScreen(caller: 'Mom', answered: true)));
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('00:02'), findsOneWidget);
-    expect(find.text('End'), findsOneWidget);
+    expect(find.byKey(const Key('end-call')), findsOneWidget);
     expect(engineCalls.map((c) => c.method), isNot(contains('startRingtone')));
     await tester.pumpWidget(const SizedBox()); // closes the screen (stops its timer)
+  });
+
+  testWidgets('Fake call: Answer shows the phone-style call buttons; they change only on screen', (tester) async {
+    phoneScreen(tester);
+    await openCall(tester);
+    await tester.tap(find.byIcon(Icons.call));
+    await tester.pump();
+    for (final label in ['Mute', 'Keypad', 'Speaker', 'Add call', 'Video call', 'Hold']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    await tester.tap(find.byKey(const Key('call-Hold')));
+    await tester.pump();
+    expect(find.text('On hold'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('call-Keypad')));
+    await tester.pump();
+    await tester.tap(find.text('1'));
+    await tester.tap(find.text('2'));
+    await tester.pump();
+    expect(find.text('12'), findsOneWidget);
+    await tester.tap(find.text('Hide'));
+    await tester.pump();
+    expect(find.text('Mute'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('end-call')));
+    await tester.pumpAndSettle();
+    expect(find.byType(IncomingCallScreen), findsNothing);
   });
 
   testWidgets('Fake call: Back (closing the screen any other way) also stops the ringtone', (tester) async {
