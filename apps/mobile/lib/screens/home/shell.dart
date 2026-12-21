@@ -189,14 +189,9 @@ class _SosHoldButtonState extends State<SosHoldButton> with SingleTickerProvider
         child: AnimatedBuilder(
           animation: _hold,
           builder: (_, _) => Stack(alignment: Alignment.center, children: [
-            SizedBox(
-              width: widget.size + 8,
-              height: widget.size + 8,
-              child: CircularProgressIndicator(value: _hold.value, strokeWidth: 4, color: AppColors.redDark, backgroundColor: Colors.transparent),
-            ),
             Container(
-              width: widget.size + 12,
-              height: widget.size + 12,
+              width: widget.size + 18,
+              height: widget.size + 18,
               decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
             ),
             Container(
@@ -209,6 +204,21 @@ class _SosHoldButtonState extends State<SosHoldButton> with SingleTickerProvider
               ),
               alignment: Alignment.center,
               child: Text('SOS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: widget.size * 0.34)),
+            ),
+            // While held, a red ring fills all the way round the button (on top, so it shows).
+            IgnorePointer(
+              child: SizedBox(
+                width: widget.size + 10,
+                height: widget.size + 10,
+                child: CircularProgressIndicator(
+                  key: const Key('sos-hold-ring'),
+                  value: _hold.value,
+                  strokeWidth: 5,
+                  strokeCap: StrokeCap.round,
+                  color: AppColors.redDark,
+                  backgroundColor: Colors.transparent,
+                ),
+              ),
             ),
           ]),
         ),

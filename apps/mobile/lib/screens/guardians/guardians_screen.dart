@@ -446,9 +446,9 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
                 const SizedBox(height: 20),
                 _label('They can'),
                 const MenuGroup(children: [
-                  MenuRow(icon: Icons.notifications_none, title: 'Get your SOS alerts'),
-                  MenuRow(icon: Icons.location_on_outlined, title: 'See your live location', subtitle: 'Only during an SOS or journey'),
-                  MenuRow(icon: Icons.schedule, title: 'Know if you miss a check-in'),
+                  MenuRow(icon: Icons.notifications_none, title: 'Get your SOS alerts', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 24)),
+                  MenuRow(icon: Icons.location_on_outlined, title: 'See your live location', subtitle: 'Only during an SOS or journey', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 24)),
+                  MenuRow(icon: Icons.schedule, title: 'Know if you miss a check-in', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 24)),
                 ]),
               ],
               if (_error != null)

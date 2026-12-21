@@ -168,7 +168,15 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
                               key: const Key('end-journey'),
                               borderRadius: BorderRadius.circular(20),
                               onTap: () => _end(arrived: false),
-                              child: const SizedBox(height: 54, child: Center(child: Text('End journey', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)))),
+                              child: const SizedBox(
+                                height: 54,
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text('End journey', maxLines: 1, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -200,10 +208,10 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
     if (AppConfig.mapsApiKey.isEmpty) {
       return Container(
         color: const Color(0xFF1E232B),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(32),
+        alignment: Alignment.topCenter,
+        padding: const EdgeInsets.fromLTRB(32, 120, 32, 32),
         child: Text(
-          lat == null ? 'Waiting for your location…' : 'You: ${lat.toStringAsFixed(5)}, ${lng!.toStringAsFixed(5)}\n(map needs a Google Maps key)',
+          lat == null ? 'Waiting for your location…' : 'You: ${lat.toStringAsFixed(5)}, ${lng!.toStringAsFixed(5)}\n(map not available in this build)',
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70),
         ),
@@ -233,10 +241,17 @@ class _Fact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Column(children: [
-          Text(value, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 22)),
-          const SizedBox(height: 2),
-          Text(title, style: const TextStyle(color: AppColors.muted, fontSize: 15)),
-        ]),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Column(children: [
+            // One line each: a long value ("About 8:00 pm") shrinks to fit its box.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(value, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20)),
+            ),
+            const SizedBox(height: 4),
+            Text(title, maxLines: 1, style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+          ]),
+        ),
       );
 }

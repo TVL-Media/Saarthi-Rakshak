@@ -194,7 +194,8 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
     final locationOk = _location && _locationAlways;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Safety setup')),
+      // Opened as the first page (no back arrow): keep the title off the screen edge.
+      appBar: AppBar(title: const Text('Safety setup'), titleSpacing: Navigator.canPop(context) ? null : 20),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [

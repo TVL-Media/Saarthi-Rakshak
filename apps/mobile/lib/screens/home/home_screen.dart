@@ -150,10 +150,13 @@ class _HomeScreenState extends State<HomeScreen> {
         bottom: false,
         child: RefreshIndicator(
           onRefresh: _load,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
-            children: [
-              Padding(
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.only(top: 12),
+                sliver: SliverToBoxAdapter(
+                  child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(children: [
                   ClipRRect(
@@ -199,8 +202,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ]),
                 ]),
               ),
-              const SizedBox(height: 18),
-              Padding(
+                ),
+              ),
+              // The search bar stays at the top while the page scrolls.
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _PinnedBar(
+                  height: 76,
+                  child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Material(
                   color: Colors.white,
@@ -228,63 +237,65 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              if (_places.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 40,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    children: [
-                      for (final p in _places)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ActionChip(
-                            avatar: Icon(
-                              switch (p.label) { 'home' => Icons.home_outlined, 'work' => Icons.work_outline, _ => Icons.place_outlined },
-                              size: 18,
-                              color: AppColors.red,
-                            ),
-                            label: Text(p.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                            backgroundColor: Colors.white,
-                            side: BorderSide.none,
-                            shape: const StadiumBorder(),
-                            onPressed: () => _startJourney(p),
-                          ),
-                        ),
-                    ],
-                  ),
                 ),
-              ],
-              const SizedBox(height: 14),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: 24),
+                sliver: SliverList(delegate: SliverChildListDelegate([
+              const SizedBox(height: 2),
+              // Saved places and the categories sit in one row.
               SizedBox(
                 height: 52,
-                child: ListView.separated(
+                child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: chips.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (_, i) {
-                    final c = chips[i];
-                    final on = i == 0;
-                    return Material(
-                      color: on ? AppColors.navy : Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(18),
-                        onTap: c.$3,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          child: Row(children: [
-                            Icon(c.$2, size: 22, color: on ? Colors.white : AppColors.ink),
-                            const SizedBox(width: 8),
-                            Text(c.$1,
-                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: on ? Colors.white : AppColors.ink)),
-                          ]),
+                  children: [
+                    for (final p in _places)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => _startJourney(p),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 18),
+                              child: Row(children: [
+                                Icon(
+                                  switch (p.label) { 'home' => Icons.home_outlined, 'work' => Icons.work_outline, _ => Icons.place_outlined },
+                                  size: 22,
+                                  color: AppColors.red,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(p.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                              ]),
+                            ),
+                          ),
                         ),
                       ),
-                    );
-                  },
+                    for (var i = 0; i < chips.length; i++)
+                      Padding(
+                        padding: EdgeInsets.only(right: i == chips.length - 1 ? 0 : 10),
+                        child: Material(
+                          color: i == 0 ? AppColors.navy : Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: chips[i].$3,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 18),
+                              child: Row(children: [
+                                Icon(chips[i].$2, size: 22, color: i == 0 ? Colors.white : AppColors.ink),
+                                const SizedBox(width: 8),
+                                Text(chips[i].$1,
+                                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: i == 0 ? Colors.white : AppColors.ink)),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
@@ -450,6 +461,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+            ])),
+              ),
             ],
           ),
         ),
@@ -597,4 +610,31 @@ class _Banner extends StatelessWidget {
           ),
         ),
       );
+}
+
+
+/// Keeps its child (the search bar) pinned under the status bar; gets a soft background and
+/// shadow only once content scrolls under it.
+class _PinnedBar extends SliverPersistentHeaderDelegate {
+  _PinnedBar({required this.height, required this.child});
+  final double height;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => Container(
+        decoration: BoxDecoration(
+          color: overlapsContent ? AppColors.cream : Colors.transparent,
+          boxShadow: overlapsContent ? const [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, 4))] : null,
+        ),
+        alignment: Alignment.center,
+        child: child,
+      );
+
+  @override
+  bool shouldRebuild(covariant _PinnedBar old) => old.child != child || old.height != height;
 }

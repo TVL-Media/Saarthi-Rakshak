@@ -266,10 +266,13 @@ class _BusyButtonState extends State<BusyButton> {
     final style = widget.color == null ? null : FilledButton.styleFrom(backgroundColor: widget.color);
     final child = _busy
         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-        : Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(widget.label),
-            if (widget.icon != null) ...[const SizedBox(width: 8), Icon(widget.icon, size: 20)],
-          ]);
+        : FittedBox(
+            fit: BoxFit.scaleDown, // a long label shrinks a little instead of being cut off
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(widget.label, maxLines: 1),
+              if (widget.icon != null) ...[const SizedBox(width: 8), Icon(widget.icon, size: 20)],
+            ]),
+          );
     return FilledButton(
       style: style,
       onPressed: widget.onPressed == null || _busy
