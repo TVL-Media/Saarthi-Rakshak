@@ -22,6 +22,7 @@ import 'package:sarthi_rakshak/screens/journey/start_journey_screen.dart';
 import 'package:sarthi_rakshak/screens/legal/legal_screen.dart';
 import 'package:sarthi_rakshak/screens/notifications/notifications_screen.dart';
 import 'package:sarthi_rakshak/screens/settings/plans_screen.dart';
+import 'package:sarthi_rakshak/screens/help/help_screen.dart';
 import 'package:sarthi_rakshak/screens/settings/settings_screen.dart';
 import 'package:sarthi_rakshak/screens/settings/sos_triggers_screen.dart';
 import 'package:sarthi_rakshak/screens/setup/safety_setup_screen.dart';
@@ -170,7 +171,7 @@ void main() {
       ('My journeys', HistoryScreen),
       ('Full-day location', DailyLocationScreen),
       ('Settings', SettingsScreen),
-      ('Help and support', ReportProblemScreen),
+      ('Help and support', HelpScreen),
       ('Saved places', SavedPlacesScreen),
       ('My timeline', TimelineScreen),
       ('Become a Rakshak', RakshakScreen),

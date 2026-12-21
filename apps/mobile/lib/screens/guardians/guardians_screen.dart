@@ -417,6 +417,7 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
                       key: const Key('guardian-phone'),
                       controller: _phone,
                       keyboardType: TextInputType.phone,
+                      inputFormatters: [IndianMobileFormatter()],
                       decoration: const InputDecoration(hintText: '98765 43210'),
                     ),
                   ),

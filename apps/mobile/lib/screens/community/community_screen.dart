@@ -13,7 +13,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/format.dart';
 import '../phase3/nearby_screen.dart';
-import '../settings/settings_screen.dart' show ReportProblemScreen;
+import '../help/help_screen.dart';
 import 'rakshak_screen.dart';
 
 const postCategories = {
@@ -228,7 +228,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     alignment: PlaceholderAlignment.baseline,
                     baseline: TextBaseline.alphabetic,
                     child: GestureDetector(
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportProblemScreen())),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen())),
                       child: const Text('Help & Support', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w600, fontSize: 13)),
                     ),
                   ),

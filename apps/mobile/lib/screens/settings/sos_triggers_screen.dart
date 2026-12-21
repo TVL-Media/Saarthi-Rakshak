@@ -214,6 +214,11 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
   late final _phrase = TextEditingController(text: _state.voicePhrase);
   late String _lang = _state.voiceLang;
   bool? _hasModel;
+
+  /// The other language's model is already on this phone (each language has its own).
+  bool _otherHasModel = false;
+
+  String _languageName(String lang) => lang == 'hi' ? 'Hindi' : 'English';
   bool _downloading = false;
   int _heard = 0; // times the phrase was heard in setup (3 needed)
   bool _preparing = false; // loading the voice model: the microphone is not on yet
@@ -240,8 +245,15 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
   }
 
   Future<void> _checkModel() async {
-    final has = await _state.engine.voiceHasModel(_lang).catchError((_) => false);
-    if (mounted) setState(() => _hasModel = has);
+    final lang = _lang;
+    final has = await _state.engine.voiceHasModel(lang).catchError((_) => false);
+    final other = await _state.engine.voiceHasModel(lang == 'hi' ? 'en' : 'hi').catchError((_) => false);
+    if (mounted && lang == _lang) {
+      setState(() {
+        _hasModel = has;
+        _otherHasModel = other;
+      });
+    }
   }
 
   Future<void> _download() async {
@@ -557,12 +569,23 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
               )
             else
               NoticeBox(
+                key: const Key('voice-model-title'),
                 text: ready
-                    ? 'Voice model ready. It works offline.'
-                    : 'Needs a one-time download of about 40 MB. Then it works offline.',
+                    ? '${_languageName(_lang)} voice model ready. It works offline.'
+                    : 'Download the ${_languageName(_lang)} voice model (about 40 MB, once). Then it works offline.',
                 icon: ready ? Icons.check : Icons.download_outlined,
                 color: AppColors.ink,
                 background: AppColors.infoSoft,
+              ),
+            if (!ready && !_downloading && _hasModel != null && _otherHasModel)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Each language has its own model. Your ${_languageName(_lang == 'hi' ? 'en' : 'hi')} '
+                  'model is already on this phone.',
+                  key: const Key('voice-model-other'),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 14, height: 1.35),
+                ),
               ),
             if (!ready && !_downloading && _hasModel != null)
               Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _download, child: const Text('Download now'))),

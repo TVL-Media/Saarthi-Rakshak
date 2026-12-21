@@ -664,6 +664,30 @@ void main() {
     expect(calls, isNot(contains('voiceTest')));
   });
 
+  testWidgets('Voice SOS: switching to Hindi says each language has its own model, and English stays', (tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('sarthi/engine'), (call) async {
+      // Only the English model is on this phone.
+      if (call.method == 'voiceHasModel') return (call.arguments as Map)['lang'] == 'en';
+      return null;
+    });
+    await tester.binding.setSurfaceSize(const Size(400, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(host(makeState(), const VoiceSetupScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('English voice model ready. It works offline.'), findsOneWidget);
+
+    await tester.tap(find.text('हिंदी'));
+    await tester.pumpAndSettle();
+    expect(find.text('Download the Hindi voice model (about 40 MB, once). Then it works offline.'), findsOneWidget);
+    expect(find.text('Each language has its own model. Your English model is already on this phone.'), findsOneWidget);
+
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('English voice model ready. It works offline.'), findsOneWidget);
+    expect(find.byKey(const Key('voice-model-other')), findsNothing);
+  });
+
   testWidgets('Discreet mode: the widget box is on by default and can be turned off; no shortcut option', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));

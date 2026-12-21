@@ -7,6 +7,7 @@ import '../../widgets/format.dart';
 import '../auth/profile_screen.dart';
 import '../community/rakshak_screen.dart';
 import '../daily/daily_location_screen.dart';
+import '../help/help_screen.dart';
 import '../history/history_screen.dart';
 import '../phase3/bookings_screen.dart';
 import '../phase3/nearby_screen.dart';
@@ -83,7 +84,7 @@ class ProfileTab extends StatelessWidget {
             if (state.feature('plans'))
               MenuRow(icon: Icons.star_outline, title: 'Plans', subtitle: 'You are on Basic', onTap: () => open(const PlansScreen())),
             MenuRow(icon: Icons.tune, title: 'Settings', subtitle: 'Language, privacy, permissions', onTap: () => open(const SettingsScreen())),
-            MenuRow(icon: Icons.phone_outlined, title: 'Help and support', subtitle: 'Report a problem', onTap: () => open(const ReportProblemScreen())),
+            MenuRow(icon: Icons.phone_outlined, title: 'Help and support', subtitle: 'Report a problem', onTap: () => open(const HelpScreen())),
           ]),
           if (state.feature3('nearby') ||
               state.feature('rakshak') ||
