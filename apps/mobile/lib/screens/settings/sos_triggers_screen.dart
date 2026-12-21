@@ -173,6 +173,11 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
   late final _phrase = TextEditingController(text: _state.voicePhrase);
   late String _lang = _state.voiceLang;
   bool? _hasModel;
+
+  /// The other language's model is already on this phone (each language has its own).
+  bool _otherHasModel = false;
+
+  String _languageName(String lang) => lang == 'hi' ? 'Hindi' : 'English';
   bool _downloading = false;
   int _heard = 0; // times the phrase was heard in setup (3 needed)
   bool _preparing = false; // loading the voice model: the microphone is not on yet
@@ -199,8 +204,15 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
   }
 
   Future<void> _checkModel() async {
-    final has = await _state.engine.voiceHasModel(_lang).catchError((_) => false);
-    if (mounted) setState(() => _hasModel = has);
+    final lang = _lang;
+    final has = await _state.engine.voiceHasModel(lang).catchError((_) => false);
+    final other = await _state.engine.voiceHasModel(lang == 'hi' ? 'en' : 'hi').catchError((_) => false);
+    if (mounted && lang == _lang) {
+      setState(() {
+        _hasModel = has;
+        _otherHasModel = other;
+      });
+    }
   }
 
   Future<void> _download() async {
@@ -428,10 +440,24 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
                         LinearProgressIndicator(value: p / 100, color: AppColors.red),
                       ]),
                     )
-                  : Text(
-                      ready ? 'Voice model ready (works offline)' : 'Download the voice model (about 40 MB, once)',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        ready
+                            ? '${_languageName(_lang)} voice model ready (works offline)'
+                            : 'Download the ${_languageName(_lang)} voice model (about 40 MB, once)',
+                        key: const Key('voice-model-title'),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (!ready && _otherHasModel) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Each language has its own model. Your ${_languageName(_lang == 'hi' ? 'en' : 'hi')} '
+                          'model is already on this phone.',
+                          key: const Key('voice-model-other'),
+                          style: const TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.35),
+                        ),
+                      ],
+                    ]),
             ),
             if (!ready && !_downloading && _hasModel != null) TextButton(onPressed: _download, child: const Text('Download')),
           ]),
