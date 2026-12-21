@@ -22,6 +22,7 @@ import 'package:sarthi_rakshak/screens/journey/start_journey_screen.dart';
 import 'package:sarthi_rakshak/screens/legal/legal_screen.dart';
 import 'package:sarthi_rakshak/screens/notifications/notifications_screen.dart';
 import 'package:sarthi_rakshak/screens/settings/plans_screen.dart';
+import 'package:sarthi_rakshak/screens/help/help_screen.dart';
 import 'package:sarthi_rakshak/screens/settings/settings_screen.dart';
 import 'package:sarthi_rakshak/screens/settings/sos_triggers_screen.dart';
 import 'package:sarthi_rakshak/screens/setup/safety_setup_screen.dart';
@@ -184,7 +185,7 @@ void main() {
     await menu('Community', CommunityScreen);
     await menu('Become a Rakshak', RakshakScreen);
     await menu('Safety Setup', SafetySetupScreen);
-    await menu('Help & Support', ReportProblemScreen);
+    await menu('Help & Support', HelpScreen);
     await menu('My Journeys', HistoryScreen, tab: true);
     await menu('Guardians', GuardiansScreen, tab: true);
     await menu('Settings', SettingsScreen, tab: true);
@@ -215,7 +216,7 @@ void main() {
       ('Plans', PlansScreen),
       ('Privacy Policy', LegalScreen),
       ('Terms & Conditions', LegalScreen),
-      ('Help & Support', ReportProblemScreen),
+      ('Help & Support', HelpScreen),
       ('Delete My Account', DeleteAccountScreen),
     ]) {
       await opens(t, find.text(label), screen, back: SettingsScreen);

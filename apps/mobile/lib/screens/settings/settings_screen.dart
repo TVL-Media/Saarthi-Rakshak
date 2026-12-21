@@ -16,6 +16,7 @@ import '../../widgets/format.dart';
 import '../auth/phone_otp.dart';
 import '../auth/profile_screen.dart';
 import '../guardians/guardians_screen.dart';
+import '../help/help_screen.dart';
 import '../legal/legal_screen.dart';
 import '../setup/safety_setup_screen.dart';
 import '../sos/recordings_screen.dart';
@@ -80,7 +81,7 @@ class SettingsScreen extends StatelessWidget {
           MenuGroup(label: 'About', children: [
             MenuRow(icon: Icons.shield_outlined, title: 'Privacy Policy', onTap: () => LegalScreen.open(context, LegalPage.privacy)),
             MenuRow(icon: Icons.description_outlined, title: 'Terms & Conditions', onTap: () => LegalScreen.open(context, LegalPage.terms)),
-            MenuRow(icon: Icons.help_outline, title: 'Help & Support', onTap: () => open(const ReportProblemScreen())),
+            MenuRow(icon: Icons.help_outline, title: 'Help & Support', onTap: () => open(const HelpScreen())),
           ]),
           MenuGroup(label: 'Account', children: [
             MenuRow(

@@ -25,6 +25,7 @@ import '../../widgets/format.dart';
 import '../auth/profile_screen.dart';
 import '../fakecall/fake_call_screen.dart';
 import '../guardians/guardians_screen.dart';
+import '../help/help_screen.dart';
 import '../history/history_screen.dart';
 import '../settings/settings_screen.dart';
 import '../setup/safety_setup_screen.dart';
@@ -199,7 +200,7 @@ class _Menu extends StatelessWidget {
             if (state.feature('rakshak')) _MenuItem(Icons.volunteer_activism_outlined, 'Become a Rakshak', () => open(const RakshakScreen())),
             _MenuItem(Icons.health_and_safety_outlined, 'Safety Setup', () => open(const SafetySetupScreen())),
             _MenuItem(Icons.settings, 'Settings', () => tab(4)),
-            _MenuItem(Icons.help, 'Help & Support', () => open(const ReportProblemScreen())),
+            _MenuItem(Icons.help, 'Help & Support', () => open(const HelpScreen())),
             _MenuItem(Icons.logout, 'Logout', () async {
               if (await confirm(context, 'Log out?', 'Protection stops on this phone until you log in again.', yes: 'Log out')) {
                 await state.logout();

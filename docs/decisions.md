@@ -203,3 +203,8 @@ Short record of what was decided and why. Add new decisions at the top.
 ## Guardian requests wait in the app (17 Dec 2026, owner's request)
 - A request to be someone's guardian was sent once (SMS / push) and lost if missed. The app now asks the server for unanswered requests to the user's own number (`GET /v1/guardian-requests`) on opening, and shows Accept / Decline on Home, Guardians and Notifications until answered.
 - These do not expire, and also reach someone who joins after the request was sent. The web link still works for 7 days only, because anyone holding a link can answer it; in the app the number is checked by OTP.
+
+## Help & Support: 12 FAQs and a help chat (21 Dec 2026, owner's request)
+- 12 questions with answers on the Help & Support screen (Settings, side menu, Community).
+- Help chat answered by an automatic bot on the phone, from the same 12 answers (owner chose a bot, not live staff). No outside AI service: nothing leaves the phone unless the user taps "Send to our team", which files a normal problem report (category other) for the admin Support Tickets screen. Words of danger always get "hold SOS or call 112" with a Call 112 button.
+- The chat is kept on the phone only, per account, for 24 hours from its first message; then it moves to a read-only "Past chats" list (last 30) and a new chat starts. Deleted with the account.
