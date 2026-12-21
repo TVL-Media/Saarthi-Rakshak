@@ -108,8 +108,9 @@ class _HelpChatScreenState extends State<HelpChatScreen> {
     super.dispose();
   }
 
+  /// Back to the newest message (the list is reversed: the bottom is offset 0).
   void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
       });
 
   Future<void> _save(List<HelpMessage> messages) async {
@@ -173,7 +174,17 @@ class _HelpChatScreenState extends State<HelpChatScreen> {
         Expanded(
           child: !_loaded
               ? const Center(child: CircularProgressIndicator())
-              : ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+              // Anchored at the bottom like any chat, so the newest answer is always on screen (a
+              // list scrolled "to the end" could stop short of it, as long answers are measured late).
+              // Short chats still start at the top.
+              : Align(
+                  alignment: Alignment.topCenter,
+                  child: ListView(
+                    controller: _scroll,
+                    reverse: true,
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    children: [
                   const Padding(
                     padding: EdgeInsets.only(bottom: 12),
                     child: Text(
@@ -205,7 +216,9 @@ class _HelpChatScreenState extends State<HelpChatScreen> {
                       busy: _sending == i,
                       onSend: m.action == HelpAction.sendToTeam && !m.sent ? () => _sendToTeam(i) : null,
                     ),
-                ]),
+                    ].reversed.toList(),
+                  ),
+                ),
         ),
         SafeArea(
           top: false,
