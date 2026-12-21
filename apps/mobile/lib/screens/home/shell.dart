@@ -92,8 +92,8 @@ class _ShellState extends State<Shell> {
                       child: Align(
                         alignment: Alignment.bottomCenter,
                         child: Padding(
-                          padding: EdgeInsets.only(bottom: 8),
-                          child: Text('Hold 1 sec', style: TextStyle(color: AppColors.muted, fontSize: 14)),
+                          padding: EdgeInsets.only(bottom: 10),
+                          child: Text('Hold 1 sec', maxLines: 1, style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
                         ),
                       ),
                     ),
@@ -130,10 +130,12 @@ class _NavItem extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        // Icons and labels sit on the same lines as the "Hold 1 sec" label in the middle.
+        child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
           Icon(selected ? active : icon, color: color, size: 27),
           const SizedBox(height: 4),
-          Text(label, maxLines: 1, style: TextStyle(color: color, fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w400)),
+          Text(label, maxLines: 1, style: TextStyle(color: color, fontSize: 13.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w400)),
+          const SizedBox(height: 10),
         ]),
       ),
     );
