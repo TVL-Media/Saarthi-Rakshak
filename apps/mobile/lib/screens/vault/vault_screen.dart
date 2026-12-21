@@ -369,11 +369,13 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
 
   String? _filter; // null = all, else photo / audio / video / file
 
-  bool _matches(EvidenceItem i) => switch (_filter) {
+  bool _kindMatches(String kind) => switch (_filter) {
         null => true,
-        'file' => i.kind != 'photo' && i.kind != 'audio' && i.kind != 'video',
-        final k => i.kind == k,
+        'file' => kind != 'photo' && kind != 'audio' && kind != 'video',
+        final k => kind == k,
       };
+
+  bool _matches(EvidenceItem i) => _kindMatches(i.kind);
 
   void _addEvidence() => Navigator.push(
         context,
@@ -393,7 +395,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     // A waiting item of an incident is shown inside that incident, not in the general list.
     final uploaded = _items.map((i) => i.id).toSet();
     final waiting = _pending.where((p) => !uploaded.contains(p.id)).toList();
-    final looseWaiting = waiting.where((p) => !_incidents.any((i) => i.id == p.incidentId)).toList();
+    final looseWaiting = waiting.where((p) => !_incidents.any((i) => i.id == p.incidentId) && _kindMatches(p.kind)).toList();
     final shown = _items.where((i) => !i.hidden && _matches(i)).toList();
     final hidden = _items.where((i) => i.hidden).length;
     final usage = _usage;
@@ -444,11 +446,13 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
               ]),
               const SizedBox(height: 14),
             ],
-            if (shown.isEmpty)
+            if (shown.isEmpty && !(looseWaiting.isNotEmpty && _filter == null))
               AppCard(
                 child: EmptyState(
                   icon: Icons.lock_outline,
-                  text: _items.isEmpty ? '$vaultTagline. Record, photograph or add files. Only you can open them.' : 'Nothing here.',
+                  text: _filter != null
+                      ? 'Nothing here yet.'
+                      : '$vaultTagline. Record, photograph or add files. Only you can open them.',
                 ),
               )
             else

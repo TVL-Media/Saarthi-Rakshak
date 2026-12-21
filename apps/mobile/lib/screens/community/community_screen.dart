@@ -143,17 +143,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Community'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 20),
-            child: RoundIconButton(
-              key: const Key('community-add'),
-              icon: Icons.add,
-              tooltip: 'Report a safety issue',
-              onPressed: () => _go(CommunityReportScreen(areas: _areas)),
-            ),
-          ),
-        ],
       ),
       body: Column(children: [
         Expanded(
@@ -201,13 +190,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     ),
                 ]),
               const SizedBox(height: 14),
-              const NoticeBox(
-                text: 'Our team checks every report before it appears.',
-                icon: Icons.check,
-                color: AppColors.green,
-                background: AppColors.greenSoft,
-              ),
-              const SizedBox(height: 14),
               MenuGroup(children: [
                 if (_state.feature3('nearby'))
                   MenuRow(icon: Icons.shield_outlined, title: 'Rakshaks near you', subtitle: 'See who is online', onTap: () => _go(const NearbyScreen())),
@@ -223,7 +205,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               const SizedBox(height: 14),
               Text.rich(
                 TextSpan(children: [
-                  const TextSpan(text: 'To complain about a post, report it or contact our grievance officer through '),
+                  const TextSpan(text: 'Our team checks every report before it appears. To complain about a post, report it or contact our grievance officer through '),
                   WidgetSpan(
                     alignment: PlaceholderAlignment.baseline,
                     baseline: TextBaseline.alphabetic,

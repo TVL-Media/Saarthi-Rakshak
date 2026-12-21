@@ -249,7 +249,14 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
       if (_route != null) await savePlannedTravel(journey.id, _route!.duration);
       await state.engine.startJourney(journey: journey, rules: state.me?.rules ?? const {});
       if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => JourneyOnScreen(journeyId: journey.id)));
+      final route = MaterialPageRoute<void>(builder: (_) => JourneyOnScreen(journeyId: journey.id));
+      // Inside the Journey tab this screen is part of the home shell: replacing it would remove the
+      // whole app (and "Back to home" would have nowhere to go).
+      if (widget.embedded) {
+        unawaited(Navigator.push(context, route));
+      } else {
+        Navigator.pushReplacement(context, route);
+      }
     } on ApiException catch (e) {
       if (mounted) showError(context, e);
     }

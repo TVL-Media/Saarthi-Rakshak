@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../state/app_state.dart';
 import '../../theme.dart';
@@ -28,6 +29,21 @@ Uri? guardianAlertLink(Map<String, dynamic> data) {
     return null;
   }
   return link;
+}
+
+/// The web link inside a notification text, with what opening it does ("Open live map", ...).
+(String, String)? noticeLink(String? body) {
+  final m = RegExp(r'https?://[^\s]+').firstMatch(body ?? '');
+  if (m == null) return null;
+  final url = m.group(0)!.replaceAll(RegExp(r'[.,;)]+$'), '');
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host.isEmpty) return null;
+  final label = uri.path.startsWith('/l/')
+      ? 'Open live map'
+      : uri.path.startsWith('/i/')
+          ? 'Open invite'
+          : 'Open link';
+  return (label, url);
 }
 
 /// The bell on Home: notifications this phone received, and where each guardian invite stands.
@@ -136,19 +152,40 @@ class _NoticeRow extends StatelessWidget {
       _ => (Icons.notifications_none_rounded, AppColors.red),
     };
     final page = noticePage(n.type);
-    final row = _Row(icon: icon, color: color, title: n.title, body: n.body, time: ago(n.at));
-    if (page == null) return row;
-    return InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => page)), child: row);
+    if (page != null) {
+      final row = _Row(icon: icon, color: color, title: n.title, body: n.body, time: ago(n.at));
+      return InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => page)), child: row);
+    }
+    // A guardian alert carries a link (live map or invite): the whole row opens it, so a guardian
+    // who missed the SMS can still follow the journey from here.
+    final link = noticeLink(n.body);
+    if (link == null) return _Row(icon: icon, color: color, title: n.title, body: n.body, time: ago(n.at));
+    final (label, text) = link;
+    return InkWell(
+      key: const Key('notice-link'),
+      onTap: () => launchUrl(Uri.parse(text), mode: LaunchMode.externalApplication),
+      child: _Row(
+        icon: icon,
+        color: color,
+        title: n.title,
+        body: n.body!.replaceAll(text, '').replaceAll(RegExp(r'\s+'), ' ').trim(),
+        time: ago(n.at),
+        action: label,
+      ),
+    );
   }
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.color, required this.title, this.body, this.time});
+  const _Row({required this.icon, required this.color, required this.title, this.body, this.time, this.action});
   final IconData icon;
   final Color color;
   final String title;
   final String? body;
   final String? time;
+
+  /// A tappable hint under the text ('Open live map').
+  final String? action;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -170,6 +207,14 @@ class _Row extends StatelessWidget {
               if (body != null && body!.isNotEmpty) ...[
                 const SizedBox(height: 3),
                 Text(body!, style: const TextStyle(color: AppColors.muted, fontSize: 14, height: 1.35)),
+              ],
+              if (action != null) ...[
+                const SizedBox(height: 8),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.open_in_new, size: 16, color: AppColors.red),
+                  const SizedBox(width: 6),
+                  Text(action!, style: const TextStyle(color: AppColors.red, fontSize: 14.5, fontWeight: FontWeight.w700)),
+                ]),
               ],
             ]),
           ),

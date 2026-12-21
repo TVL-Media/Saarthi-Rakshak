@@ -440,6 +440,19 @@ const detailTypes = {
   'other': 'Other',
 };
 
+/// A phone number in the details: digits only, at most 10 — or "+" and a country code (up to 15).
+class PhoneDetailFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final plus = newValue.text.trimLeft().startsWith('+');
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > (plus ? 15 : 10)) return oldValue;
+    final text = plus ? '+$digits' : digits;
+    if (text == newValue.text) return newValue;
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+}
+
 class AddDetailScreen extends StatefulWidget {
   const AddDetailScreen({super.key, required this.incidents, required this.incidentDetails, this.incidentId});
   final List<Incident> incidents;
@@ -470,6 +483,14 @@ class _AddDetailScreenState extends State<AddDetailScreen> {
       setState(() => _error = 'Enter the ${detailTypes[_type]!.toLowerCase()}.');
       return;
     }
+    if (_type == 'phone') {
+      final digits = v.replaceAll(RegExp(r'\D'), '');
+      final ok = v.startsWith('+') ? digits.length >= 8 : digits.length == 10;
+      if (!ok) {
+        setState(() => _error = 'Enter a 10-digit mobile number (or start with + and the country code).');
+        return;
+      }
+    }
     try {
       await AppScope.read(context).vault.addDetail(type: _type, value: v, note: _note.text.trim(), incidentId: _incident);
       if (mounted) {
@@ -492,19 +513,24 @@ class _AddDetailScreenState extends State<AddDetailScreen> {
           const SizedBox(height: 16),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final e in detailTypes.entries)
-              PillChoice(label: e.value, selected: _type == e.key, onSelected: (_) => setState(() => _type = e.key)),
+              PillChoice(label: e.value, selected: _type == e.key, onSelected: (_) => setState(() {
+                    if (_type != e.key) _value.clear();
+                    _error = null;
+                    _type = e.key;
+                  })),
           ]),
           const SizedBox(height: 16),
           TextField(
             controller: _value,
+            inputFormatters: _type == 'phone' ? [PhoneDetailFormatter()] : null,
             keyboardType: switch (_type) {
               'phone' => TextInputType.phone,
               'email' => TextInputType.emailAddress,
               'url' || 'profile' => TextInputType.url,
               _ => TextInputType.text,
             },
-            maxLength: 300,
-            decoration: InputDecoration(labelText: detailTypes[_type]),
+            maxLength: _type == 'phone' ? null : 300,
+            decoration: InputDecoration(labelText: detailTypes[_type], counterText: _type == 'phone' ? '' : null),
           ),
           TextField(controller: _note, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(labelText: 'Note (optional)')),
           if (widget.incidents.isNotEmpty) ...[
