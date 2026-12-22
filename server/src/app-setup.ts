@@ -1,5 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Env } from './config/env.schema';
+import { speedUp } from './http-speed';
 
 interface SecurityResponse {
   setHeader(name: string, value: string): void;
@@ -35,6 +37,10 @@ export function configureApp(app: INestApplication, env: Env): void {
     use(fn: (req: unknown, res: SecurityResponse, next: () => void) => void): void;
   };
   express2.disable('x-powered-by');
+  // Smaller, cacheable answers: the Command Centre and admin sites load much faster.
+  (express2 as unknown as { use(fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void): void }).use(
+    speedUp,
+  );
   express2.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');

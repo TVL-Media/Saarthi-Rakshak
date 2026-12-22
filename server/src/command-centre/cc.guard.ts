@@ -60,12 +60,11 @@ export class CcGuard implements CanActivate {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<HttpRequest & CcRequest>();
-    const path = requestPath(req);
-    if (path !== '/cc' && !path.startsWith('/cc/')) return true;
-    const targets = [context.getHandler(), context.getClass()];
+  /** The on/off switch, remembered for 15 seconds so it is not read from the database on every call. */
+  private switchCache: { at: number; on: boolean } | null = null;
 
+  private async featureOn(): Promise<boolean> {
+    if (this.switchCache && Date.now() - this.switchCache.at < 15_000) return this.switchCache.on;
     const sw = await this.database.db
       .selectFrom('settings')
       .select('value')
@@ -75,6 +74,17 @@ export class CcGuard implements CanActivate {
       (typeof sw?.value === 'number'
         ? sw.value
         : DEFAULT_SETTINGS['feature.command_centre'].value) >= 1;
+    this.switchCache = { at: Date.now(), on };
+    return on;
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<HttpRequest & CcRequest>();
+    const path = requestPath(req);
+    if (path !== '/cc' && !path.startsWith('/cc/')) return true;
+    const targets = [context.getHandler(), context.getClass()];
+
+    const on = await this.featureOn();
     if (!on) throw new NotFoundException('Not available yet.');
 
     if (!SAFE.has(req.method)) {

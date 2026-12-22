@@ -70,30 +70,49 @@ export interface CcTimelineEntry {
 
 const PRIORITY_ORDER: Record<CcPriority, number> = { critical: 0, high: 1, normal: 2, review: 3 };
 
+interface Sla {
+  firstAction: number;
+  supervisor: number;
+  lostContact: number;
+  noResponse: number;
+}
+
 @Injectable()
 export class CcCasesService {
   constructor(private readonly database: DatabaseService) {}
 
-  private async number(key: keyof typeof DEFAULT_SETTINGS): Promise<number> {
-    const row = await this.database.db
-      .selectFrom('settings')
-      .select('value')
-      .where('key', '=', key)
-      .executeTakeFirst();
-    return typeof row?.value === 'number' ? row.value : DEFAULT_SETTINGS[key].value;
-  }
+  /** The four SLA settings: one query, remembered for 30 seconds (they almost never change). */
+  private slaCache: { at: number; value: Sla } | null = null;
 
-  private async slaMinutes() {
-    return {
-      firstAction: await this.number('cc.first_action_minutes'),
-      supervisor: await this.number('cc.supervisor_alert_minutes'),
-      lostContact: await this.number('journey.lost_contact_minutes'),
-      noResponse: await this.number('sos.no_response_minutes'),
+  private async slaMinutes(): Promise<Sla> {
+    if (this.slaCache && Date.now() - this.slaCache.at < 30_000) return this.slaCache.value;
+    const keys = [
+      'cc.first_action_minutes',
+      'cc.supervisor_alert_minutes',
+      'journey.lost_contact_minutes',
+      'sos.no_response_minutes',
+    ] as const;
+    const rows = await this.database.db
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('key', 'in', [...keys])
+      .execute();
+    const n = (key: (typeof keys)[number]): number => {
+      const v = rows.find((r) => r.key === key)?.value;
+      return typeof v === 'number' ? v : DEFAULT_SETTINGS[key].value;
     };
+    const value: Sla = {
+      firstAction: n('cc.first_action_minutes'),
+      supervisor: n('cc.supervisor_alert_minutes'),
+      lostContact: n('journey.lost_contact_minutes'),
+      noResponse: n('sos.no_response_minutes'),
+    };
+    this.slaCache = { at: Date.now(), value };
+    return value;
   }
 
   /** Raw cases: every active SOS, and ended ones from the last 7 days (closed or not). */
-  private async raw(): Promise<RawRow[]> {
+  private async raw(onlyId?: string): Promise<RawRow[]> {
     const { rows } = await sql<RawRow>`
       SELECT s.id, s.case_no::int AS case_no, s.status, s.is_test, s.trigger, s.started_at, u.phone, s.rules,
              p.last_location_at,
@@ -118,12 +137,13 @@ export class CcCasesService {
         SELECT e.kind, e.outcome, e.created_at FROM cc_case_events e
          WHERE e.sos_event_id = s.id AND e.kind IN ('closed', 'reopened')
          ORDER BY e.created_at DESC LIMIT 1) cl ON cl.kind = 'closed'
-      WHERE s.status = 'active' OR s.started_at > now() - interval '7 days'
+      WHERE (s.status = 'active' OR s.started_at > now() - interval '7 days')
+        ${onlyId ? sql`AND s.id = ${onlyId}` : sql``}
     `.execute(this.database.db);
     return rows;
   }
 
-  private shape(r: RawRow, sla: Awaited<ReturnType<CcCasesService['slaMinutes']>>): CcQueueRow {
+  private shape(r: RawRow, sla: Sla): CcQueueRow {
     const now = Date.now();
     const started = new Date(r.started_at).getTime();
     const elapsed = Math.max(0, Math.round((now - started) / 1000));
@@ -188,7 +208,11 @@ export class CcCasesService {
             (a, b) =>
               Number(a.isTest) - Number(b.isTest) ||
               PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
-              a.startedAt.getTime() - b.startedAt.getTime(),
+              // A live SOS: the one waiting longest first. A finished one: the newest first,
+              // so a case that just ended is on top, not at the bottom of a long list.
+              (a.sosStatus === 'active'
+                ? a.startedAt.getTime() - b.startedAt.getTime()
+                : b.startedAt.getTime() - a.startedAt.getTime()),
           )
         : closedCases
             .sort((a, b) => (b.closed?.at.getTime() ?? 0) - (a.closed?.at.getTime() ?? 0))
@@ -249,7 +273,7 @@ export class CcCasesService {
   async details(id: string) {
     const db = this.database.db;
     const sla = await this.slaMinutes();
-    const row = (await this.raw()).find((r) => r.id === id);
+    const row = (await this.raw(id))[0];
     if (!row) {
       const exists = await db
         .selectFrom('sos_events')
@@ -262,7 +286,8 @@ export class CcCasesService {
       );
     }
     const summary = this.shape(row, sla);
-    const sos = await db
+    // All the reads below do not depend on each other: they run together (one wait, not eight).
+    const sosP = db
       .selectFrom('sos_events as s')
       .leftJoin('users as u', 'u.id', 's.user_id')
       .select([
@@ -278,17 +303,8 @@ export class CcCasesService {
     const active = row.status === 'active';
 
     // Live location only while the SOS is active (rule 6): none for an ended SOS.
-    let location: {
-      lat: number;
-      lng: number;
-      accuracyM: number | null;
-      at: Date;
-      battery: number | null;
-      network: string | null;
-      trail: { lat: number; lng: number; at: Date }[];
-    } | null = null;
-    if (active) {
-      const { rows: pts } = await sql<{
+    const ptsP = active
+      ? sql<{
         lat: number;
         lng: number;
         accuracy_m: number | null;
@@ -298,21 +314,10 @@ export class CcCasesService {
       }>`
         SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng, accuracy_m, battery_pct, network, recorded_at
         FROM location_points WHERE sos_event_id = ${id} ORDER BY recorded_at DESC LIMIT 30
-      `.execute(db);
-      if (pts[0]) {
-        location = {
-          lat: pts[0].lat,
-          lng: pts[0].lng,
-          accuracyM: pts[0].accuracy_m,
-          at: pts[0].recorded_at,
-          battery: pts[0].battery_pct,
-          network: pts[0].network,
-          trail: pts.map((p) => ({ lat: p.lat, lng: p.lng, at: p.recorded_at })).reverse(),
-        };
-      }
-    }
+      `.execute(db)
+      : null;
 
-    const { rows: guardians } = await sql<{
+    const guardiansP = sql<{
       number: number;
       relation: string | null;
       phone: string | null;
@@ -329,13 +334,13 @@ export class CcCasesService {
         (SELECT min(l.opened_at) FROM guardian_links l WHERE l.sos_event_id = ${id} AND l.guardian_id = g.id) AS opened_at,
         (SELECT min(l.responding_at) FROM guardian_links l WHERE l.sos_event_id = ${id} AND l.guardian_id = g.id) AS responding_at
       FROM guardians g
-      WHERE g.user_id = ${sos.user_id}
+      WHERE g.user_id = (SELECT user_id FROM sos_events WHERE id = ${id})
         AND (g.invite_status = 'accepted'
              OR EXISTS (SELECT 1 FROM alerts a WHERE a.sos_event_id = ${id} AND a.guardian_id = g.id))
       ORDER BY number
     `.execute(db);
 
-    const clips = await db
+    const clipsP = db
       .selectFrom('media_clips')
       .select((eb) => eb.fn.countAll<string>().as('n'))
       .where('sos_event_id', '=', id)
@@ -346,7 +351,7 @@ export class CcCasesService {
     const timeline: CcTimelineEntry[] = [
       { at: new Date(row.started_at), source: 'system', text: `SOS started (${row.trigger})` },
     ];
-    const { rows: alertRows } = await sql<{
+    const alertsP = sql<{
       number: number | null;
       channel: string;
       type: string;
@@ -359,6 +364,36 @@ export class CcCasesService {
       FROM alerts a LEFT JOIN guardians g ON g.id = a.guardian_id
       WHERE a.sos_event_id = ${id} ORDER BY a.created_at
     `.execute(db);
+    const eventsP = db
+      .selectFrom('cc_case_events as e')
+      .leftJoin('cc_operators as o', 'o.id', 'e.operator_id')
+      .select(['e.id', 'e.kind', 'e.outcome', 'e.body', 'e.created_at', 'o.name as operator'])
+      .where('e.sos_event_id', '=', id)
+      .orderBy('e.created_at')
+      .execute();
+    const [sos, ptsRes, guardiansRes, clips, alertsRes, events] = await Promise.all([
+      sosP,
+      ptsP,
+      guardiansP,
+      clipsP,
+      alertsP,
+      eventsP,
+    ]);
+    const guardians = guardiansRes.rows;
+    const alertRows = alertsRes.rows;
+    const pts = ptsRes?.rows ?? [];
+    const location = pts[0]
+      ? {
+          lat: pts[0].lat,
+          lng: pts[0].lng,
+          accuracyM: pts[0].accuracy_m,
+          at: pts[0].recorded_at,
+          battery: pts[0].battery_pct,
+          network: pts[0].network,
+          trail: pts.map((p) => ({ lat: p.lat, lng: p.lng, at: p.recorded_at })).reverse(),
+        }
+      : null;
+
     for (const a of alertRows) {
       const who = a.number
         ? guardianLabel({ number: a.number, relation: a.relation, phone: a.phone })
@@ -405,13 +440,6 @@ export class CcCasesService {
           row.status === 'cancelled' ? 'SOS cancelled by the user' : 'SOS ended (user marked safe)',
       });
     }
-    const events = await db
-      .selectFrom('cc_case_events as e')
-      .leftJoin('cc_operators as o', 'o.id', 'e.operator_id')
-      .select(['e.id', 'e.kind', 'e.outcome', 'e.body', 'e.created_at', 'o.name as operator'])
-      .where('e.sos_event_id', '=', id)
-      .orderBy('e.created_at')
-      .execute();
     const notes: { id: string; at: Date; operator: string | null; body: string }[] = [];
     for (const e of events) {
       const by = e.operator ?? 'an operator';

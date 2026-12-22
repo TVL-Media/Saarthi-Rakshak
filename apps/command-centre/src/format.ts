@@ -43,6 +43,28 @@ const DATE_TIME = new Intl.DateTimeFormat('en-IN', {
 export const clock = (iso: string | Date) => TIME.format(new Date(iso));
 export const dateTime = (iso: string | null) => (iso ? DATE_TIME.format(new Date(iso)) : '—');
 
+const DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+const CLOCK_12 = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true,
+});
+const DAY_LABEL = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
+
+/** When a case started, in two lines: the time (with seconds) and the day ("Today", "Yesterday", "21 Dec"). */
+export function startedParts(iso: string): { time: string; day: string } {
+  const d = new Date(iso);
+  const dayKey = DAY.format(d);
+  const today = DAY.format(new Date());
+  const yesterday = DAY.format(new Date(Date.now() - 24 * 3600_000));
+  return {
+    time: CLOCK_12.format(d).toUpperCase(),
+    day: dayKey === today ? 'Today' : dayKey === yesterday ? 'Yesterday' : DAY_LABEL.format(d),
+  };
+}
+
 /** "20 seconds ago", "3 minutes ago". */
 export function ago(iso: string | null, now = Date.now()): string {
   if (!iso) return 'never';

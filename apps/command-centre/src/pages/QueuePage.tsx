@@ -10,6 +10,7 @@ import {
   caseNumberFrom,
   clock,
   elapsed,
+  startedParts,
 } from '../format';
 import { Icon } from '../icons';
 import { MapView } from '../map/MapView';
@@ -41,7 +42,8 @@ export function QueuePage({ me, onSessionLost, onDegraded }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const queue = usePoll<QueueData>(`/cc/queue?view=${view}`, onSessionLost);
-  const map = usePoll<MapData>('/cc/map', onSessionLost);
+  // No Maps key: the map cannot be drawn, so do not ask the server for pins every 5 seconds.
+  const map = usePoll<MapData>(import.meta.env.VITE_GOOGLE_MAPS_API_KEY ? '/cc/map' : null, onSessionLost);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -142,6 +144,7 @@ export function QueuePage({ me, onSessionLost, onDegraded }: Props) {
                     <tr>
                       <th>Priority</th>
                       <th>Case</th>
+                      <th>Started</th>
                       <th>Person</th>
                       <th>{view === 'open' ? 'Elapsed' : 'Closed'}</th>
                       <th>Guardians</th>
@@ -170,6 +173,10 @@ export function QueuePage({ me, onSessionLost, onDegraded }: Props) {
                           <div className="cc-muted cc-small">
                             {TRIGGER_LABEL[r.trigger] ?? r.trigger}
                           </div>
+                        </td>
+                        <td className="cc-mono">
+                          {startedParts(r.startedAt).time}
+                          <div className="cc-muted cc-small">{startedParts(r.startedAt).day}</div>
                         </td>
                         <td className="cc-mono">{r.phone ?? '—'}</td>
                         <td className="cc-mono">

@@ -11,6 +11,7 @@ import {
   elapsed,
   initials,
   mapsLink,
+  startedParts,
 } from '../format';
 import { Icon } from '../icons';
 import { usePoll } from '../usePoll';
@@ -87,7 +88,7 @@ export function CasePanel({ id, me, onClose, onChanged, onSessionLost }: Props) 
           <div className="cc-eyebrow">Case</div>
           <div className="cc-id">{caseId(c.caseNo)}</div>
           <div className="cc-muted">
-            {TRIGGER_LABEL[c.trigger] ?? c.trigger} · started {clock(c.startedAt)} ·{' '}
+            {TRIGGER_LABEL[c.trigger] ?? c.trigger} · started {startedParts(c.startedAt).day}, {startedParts(c.startedAt).time} ·{' '}
             {active ? `running ${elapsed(c.elapsedSeconds)}` : 'over'}
           </div>
         </div>

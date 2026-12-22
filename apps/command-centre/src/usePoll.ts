@@ -41,8 +41,18 @@ export function usePoll<T>(
     first.current = true;
     if (!path) return;
     void load(false);
-    const timer = setInterval(() => void load(true), everyMs);
-    return () => clearInterval(timer);
+    // No refresh while the tab is in the background; one at once when it comes back.
+    const timer = setInterval(() => {
+      if (!document.hidden) void load(true);
+    }, everyMs);
+    const onVisible = () => {
+      if (!document.hidden) void load(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [path, load, everyMs]);
 
   return { data, error, lastOkAt, reload: () => load(true) };
