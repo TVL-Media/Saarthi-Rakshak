@@ -42,3 +42,14 @@ export function formatTimeShort(value: string | Date): string {
     minute: '2-digit',
   });
 }
+
+/** The Command Centre case number, e.g. 12 -> "CC-0012". */
+export const caseLabel = (n: number) => `CC-${String(n).padStart(4, '0')}`;
+
+export const CC_OUTCOME: Record<string, string> = {
+  resolved: 'Resolved',
+  false_alarm: 'False alarm',
+  cancelled: 'Cancelled',
+  called_112: 'Called 112',
+  unreachable: 'User unreachable',
+};

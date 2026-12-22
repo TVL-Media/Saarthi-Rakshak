@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Input, Modal, Table, Tag, Tooltip } from 'antd';
+import { Alert, Button, Input, Modal, Table, Tag } from 'antd';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api, ApiError, post } from '../api';
@@ -19,6 +19,8 @@ interface Profile {
   setup: {
     complete: boolean;
     permissions: Record<'location' | 'notifications' | 'sms' | 'microphone', boolean>;
+    camera: boolean | null;
+    voiceSos: boolean | null;
     batteryOptimisationOff: boolean;
     guardianAccepted: boolean;
   };
@@ -61,6 +63,23 @@ const INVITE: Record<
   pending: { label: 'Pending', tone: 'warn' },
   declined: { label: 'Declined', tone: 'off' },
 };
+
+/** Extra facts that are not part of "Setup complete". null: the phone's app is too old to say. */
+function Extra(props: { value: boolean | null; label: string; on: string; off: string }) {
+  const { value, label, on, off } = props;
+  return (
+    <div className="sr-status-row">
+      <span>{label}</span>
+      {value === null ? (
+        <span className="sr-badge off">Not reported</span>
+      ) : value ? (
+        <span className="sr-badge ok">{on}</span>
+      ) : (
+        <span className="sr-badge off">{off}</span>
+      )}
+    </div>
+  );
+}
 
 function Check({ ok, label }: { ok: boolean; label: string }) {
   return (
@@ -114,6 +133,9 @@ export function UserProfileScreen() {
 
 function ProfileView({ profile }: { profile: Profile }) {
   const me = useMe().data;
+  const reminder = useMutation({
+    mutationFn: () => post<unknown>(`/admin/users/${profile.id}/setup-reminder`, {}),
+  });
   const [blocking, setBlocking] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -138,6 +160,18 @@ function ProfileView({ profile }: { profile: Profile }) {
               label="Battery saving turned off for the app"
             />
             <Check ok={profile.setup.guardianAccepted} label="At least one guardian accepted" />
+            <Extra
+              value={profile.setup.camera}
+              label="Camera permission (photos at SOS start)"
+              on="Allowed"
+              off="Not allowed"
+            />
+            <Extra
+              value={profile.setup.voiceSos}
+              label="Voice SOS (listening for the safe word)"
+              on="On"
+              off="Off"
+            />
           </div>
         </SectionCard>
         <SectionCard title="Device">
@@ -276,20 +310,32 @@ function ProfileView({ profile }: { profile: Profile }) {
           <Button onClick={() => setBlocking(true)}>
             {profile.status === 'blocked' ? 'Unblock' : 'Block'}
           </Button>
-          <Tooltip title="Push notifications are not set up yet">
-            <span>
-              <Button disabled>Send setup reminder</Button>
-            </span>
-          </Tooltip>
+          <Button
+            loading={reminder.isPending}
+            disabled={profile.setup.complete || !profile.device}
+            onClick={() => reminder.mutate()}
+          >
+            Send setup reminder
+          </Button>
           {me?.role === 'super_admin' && (
             <Button danger onClick={() => setDeleting(true)}>
               Delete data
             </Button>
           )}
         </div>
-        <small className="sr-hint">
-          Push notifications are not set up yet, so reminders cannot be sent.
-        </small>
+        {reminder.isSuccess && <small className="sr-hint">Reminder sent to the phone.</small>}
+        {reminder.isError && (
+          <small className="sr-hint">
+            {errorText(reminder.error, 'Could not send the reminder. Try again.')}
+          </small>
+        )}
+        {!reminder.isSuccess && !reminder.isError && (
+          <small className="sr-hint">
+            {profile.setup.complete
+              ? 'Setup is complete, so no reminder is needed.'
+              : 'Sends a short notification asking the user to finish setup. Written to the audit log.'}
+          </small>
+        )}
       </SectionCard>
 
       {blocking && <BlockModal profile={profile} onClose={() => setBlocking(false)} />}

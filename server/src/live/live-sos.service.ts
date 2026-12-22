@@ -15,6 +15,10 @@ export interface LiveSosRow {
   lastLocationAt: Date | null;
   lostContact: boolean;
   anyoneResponding: boolean;
+  /** The Command Centre case number (CC-0001). */
+  caseNo: number;
+  /** The Command Centre operator who took the case, if anyone did. */
+  handledBy: string | null;
 }
 
 export interface LiveGuardian {
@@ -31,6 +35,8 @@ export type LiveSosDetails =
   | {
       ended: false;
       id: string;
+      caseNo: number;
+      handledBy: string | null;
       startedAt: Date;
       isTest: boolean;
       trigger: string;
@@ -77,8 +83,14 @@ export class LiveSosService {
       last_location_at: Date | null;
       lost_contact: boolean;
       anyone_responding: boolean;
+      case_no: number;
+      handled_by: string | null;
     }>`
-      SELECT s.id, s.started_at, s.is_test, s.trigger, u.phone,
+      SELECT s.id, s.started_at, s.is_test, s.trigger, u.phone, s.case_no::int AS case_no,
+             (SELECT o.name FROM (SELECT operator_id, kind FROM cc_case_events
+                                  WHERE sos_event_id = s.id AND kind IN ('claimed', 'released', 'closed')
+                                  ORDER BY created_at DESC LIMIT 1) e
+                JOIN cc_operators o ON o.id = e.operator_id WHERE e.kind = 'claimed') AS handled_by,
              p.last_location_at,
              coalesce(p.last_location_at, s.started_at) < now() - make_interval(mins => ${lostMinutes}) AS lost_contact,
              EXISTS (SELECT 1 FROM guardian_links l WHERE l.sos_event_id = s.id AND l.responding_at IS NOT NULL) AS anyone_responding
@@ -104,6 +116,8 @@ export class LiveSosService {
       lastLocationAt: r.last_location_at,
       lostContact: r.lost_contact,
       anyoneResponding: r.anyone_responding,
+      caseNo: r.case_no,
+      handledBy: r.handled_by,
     }));
   }
 
@@ -120,6 +134,7 @@ export class LiveSosService {
         's.ended_at',
         's.is_test',
         's.trigger',
+        's.case_no',
         'u.id as user_id',
         'u.name',
         'u.phone',
@@ -179,9 +194,18 @@ export class LiveSosService {
       .where('deleted_at', 'is', null)
       .executeTakeFirstOrThrow();
 
+    const handler = await sql<{ name: string | null }>`
+      SELECT o.name FROM (SELECT operator_id, kind FROM cc_case_events
+                           WHERE sos_event_id = ${id} AND kind IN ('claimed', 'released', 'closed')
+                           ORDER BY created_at DESC LIMIT 1) e
+      JOIN cc_operators o ON o.id = e.operator_id WHERE e.kind = 'claimed'
+    `.execute(db);
+
     return {
       ended: false,
       id,
+      caseNo: Number(sos.case_no),
+      handledBy: handler.rows[0]?.name ?? null,
       startedAt: new Date(sos.started_at),
       isTest: sos.is_test,
       trigger: sos.trigger,

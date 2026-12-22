@@ -37,6 +37,16 @@ class AppState extends ChangeNotifier {
 
   Stage stage = Stage.loading;
   Me? me;
+
+  /// This install's build number (0 until read from the phone). Used by the "update required" rule.
+  int appBuildCode = 0;
+
+  /// True when Settings asks for a newer app than this one. Never blocks while an SOS or journey
+  /// is running (the safety engine is busy).
+  bool get updateRequired {
+    final min = me?.rules['app.min_version_code']?.round() ?? 0;
+    return stage == Stage.home && appBuildCode > 0 && min > appBuildCode && engineState == EngineState.idle;
+  }
   List<Guardian> guardians = const [];
 
   /// People who asked this user to be their guardian and wait for an answer. Read from the server
@@ -571,6 +581,12 @@ class AppState extends ChangeNotifier {
         // ignore: deprecated_member_use
         pushToken = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 10));
       }
+      final codeMatch = RegExp(r'\((\d+)\)').firstMatch((info['appVersion'] as String?) ?? '');
+      final code = int.tryParse(codeMatch?.group(1) ?? '') ?? 0;
+      if (code != appBuildCode) {
+        appBuildCode = code;
+        notifyListeners();
+      }
       await api.saveDevice({
         'deviceId': deviceId,
         'model': (info['model'] as String?) ?? 'Android',
@@ -582,6 +598,8 @@ class AppState extends ChangeNotifier {
           'notifications': await Permission.notification.isGranted,
           'sms': await Permission.sms.isGranted,
           'microphone': await Permission.microphone.isGranted,
+          'camera': await Permission.camera.isGranted,
+          'voiceSos': voiceAlways,
         },
         'batteryOptimisationOff': await engine.batteryOptimisationOff(),
       });

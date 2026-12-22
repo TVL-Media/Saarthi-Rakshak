@@ -59,6 +59,7 @@ import { SosExtrasController, SosPhotosService, SosTriggersService } from './pha
 import { VaultController, VaultService } from './phase2/vault';
 import { AdminPhase3Controller, AdminPhase3Service } from './phase3/admin-phase3';
 import { AdminSupportController, AdminSupportService } from './support/admin-support';
+import { SetupReminderController, SetupReminderService } from './support/admin-reminder';
 import { BookingsController, BookingsService } from './phase3/bookings';
 import { RakshakPresenceController, RakshakPresenceService } from './phase3/presence';
 import { AdminPhase4Controller, AdminPhase4Service } from './phase4/admin-phase4';
@@ -132,6 +133,7 @@ import { SafetyServicesController, SafetyServicesService } from './phase4/suppor
     PoliceHandoffController,
     AdminServicesController,
     AdminSupportController,
+    SetupReminderController,
   ],
   providers: [
     {
@@ -184,6 +186,7 @@ import { SafetyServicesController, SafetyServicesService } from './phase4/suppor
     SafetyScoringService,
     PoliceHandoffService,
     AdminSupportService,
+    SetupReminderService,
     { provide: JobHandlers, useFactory: () => new JobHandlers() },
     {
       provide: JobQueue,

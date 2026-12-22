@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError, post } from '../api';
 import { EmptyState, ErrorState, LoadingState, SectionCard } from '../components/states';
-import { formatTimeShort } from '../format';
+import { caseLabel, formatTimeShort } from '../format';
 import type { HistoryLinkState } from './HistoryPage';
 
 /** Until live updates (WebSocket) come with the app's server routes. */
@@ -19,6 +19,8 @@ interface LiveSosRow {
   lastLocationAt: string | null;
   lostContact: boolean;
   anyoneResponding: boolean;
+  caseNo: number;
+  handledBy: string | null;
 }
 
 interface LiveGuardian {
@@ -33,6 +35,8 @@ type Details =
   | {
       ended: false;
       id: string;
+      caseNo: number;
+      handledBy: string | null;
       startedAt: string;
       isTest: boolean;
       trigger: string;
@@ -133,7 +137,9 @@ export function LiveBody() {
                     onClick={() => open(s.id)}
                   >
                     <span className="sr-sos-item-top">
-                      <span className="sr-mono">{s.phone ?? 'Deleted user'}</span>
+                      <span className="sr-mono">
+                        {caseLabel(s.caseNo)} · {s.phone ?? 'Deleted user'}
+                      </span>
                       <span className="sr-mono sr-hint">{runningFor(s.startedAt)}</span>
                     </span>
                     <span className="sr-tags">
@@ -142,6 +148,11 @@ export function LiveBody() {
                         <Tag className="sr-tag sr-tag-bad">No guardian responding</Tag>
                       )}
                       {s.isTest && <Tag className="sr-tag">TEST</Tag>}
+                      <Tag className="sr-tag">
+                        {s.handledBy
+                          ? `Command Centre: ${s.handledBy}`
+                          : 'Nobody at Command Centre yet'}
+                      </Tag>
                       <span className="sr-hint">
                         Started {formatTimeShort(s.startedAt)} · {TRIGGER[s.trigger] ?? s.trigger}
                       </span>
@@ -226,6 +237,11 @@ function SosDetails({ id, onGone }: { id: string; onGone: () => void }) {
       ) : (
         <span className="sr-muted">Deleted user</span>
       ),
+    ],
+    ['Case', <span className="sr-mono">{caseLabel(d.caseNo)}</span>],
+    [
+      'Command Centre',
+      d.handledBy ? `${d.handledBy} has taken this case` : 'Nobody has taken it yet',
     ],
     ['Running for', <span className="sr-mono">{runningFor(d.startedAt)}</span>],
     ['How it started', TRIGGER[d.trigger] ?? d.trigger],

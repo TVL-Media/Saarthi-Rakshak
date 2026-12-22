@@ -208,3 +208,11 @@ Short record of what was decided and why. Add new decisions at the top.
 - 12 questions with answers on the Help & Support screen (Settings, side menu, Community).
 - Help chat answered by an automatic bot on the phone, from the same 12 answers (owner chose a bot, not live staff). No outside AI service: nothing leaves the phone unless the user taps "Send to our team", which files a normal problem report (category other) for the admin Support Tickets screen. Words of danger always get "hold SOS or call 112" with a Call 112 button.
 - The chat is kept on the phone only, per account, for 24 hours from its first message; then it moves to a read-only "Past chats" list (last 30) and a new chat starts. Deleted with the account.
+
+## Admin panel lines up with the Command Centre and the app (22 Dec 2026, owner's request)
+- History, Live SOS, Dashboard and Reports now show Command Centre data, read-only: case number (CC-0001), the operator who took the case, how it was closed, and operator steps on the History timeline (note text stays in the Command Centre). Dashboard adds counts: SOS nobody has taken, waiting to be closed, closed in 24 hours. Reports adds outcomes and median time to first action.
+- User profile shows Camera permission and Voice SOS state (sent by the app in `permissions.camera` / `permissions.voiceSos`; neither counts for "Setup complete"; older apps show "Not reported"). "Send setup reminder" now works: it sends one push to the user's latest phone and is written to the audit log by the normal audit step.
+- Dashboard System health has a File storage row (checks the bucket).
+- Support Tickets show a "Help chat" label for tickets that start with "From the help chat:".
+- New setting `app.min_version_code` (build number, 0 = off). Phones below it see an "Please update" screen with Call 112 still available. It is never shown while an SOS or journey is running.
+- Not done: Google Maps still needs a key (`VITE_GOOGLE_MAPS_API_KEY` for admin/Command Centre, `MAPS_API_KEY` for the app). The admin look stays as designed in `docs/design/admin-panel.html`.

@@ -248,6 +248,7 @@ class _RootState extends State<_Root> {
     if (state.stage == Stage.home && state.launchAction.value != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onLaunch());
     }
+    if (state.updateRequired) return const _UpdateRequired();
     return switch (state.stage) {
       Stage.loading => const _Loading(),
       Stage.welcome => const WelcomeScreen(),
@@ -275,6 +276,47 @@ class _Loading extends StatelessWidget {
             const
             SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 3, color: AppColors.red)),
           ]),
+        ),
+      );
+}
+
+/// Shown when Settings asks for a newer app. Calling 112 always stays possible.
+class _UpdateRequired extends StatelessWidget {
+  const _UpdateRequired();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.system_update, size: 56),
+                const SizedBox(height: 20),
+                const Text('Please update the app',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                const Text(
+                  'A newer version of Sarthi Rakshak is needed to keep your safety features working. '
+                  'It takes a minute.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () =>
+                      launchUrl(Uri.parse('market://details?id=com.sarthirakshak.app'), mode: LaunchMode.externalApplication).ignore(),
+                  child: const Text('Update now'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: () => launchUrl(Uri.parse('tel:112')).ignore(),
+                  child: const Text('Call 112'),
+                ),
+              ],
+            ),
+          ),
         ),
       );
 }

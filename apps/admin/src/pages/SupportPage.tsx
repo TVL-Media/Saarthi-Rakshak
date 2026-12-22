@@ -29,7 +29,8 @@ const CATEGORY: Record<string, string> = {
   app_stopped: 'App stopped working',
   other: 'Other',
 };
-const category = (c: string) => CATEGORY[c] ?? c;
+const category = (c: string, message?: string) =>
+  c === 'other' && message?.startsWith('From the help chat:') ? 'Help chat' : (CATEGORY[c] ?? c);
 
 interface TicketRow {
   id: string;
@@ -124,7 +125,7 @@ export function SupportBody() {
                 key: 's',
                 render: (_: unknown, r: TicketRow) => (
                   <>
-                    {category(r.category)}
+                    {category(r.category, r.preview)}
                     <div className="sr-muted">{r.preview}</div>
                   </>
                 ),
@@ -242,7 +243,7 @@ function TicketDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             />
           )}
           <Descriptions column={1} bordered size="small">
-            <Descriptions.Item label="Problem">{category(t.category)}</Descriptions.Item>
+            <Descriptions.Item label="Problem">{category(t.category, t.message)}</Descriptions.Item>
             <Descriptions.Item label="Status">
               <Tag color={STATUS_COLOUR[t.status]}>{STATUS_LABEL[t.status]}</Tag>
               {t.closedAt ? ` ${formatTimeShort(t.closedAt)}` : ''}

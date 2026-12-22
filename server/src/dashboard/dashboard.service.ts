@@ -46,12 +46,30 @@ export interface DashboardSummary {
     server: 'working';
     database: HealthState;
     redis: HealthState;
+    storage: HealthState;
     push: 'not_set_up';
     smsMain: 'not_set_up';
     smsBackup: 'not_set_up';
   };
+  /** Command Centre cases (real SOS only), as counts. */
+  commandCentre: {
+    /** Active SOS nobody at the Command Centre has taken. */
+    unclaimed: number;
+    /** Ended SOS waiting for an operator to close the case. */
+    awaitingClosure: number;
+    closedLast24h: number;
+  };
   attention: AttentionItem[];
   recent: RecentEvent[];
+}
+
+export interface CommandCentreReport {
+  days: number;
+  closed: number;
+  /** Outcome -> number of cases closed in the period. */
+  outcomes: Record<string, number>;
+  /** Median minutes from SOS start to the first operator action; null with no data. */
+  medianFirstActionMinutes: number | null;
 }
 
 @Injectable()
@@ -62,11 +80,12 @@ export class DashboardService {
   ) {}
 
   async summary(): Promise<DashboardSummary> {
-    const [counts, health, attention, recent] = await Promise.all([
+    const [counts, health, attention, recent, commandCentre] = await Promise.all([
       this.counts(),
       this.health.detailed(),
       this.attention(),
       this.recent(),
+      this.commandCentre(),
     ]);
     return {
       counts,
@@ -77,8 +96,63 @@ export class DashboardService {
         smsMain: 'not_set_up',
         smsBackup: 'not_set_up',
       },
+      commandCentre,
       attention,
       recent,
+    };
+  }
+
+  private async commandCentre(): Promise<DashboardSummary['commandCentre']> {
+    const { rows } = await sql<{ unclaimed: string; awaiting: string; closed24: string }>`
+      WITH c AS (
+        SELECT s.id, s.status,
+          (SELECT e.kind FROM cc_case_events e WHERE e.sos_event_id = s.id AND e.kind IN ('closed', 'reopened')
+            ORDER BY e.created_at DESC LIMIT 1) = 'closed' AS is_closed,
+          (SELECT e.kind FROM cc_case_events e WHERE e.sos_event_id = s.id AND e.kind IN ('claimed', 'released', 'closed')
+            ORDER BY e.created_at DESC LIMIT 1) = 'claimed' AS is_owned
+        FROM sos_events s WHERE NOT s.is_test
+      )
+      SELECT
+        count(*) FILTER (WHERE status = 'active' AND NOT coalesce(is_owned, false)) AS unclaimed,
+        count(*) FILTER (WHERE status <> 'active' AND status <> 'cancelled' AND NOT coalesce(is_closed, false)) AS awaiting,
+        (SELECT count(*) FROM cc_case_events WHERE kind = 'closed' AND created_at > now() - interval '24 hours') AS closed24
+      FROM c
+    `.execute(this.database.db);
+    const r = rows[0];
+    return {
+      unclaimed: Number(r.unclaimed),
+      awaitingClosure: Number(r.awaiting),
+      closedLast24h: Number(r.closed24),
+    };
+  }
+
+  /** Reports card: how Command Centre cases were closed, and how fast staff first acted. */
+  async commandCentreReport(days: number): Promise<CommandCentreReport> {
+    const { rows } = await sql<{ outcome: string | null; n: string }>`
+      SELECT outcome::text AS outcome, count(*) AS n FROM cc_case_events
+      WHERE kind = 'closed' AND created_at > now() - make_interval(days => ${days})
+      GROUP BY outcome
+    `.execute(this.database.db);
+    const { rows: m } = await sql<{ median: number | null }>`
+      SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs)::float8 AS median FROM (
+        SELECT EXTRACT(EPOCH FROM (min(e.created_at) - s.started_at)) AS secs
+        FROM sos_events s JOIN cc_case_events e ON e.sos_event_id = s.id AND e.kind IN ('claimed', 'note', 'closed')
+        WHERE NOT s.is_test AND s.started_at > now() - make_interval(days => ${days})
+        GROUP BY s.id, s.started_at
+      ) t
+    `.execute(this.database.db);
+    const outcomes: Record<string, number> = {};
+    let closed = 0;
+    for (const r of rows) {
+      outcomes[r.outcome ?? 'unknown'] = Number(r.n);
+      closed += Number(r.n);
+    }
+    const med = m[0]?.median;
+    return {
+      days,
+      closed,
+      outcomes,
+      medianFirstActionMinutes: med == null ? null : Math.round((med / 60) * 10) / 10,
     };
   }
 

@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import { Controller, Get, HttpCode, Post, Query, Req } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { NoAudit, Passive } from '../auth/auth.decorators';
 import { requestMeta, type HttpRequest } from '../common/http';
@@ -21,6 +21,13 @@ export class DashboardController {
   @Get()
   summary() {
     return this.dashboard.summary();
+  }
+
+  /** Reports: Command Centre outcomes. Counts only. */
+  @Get('command-centre-report')
+  commandCentreReport(@Query('days') days?: string) {
+    const d = Number(days);
+    return this.dashboard.commandCentreReport([7, 30, 90].includes(d) ? d : 7);
   }
 
   /** Called once when the Dashboard is opened: one audit entry per visit, and counts as activity. */

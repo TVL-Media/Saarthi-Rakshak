@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { api } from '../api';
 import { EmptyState, ErrorState, LoadingState, SectionCard } from '../components/states';
-import { formatTime, formatTimeExact } from '../format';
+import { caseLabel, CC_OUTCOME, formatTime, formatTimeExact } from '../format';
 
 type Outcome =
   'active' | 'ended_safe' | 'cancelled' | 'arrived' | 'ended' | 'lost_contact' | 'turned_into_sos';
@@ -22,6 +22,8 @@ interface HistoryRow {
   guardiansAlerted: number;
   outcome: Outcome;
   sosId: string | null;
+  caseNo: number | null;
+  ccOutcome: string | null;
 }
 
 interface TimelineEvent {
@@ -113,7 +115,14 @@ function OutcomeCell({ row, onOpenSos }: { row: HistoryRow; onOpenSos: (id: stri
     );
   }
   const tone = row.outcome === 'lost_contact' ? 'warn' : row.outcome === 'cancelled' ? 'off' : 'ok';
-  return <span className={`sr-badge ${tone}`}>{OUTCOME[row.outcome]}</span>;
+  return (
+    <span className="sr-tags">
+      <span className={`sr-badge ${tone}`}>{OUTCOME[row.outcome]}</span>
+      {row.ccOutcome && (
+        <Tag className="sr-tag">Command Centre: {CC_OUTCOME[row.ccOutcome] ?? row.ccOutcome}</Tag>
+      )}
+    </span>
+  );
 }
 
 export function HistoryBody() {
@@ -147,6 +156,12 @@ export function HistoryBody() {
       render: (_: unknown, r: HistoryRow) => (
         <span className="sr-mono">{formatTime(r.startedAt)}</span>
       ),
+    },
+    {
+      title: 'Case',
+      key: 'case',
+      render: (_: unknown, r: HistoryRow) =>
+        r.caseNo ? <span className="sr-mono">{caseLabel(r.caseNo)}</span> : '—',
     },
     {
       title: 'Type',

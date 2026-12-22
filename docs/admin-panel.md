@@ -1,7 +1,7 @@
 # Admin Panel — Spec and Build Order
 
 The admin panel is for the client's team: support, checking problems and pilot reports.
-It is **not** a command centre — admins cannot act on an SOS in Phase 1.
+It is **not** the command centre — admins cannot act on an SOS. Acting on an SOS (taking a case, notes, closing it) is done by staff in the separate Command Centre app (`apps/command-centre`, access managed under "Command Centre Access"). The admin panel only *shows* the Command Centre's work: the case number (CC-0001), who took the case and how it was closed.
 
 Design: [`design/admin-panel.html`](design/admin-panel.html) (open in a browser) and [`admin-design.md`](admin-design.md) (theme values, routes, states).
 

@@ -128,6 +128,12 @@ export const DEFAULT_SETTINGS = {
     min: 1,
     max: 20,
   },
+  'app.min_version_code': {
+    value: 0,
+    description: 'Oldest app build still allowed (0 = no limit). Older phones are asked to update',
+    min: 0,
+    max: 100000,
+  },
   'feature.shake': {
     value: 1,
     description: 'Shake SOS: 1 = on, 0 = off for everyone (staged release switch)',
@@ -197,7 +203,8 @@ export const DEFAULT_SETTINGS = {
   },
   'feature.bookings': {
     value: 0,
-    description: 'Book a Rakshak and My Bookings: 1 = on, 0 = off for everyone (staged release switch)',
+    description:
+      'Book a Rakshak and My Bookings: 1 = on, 0 = off for everyone (staged release switch)',
     min: 0,
     max: 1,
   },
@@ -223,50 +230,58 @@ export const DEFAULT_SETTINGS = {
   },
   'feature.women_safety': {
     value: 0,
-    description: 'Women Safety home, harassment reports, support network and guidance: 1 = on, 0 = off',
+    description:
+      'Women Safety home, harassment reports, support network and guidance: 1 = on, 0 = off',
     min: 0,
     max: 1,
   },
   'feature.legal_support': {
     value: 0,
-    description: "Men's Safety and Legal Support (workplace and disputed-allegation reports, lawyers): 1 = on, 0 = off",
+    description:
+      "Men's Safety and Legal Support (workplace and disputed-allegation reports, lawyers): 1 = on, 0 = off",
     min: 0,
     max: 1,
   },
   'feature.command_centre': {
     value: 0,
-    description: 'Command Centre website for staff (operators sign in with IDs made in the admin panel): 1 = on, 0 = off (staged release switch)',
+    description:
+      'Command Centre website for staff (operators sign in with IDs made in the admin panel): 1 = on, 0 = off (staged release switch)',
     min: 0,
     max: 1,
   },
   'cc.first_action_minutes': {
     value: 2,
-    description: 'Command Centre: an active SOS with no operator action after this long is flagged (minutes)',
+    description:
+      'Command Centre: an active SOS with no operator action after this long is flagged (minutes)',
     min: 1,
     max: 10,
   },
   'cc.supervisor_alert_minutes': {
     value: 15,
-    description: 'Command Centre: an SOS still running after this long is flagged for a supervisor (minutes)',
+    description:
+      'Command Centre: an SOS still running after this long is flagged for a supervisor (minutes)',
     min: 5,
     max: 120,
   },
   'feature.child_safety': {
     value: 0,
-    description: 'Child Safety (family link, zones, route alerts): 1 = on, 0 = off (staged release switch)',
+    description:
+      'Child Safety (family link, zones, route alerts): 1 = on, 0 = off (staged release switch)',
     min: 0,
     max: 1,
   },
   // Starting values; admins can change them in Settings.
   'safe_places.cache_minutes': {
     value: 60,
-    description: 'How long a nearby-places search from the map provider is kept before asking again',
+    description:
+      'How long a nearby-places search from the map provider is kept before asking again',
     min: 5,
     max: 1440,
   },
   'child.max_accuracy_m': {
     value: 100,
-    description: 'A child location less accurate than this never raises a definite zone or route alert',
+    description:
+      'A child location less accurate than this never raises a definite zone or route alert',
     min: 20,
     max: 500,
   },
@@ -284,7 +299,8 @@ export const DEFAULT_SETTINGS = {
   },
   'child.stale_gps_minutes': {
     value: 15,
-    description: 'After this long without a child location the parent sees a "GPS is stale" warning',
+    description:
+      'After this long without a child location the parent sees a "GPS is stale" warning',
     min: 5,
     max: 240,
   },
@@ -321,7 +337,8 @@ export const DEFAULT_SETTINGS = {
   },
   'feature.police_handoff': {
     value: 0,
-    description: 'Police / ERSS handoff status on SOS (only when an endpoint is approved and enabled): 1 = on, 0 = off',
+    description:
+      'Police / ERSS handoff status on SOS (only when an endpoint is approved and enabled): 1 = on, 0 = off',
     min: 0,
     max: 1,
   },
@@ -346,7 +363,8 @@ export const DEFAULT_SETTINGS = {
   // ---- Family-safety platform (staged release switches, default off) ----
   'feature.safe_meetings': {
     value: 0,
-    description: 'Safe Meetings (share a meeting, check in, missed check-in alerts guardians): 1 = on, 0 = off',
+    description:
+      'Safe Meetings (share a meeting, check in, missed check-in alerts guardians): 1 = on, 0 = off',
     min: 0,
     max: 1,
   },
@@ -364,13 +382,15 @@ export const DEFAULT_SETTINGS = {
   },
   'feature.web_protection': {
     value: 0,
-    description: 'Website protection (blocklist, allowlist, blocked-attempt alerts): 1 = on, 0 = off',
+    description:
+      'Website protection (blocklist, allowlist, blocked-attempt alerts): 1 = on, 0 = off',
     min: 0,
     max: 1,
   },
   'feature.ai_safety': {
     value: 0,
-    description: 'Rules-based AI risk checks on text or links a person chooses to share: 1 = on, 0 = off',
+    description:
+      'Rules-based AI risk checks on text or links a person chooses to share: 1 = on, 0 = off',
     min: 0,
     max: 1,
   },
@@ -382,7 +402,8 @@ export const DEFAULT_SETTINGS = {
   },
   'device.offline_minutes': {
     value: 30,
-    description: 'A paired child device is shown as offline after this many minutes without contact',
+    description:
+      'A paired child device is shown as offline after this many minutes without contact',
     min: 5,
     max: 1440,
   },

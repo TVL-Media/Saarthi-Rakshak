@@ -1,5 +1,9 @@
-import type { ReactNode } from 'react';
-import { EmptyState, SectionCard } from '../components/states';
+import { useQuery } from '@tanstack/react-query';
+import { Segmented } from 'antd';
+import { useState, type ReactNode } from 'react';
+import { api } from '../api';
+import { EmptyState, ErrorState, LoadingState, SectionCard } from '../components/states';
+import { CC_OUTCOME } from '../format';
 import { AlertsBody } from './AlertsPage';
 import { AuditBody } from './AuditPage';
 import { DashboardBody } from './DashboardPage';
@@ -35,8 +39,72 @@ function Reports() {
           </SectionCard>
         ))}
       </div>
+      <CommandCentreReportCard />
       <Phase2Stats />
     </>
+  );
+}
+
+interface CcReport {
+  days: number;
+  closed: number;
+  outcomes: Record<string, number>;
+  medianFirstActionMinutes: number | null;
+}
+
+/** Command Centre: how cases were closed and how fast staff first acted. Counts only. */
+function CommandCentreReportCard() {
+  const [days, setDays] = useState(7);
+  const report = useQuery({
+    queryKey: ['cc-report', days],
+    queryFn: () => api<CcReport>(`/admin/dashboard/command-centre-report?days=${days}`),
+  });
+  return (
+    <SectionCard title="Command Centre · how cases were closed">
+      <div className="sr-filters">
+        <Segmented
+          value={days}
+          onChange={(d) => setDays(Number(d))}
+          options={[
+            { value: 7, label: '7 days' },
+            { value: 30, label: '30 days' },
+            { value: 90, label: '90 days' },
+          ]}
+        />
+      </div>
+      {report.isPending ? (
+        <LoadingState />
+      ) : report.isError ? (
+        <ErrorState onRetry={() => void report.refetch()} />
+      ) : report.data.closed === 0 && report.data.medianFirstActionMinutes === null ? (
+        <EmptyState
+          icon="chart"
+          title="No data yet"
+          text="Appears once Command Centre staff start closing cases."
+        />
+      ) : (
+        <div className="sr-status-list">
+          <div className="sr-status-row">
+            <span>Cases closed</span>
+            <b>{report.data.closed}</b>
+          </div>
+          {Object.entries(report.data.outcomes).map(([k, n]) => (
+            <div className="sr-status-row" key={k}>
+              <span>{CC_OUTCOME[k] ?? k}</span>
+              <b>{n}</b>
+            </div>
+          ))}
+          <div className="sr-status-row">
+            <span>Median time to first action</span>
+            <b>
+              {report.data.medianFirstActionMinutes === null
+                ? '—'
+                : `${report.data.medianFirstActionMinutes} min`}
+            </b>
+          </div>
+        </div>
+      )}
+    </SectionCard>
   );
 }
 

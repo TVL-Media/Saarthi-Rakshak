@@ -124,6 +124,7 @@ describe('Dashboard', () => {
       server: 'working',
       database: 'working',
       redis: 'working',
+      storage: 'working',
       push: 'not_set_up',
       smsMain: 'not_set_up',
       smsBackup: 'not_set_up',

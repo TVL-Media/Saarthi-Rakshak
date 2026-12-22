@@ -39,6 +39,10 @@ export interface HistoryRow {
   outcome: Outcome;
   /** Journey that turned into an SOS: that SOS. */
   sosId: string | null;
+  /** The Command Centre case number (CC-0001) of an SOS; journeys have none. */
+  caseNo: number | null;
+  /** How a Command Centre operator closed the case (null: not closed, or no case). */
+  ccOutcome: string | null;
 }
 
 /** One SOS or journey row (both kinds share these columns). */
@@ -47,14 +51,21 @@ const ROWS = sql`
          s.user_id::text AS user_id, u.name AS user_name, u.phone AS user_phone,
          (SELECT count(DISTINCT a.guardian_id) FROM alerts a WHERE a.sos_event_id = s.id) AS guardians_alerted,
          CASE s.status WHEN 'active' THEN 'active' WHEN 'cancelled' THEN 'cancelled' ELSE 'ended_safe' END AS outcome,
-         NULL::text AS sos_id
+         NULL::text AS sos_id,
+         s.case_no::int AS case_no,
+         (SELECT CASE WHEN x.kind = 'closed' THEN x.outcome::text END
+            FROM (SELECT kind, outcome FROM cc_case_events
+                   WHERE sos_event_id = s.id AND kind IN ('closed', 'reopened')
+                   ORDER BY created_at DESC LIMIT 1) x) AS cc_outcome
   FROM sos_events s LEFT JOIN users u ON u.id = s.user_id
   UNION ALL
   SELECT 'journey', j.id::text, j.started_at, j.ended_at, false, NULL,
          NULL, NULL, NULL,
          (SELECT count(DISTINCT a.guardian_id) FROM alerts a WHERE a.journey_id = j.id),
          CASE WHEN linked.id IS NOT NULL THEN 'turned_into_sos' ELSE j.status END,
-         linked.id::text
+         linked.id::text,
+         NULL::int,
+         NULL::text
   FROM journeys j
   LEFT JOIN LATERAL (
     SELECT s.id FROM sos_events s WHERE s.journey_id = j.id ORDER BY s.started_at LIMIT 1
@@ -85,6 +96,7 @@ export interface TimelineEvent {
     | 'checkin_asked'
     | 'checkin_answered'
     | 'turned_into_sos'
+    | 'operator'
     | 'ended';
   text: string;
   /** Red in the timeline (failed alert, no reply, lost contact). */
@@ -155,6 +167,8 @@ export class HistoryService {
       guardians_alerted: string;
       outcome: Outcome;
       sos_id: string | null;
+      case_no: number | null;
+      cc_outcome: string | null;
     }>`
       SELECT * FROM (${ROWS}) h
       WHERE ${sql.join(where, sql` AND `)}
@@ -181,6 +195,8 @@ export class HistoryService {
         guardiansAlerted: Number(r.guardians_alerted),
         outcome: r.outcome,
         sosId: r.sos_id,
+        caseNo: r.case_no,
+        ccOutcome: r.cc_outcome,
       })),
     };
   }
@@ -229,6 +245,28 @@ export class HistoryService {
           kind: 'ended',
           text: sos.status === 'cancelled' ? 'Cancelled in the countdown' : 'Ended: user safe',
         });
+      }
+      // What Command Centre staff did (the note text stays in the Command Centre).
+      const ops = await this.database.db
+        .selectFrom('cc_case_events as e')
+        .leftJoin('cc_operators as o', 'o.id', 'e.operator_id')
+        .select(['e.kind', 'e.outcome', 'e.created_at', 'o.name as operator'])
+        .where('e.sos_event_id', '=', id)
+        .orderBy('e.created_at')
+        .execute();
+      for (const e of ops) {
+        const by = e.operator ?? 'An operator';
+        const text =
+          e.kind === 'claimed'
+            ? `${by} took the case`
+            : e.kind === 'released'
+              ? `${by} released the case`
+              : e.kind === 'note'
+                ? `${by} added a note`
+                : e.kind === 'closed'
+                  ? `${by} closed the case: ${(e.outcome ?? '').replace(/_/g, ' ')}`
+                  : `${by} reopened the case`;
+        events.push({ at: new Date(e.created_at), kind: 'operator', text });
       }
     } else {
       const journey = await this.database.db
@@ -383,6 +421,8 @@ export class HistoryService {
       guardians_alerted: string;
       outcome: Outcome;
       sos_id: string | null;
+      case_no: number | null;
+      cc_outcome: string | null;
     }>`SELECT * FROM (${ROWS}) h WHERE h.type = ${type} AND h.id = ${id}`.execute(this.database.db);
     const r = rows[0];
     if (!r) throw new NotFoundException('Not found');
@@ -402,6 +442,8 @@ export class HistoryService {
       guardiansAlerted: Number(r.guardians_alerted),
       outcome: r.outcome,
       sosId: r.sos_id,
+      caseNo: r.case_no,
+      ccOutcome: r.cc_outcome,
     };
   }
 }

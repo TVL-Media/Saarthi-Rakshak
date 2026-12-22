@@ -68,7 +68,7 @@ test('profile: setup, device, masked guardian; block and unblock need a reason',
   await expect(page.getByText('+91 98•• ••4521')).toBeVisible();
   await expect(page.getByRole('row', { name: /Maa/ }).getByText('+91 98•• ••0001')).toBeVisible();
   await expect(page.getByText('Redmi Note 12')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send setup reminder' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Send setup reminder' })).toBeEnabled();
   // Support Admins never see "Delete data".
   await expect(page.getByRole('button', { name: 'Delete data' })).toHaveCount(0);
 

@@ -207,6 +207,9 @@ export const Permissions = z.object({
   notifications: z.boolean(),
   sms: z.boolean(),
   microphone: z.boolean(),
+  /** Not needed for "Setup complete"; older app versions do not send these two. */
+  camera: z.boolean().optional(),
+  voiceSos: z.boolean().optional(),
 });
 
 /** PUT /v1/me/device */

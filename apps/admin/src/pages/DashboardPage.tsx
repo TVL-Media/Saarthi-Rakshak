@@ -39,7 +39,11 @@ interface Summary {
     newUsersToday: number;
     failedAlertsToday: number;
   };
-  health: Record<'server' | 'database' | 'redis' | 'push' | 'smsMain' | 'smsBackup', HealthState>;
+  commandCentre: { unclaimed: number; awaitingClosure: number; closedLast24h: number };
+  health: Record<
+    'server' | 'database' | 'redis' | 'storage' | 'push' | 'smsMain' | 'smsBackup',
+    HealthState
+  >;
   attention: AttentionItem[];
   recent: RecentEvent[];
 }
@@ -51,6 +55,7 @@ const HEALTH_ROWS: [keyof Summary['health'], string][] = [
   ['server', 'Server'],
   ['database', 'Database'],
   ['redis', 'Live data (Redis)'],
+  ['storage', 'File storage'],
   ['push', 'Push notifications'],
   ['smsMain', 'SMS · main provider'],
   ['smsBackup', 'SMS · backup provider'],
@@ -149,7 +154,7 @@ export function DashboardBody() {
     );
   }
   if (summary.isError) return <ErrorState onRetry={() => void summary.refetch()} />;
-  const { counts, health, attention, recent } = summary.data;
+  const { counts, health, attention, recent, commandCentre } = summary.data;
 
   return (
     <>
@@ -162,6 +167,27 @@ export function DashboardBody() {
             ['SOS today', counts.sosToday, false],
             ['New users today', counts.newUsersToday, false],
             ['Failed alerts today', counts.failedAlertsToday, false],
+          ] as const
+        ).map(([label, value, sos]) => (
+          <SectionCard key={label}>
+            <div className={sos ? 'sr-stat sos' : 'sr-stat'}>
+              <span>{label}</span>
+              <b>{value}</b>
+            </div>
+          </SectionCard>
+        ))}
+      </div>
+
+      <div className="sr-stat-grid">
+        {(
+          [
+            [
+              'Command Centre: SOS nobody has taken',
+              commandCentre.unclaimed,
+              commandCentre.unclaimed > 0,
+            ],
+            ['Waiting to be closed', commandCentre.awaitingClosure, false],
+            ['Cases closed in 24 hours', commandCentre.closedLast24h, false],
           ] as const
         ).map(([label, value, sos]) => (
           <SectionCard key={label}>

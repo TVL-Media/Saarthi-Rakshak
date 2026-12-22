@@ -196,6 +196,9 @@ export class UsersService {
         permissions: Object.fromEntries(
           REQUIRED_PERMISSIONS.map((p) => [p, permissions[p] === true]),
         ) as Record<(typeof REQUIRED_PERMISSIONS)[number], boolean>,
+        // null: this phone's app is too old to report it.
+        camera: typeof permissions.camera === 'boolean' ? permissions.camera : null,
+        voiceSos: typeof permissions.voiceSos === 'boolean' ? permissions.voiceSos : null,
         batteryOptimisationOff: u.battery_optimisation_off === true,
         guardianAccepted: guardians.some((g) => g.invite_status === 'accepted'),
       },

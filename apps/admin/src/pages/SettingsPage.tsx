@@ -155,6 +155,13 @@ export const FIELDS: {
     applies: 'Applies from now on.',
   },
   {
+    key: 'app.min_version_code',
+    label: 'Minimum app version',
+    unit: 'build number · 0 = no limit',
+    hint: 'Phones with an older app are asked to update (never during an SOS or journey)',
+    applies: 'Applies on each phone the next time the app opens.',
+  },
+  {
     key: 'feature.shake',
     label: 'Shake SOS',
     unit: '1 on · 0 off',
@@ -479,7 +486,8 @@ export const FIELDS: {
 const SETTINGS_KEY = ['settings'] as const;
 
 const isSwitch = (key: string) => key.startsWith('feature.');
-const isTuning = (key: string) => /^(child|monitor|school|safe_places|meeting|device|pairing|ai|cc)\./.test(key);
+const isTuning = (key: string) =>
+  /^(child|monitor|school|safe_places|meeting|device|pairing|ai|cc)\./.test(key);
 const GROUPS: { title: string; note?: string; test: (key: string) => boolean }[] = [
   { title: 'Safety rules', test: (k) => !isSwitch(k) && !isTuning(k) },
   {
@@ -612,7 +620,9 @@ function SettingsForm({ view }: { view: SettingsView }) {
   const goToProblem = () => {
     const first = Object.keys(formState.errors)[0];
     if (!first) return;
-    const el = document.querySelector<HTMLElement>(`[data-setting="${first.replaceAll('__', '.')}"]`);
+    const el = document.querySelector<HTMLElement>(
+      `[data-setting="${first.replaceAll('__', '.')}"]`,
+    );
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
   };

@@ -128,6 +128,11 @@ export class StorageService implements OnModuleInit, OnApplicationShutdown {
     });
   }
 
+  /** Health check: can we reach the bucket? */
+  async ping(): Promise<void> {
+    await this.s3.send(new HeadBucketCommand({ Bucket: this.bucket }));
+  }
+
   /** Size and type of an uploaded file, or null if there is none. */
   async info(key: string): Promise<StoredFile | null> {
     try {
