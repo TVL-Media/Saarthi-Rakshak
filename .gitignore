@@ -47,3 +47,11 @@ package-lock.json
 # App builds (APK/AAB) contain the Google Maps key: share them outside git, never commit them
 *.apk
 *.aab
+
+# Local deliverables that must not go to GitHub: built apps, QA reports, generated outputs
+*.apk
+*.aab
+QA report/
+Claude outputs/
+apps/mobile/dart-defines*.json
+!apps/mobile/dart-defines.example.json
