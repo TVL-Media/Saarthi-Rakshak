@@ -26,7 +26,7 @@
     "@sarthi/shared": "workspace:*",
     "bullmq": "6.5.3",
     "firebase-admin": "14.5.0",
-    "ioredis": "5.11.1",
+    "ioredis": "6.1.0",
     "kysely": "0.29.7",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
