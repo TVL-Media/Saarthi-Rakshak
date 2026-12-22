@@ -18,8 +18,9 @@ services:
     plan: free
     healthCheckPath: /health
     autoDeploy: true # every push to the connected branch deploys
+    # pnpm is installed with npm: Render's "corepack enable" fails here (ENOENT /opt/render/bin/yarn).
     buildCommand: >-
-      corepack enable &&
+      npm install -g pnpm@12.15.0 &&
       pnpm install --frozen-lockfile &&
       pnpm --filter server build &&
       VITE_API_URL=$PUBLIC_URL pnpm --filter admin build &&
