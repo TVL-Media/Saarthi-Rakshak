@@ -52,6 +52,9 @@ export function speedUp(req: IncomingMessage, res: ServerResponse, next: Next): 
     gz = createGzip({ level: 5 });
     gz.on('data', (c: Buffer) => write(c));
     gz.on('end', () => end());
+    // A big file is piped in pieces: the sender waits for "drain" on the response, so pass on
+    // the compressor's "drain" (without it a file bigger than ~16 KB never finished loading).
+    gz.on('drain', () => res.emit('drain'));
   };
 
   res.write = ((chunk: Chunk, ...args: unknown[]): boolean => {
