@@ -21,6 +21,8 @@ export type PushType =
   | 'cyber_flag'
   /** From an admin: finish the safety setup. */
   | 'setup_reminder'
+  /** From the Command Centre: staff took or closed the user's SOS case. */
+  | 'case_update'
   /** To a guardian who also has the app: the same message and link as their SMS. */
   | 'guardian_alert';
 

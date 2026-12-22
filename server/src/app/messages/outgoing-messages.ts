@@ -136,6 +136,35 @@ export class OutgoingMessages implements OnModuleInit {
     }
   }
 
+  /**
+   * Tells the user (and guardians who have the app) what the Command Centre did with an SOS case.
+   * Push only; a problem here never stops the operator's action. Practice (TEST) SOS are skipped.
+   */
+  async notifyCase(sosId: string, text: { user: [string, string]; guardians: [string, string] }) {
+    try {
+      const sos = await this.database.db
+        .selectFrom('sos_events')
+        .select(['user_id', 'is_test'])
+        .where('id', '=', sosId)
+        .executeTakeFirst();
+      if (!sos?.user_id || sos.is_test) return;
+      await this.notifyUser(sos.user_id, 'case_update', text.user[0], text.user[1], { sosId });
+      const guardians = await this.database.db
+        .selectFrom('guardian_links as l')
+        .innerJoin('guardians as g', 'g.id', 'l.guardian_id')
+        .innerJoin('users as u', 'u.phone', 'g.phone')
+        .select('u.id')
+        .where('l.sos_event_id', '=', sosId)
+        .where('u.status', '=', 'active')
+        .execute();
+      for (const g of guardians) {
+        await this.notifyUser(g.id, 'case_update', text.guardians[0], text.guardians[1], { sosId });
+      }
+    } catch (err) {
+      this.logger.error(`Case update push skipped: ${(err as Error).message}`);
+    }
+  }
+
   /** A push notification to the user's newest phone. */
   async notifyUser(
     userId: string,

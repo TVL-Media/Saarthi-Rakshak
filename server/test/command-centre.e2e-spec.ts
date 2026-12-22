@@ -397,6 +397,16 @@ describe('queue and cases', () => {
       (await one.post(`/cc/cases/${id}/notes`, { body: 'Called the user, no answer.' })).status,
     ).toBe(204);
     expect((await one.post(`/cc/cases/${id}/close`, { outcome: 'resolved' })).status).toBe(400); // summary needed
+    // The user's SOS is still running: closing the case would hide a live emergency.
+    expect(
+      (await one.post(`/cc/cases/${id}/close`, { outcome: 'resolved', summary: 'too early' }))
+        .status,
+    ).toBe(409);
+    await db
+      .updateTable('sos_events')
+      .set({ status: 'ended', ended_at: new Date() })
+      .where('id', '=', id)
+      .execute();
     const before = await db
       .selectFrom('sos_events')
       .selectAll()

@@ -50,7 +50,7 @@ const ROWS = sql`
   SELECT 'sos'::text AS type, s.id::text AS id, s.started_at, s.ended_at, s.is_test, s.trigger,
          s.user_id::text AS user_id, u.name AS user_name, u.phone AS user_phone,
          (SELECT count(DISTINCT a.guardian_id) FROM alerts a WHERE a.sos_event_id = s.id) AS guardians_alerted,
-         CASE s.status WHEN 'active' THEN 'active' WHEN 'cancelled' THEN 'cancelled' ELSE 'ended_safe' END AS outcome,
+         CASE WHEN s.status = 'active' THEN 'active' WHEN s.status = 'cancelled' THEN 'cancelled' WHEN s.end_reason = 'stale' THEN 'ended' ELSE 'ended_safe' END AS outcome,
          NULL::text AS sos_id,
          s.case_no::int AS case_no,
          (SELECT CASE WHEN x.kind = 'closed' THEN x.outcome::text END
@@ -243,7 +243,12 @@ export class HistoryService {
         events.push({
           at: sos.ended_at,
           kind: 'ended',
-          text: sos.status === 'cancelled' ? 'Cancelled in the countdown' : 'Ended: user safe',
+          text:
+            sos.status === 'cancelled'
+              ? 'Cancelled in the countdown'
+              : sos.end_reason === 'stale'
+                ? 'Closed by the system: no contact from the phone for many hours'
+                : 'Ended: user safe',
         });
       }
       // What Command Centre staff did (the note text stays in the Command Centre).

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
+import { OutgoingMessages } from '../app/messages/outgoing-messages';
 import { GUARDIAN_NUMBER, guardianLabel } from '../alerts/guardian-label';
 import { DatabaseService } from '../database/database.module';
 import type { CcOutcome, Database } from '../database/types';
@@ -79,7 +80,10 @@ interface Sla {
 
 @Injectable()
 export class CcCasesService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly messages: OutgoingMessages,
+  ) {}
 
   /** The four SLA settings: one query, remembered for 30 seconds (they almost never change). */
   private slaCache: { at: number; value: Sla } | null = null;
@@ -305,13 +309,13 @@ export class CcCasesService {
     // Live location only while the SOS is active (rule 6): none for an ended SOS.
     const ptsP = active
       ? sql<{
-        lat: number;
-        lng: number;
-        accuracy_m: number | null;
-        battery_pct: number | null;
-        network: string | null;
-        recorded_at: Date;
-      }>`
+          lat: number;
+          lng: number;
+          accuracy_m: number | null;
+          battery_pct: number | null;
+          network: string | null;
+          recorded_at: Date;
+        }>`
         SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng, accuracy_m, battery_pct, network, recorded_at
         FROM location_points WHERE sos_event_id = ${id} ORDER BY recorded_at DESC LIMIT 30
       `.execute(db)
@@ -507,6 +511,7 @@ export class CcCasesService {
   }
 
   async claim(op: AuthedOperator, id: string): Promise<void> {
+    let firstClaim = false;
     await this.database.db.transaction().execute(async (trx) => {
       await this.lockedOpenCase(trx, id);
       const s = await this.state(trx, id);
@@ -515,6 +520,14 @@ export class CcCasesService {
       if (s.ownerId && op.role !== 'supervisor') {
         throw new ConflictException('Another operator already has this case');
       }
+      const before = await trx
+        .selectFrom('cc_case_events')
+        .select('id')
+        .where('sos_event_id', '=', id)
+        .where('kind', '=', 'claimed')
+        .limit(1)
+        .executeTakeFirst();
+      firstClaim = !before;
       await trx
         .insertInto('cc_case_events')
         .values({
@@ -526,6 +539,19 @@ export class CcCasesService {
         })
         .execute();
     });
+    // Only the first time someone takes the case: no repeat messages on a hand-over.
+    if (firstClaim) {
+      await this.messages.notifyCase(id, {
+        user: [
+          'The help desk has seen your SOS',
+          'A Sarthi Rakshak operator is following your alert. If you are in danger, call 112.',
+        ],
+        guardians: [
+          'The help desk has seen the SOS',
+          'A Sarthi Rakshak operator is following the alert. If you cannot reach them, call 112.',
+        ],
+      });
+    }
   }
 
   async release(op: AuthedOperator, id: string): Promise<void> {
@@ -570,10 +596,31 @@ export class CcCasesService {
       if (s.ownerId && s.ownerId !== op.id && op.role !== 'supervisor') {
         throw new ConflictException('Another operator has this case. A supervisor can close it.');
       }
+      // Closing a case does not stop an SOS, so it cannot be closed while the user's SOS runs.
+      const sos = await trx
+        .selectFrom('sos_events')
+        .select('status')
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+      if (sos.status === 'active') {
+        throw new ConflictException(
+          'This SOS is still running. A case can be closed only after the SOS has ended.',
+        );
+      }
       await trx
         .insertInto('cc_case_events')
         .values({ sos_event_id: id, operator_id: op.id, kind: 'closed', outcome, body: summary })
         .execute();
+    });
+    await this.messages.notifyCase(id, {
+      user: [
+        'Your SOS case was closed',
+        'The help desk closed your case. If you still need help, call 112.',
+      ],
+      guardians: [
+        'The SOS case was closed',
+        'The help desk closed the case. If you are still worried, call 112.',
+      ],
     });
   }
 

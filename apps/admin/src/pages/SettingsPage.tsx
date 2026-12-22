@@ -81,6 +81,13 @@ export const FIELDS: {
     applies: GENERAL_RULE,
   },
   {
+    key: 'sos.auto_end_hours',
+    label: 'Close a forgotten SOS after',
+    unit: 'hours',
+    hint: 'No contact from the phone for this long: the SOS is closed as stale',
+    applies: GENERAL_RULE,
+  },
+  {
     key: 'guardian.link_live_after_end_minutes',
     label: 'Guardian link after SOS ends',
     unit: 'min',

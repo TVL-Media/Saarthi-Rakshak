@@ -15,6 +15,7 @@ import { MeetingsService } from '../phase5/meetings';
 const DEFAULT_NO_RESPONSE_MINUTES = 5;
 const DEFAULT_REPLY_WAIT_MINUTES = 2;
 const DEFAULT_LOST_CONTACT_MINUTES = 5;
+const DEFAULT_SOS_AUTO_END_HOURS = 12;
 
 /** "11:42 pm" in India time. */
 const indiaTime = (d: Date) =>
@@ -219,9 +220,46 @@ export class SafetyTimers implements OnModuleInit {
     return new Date(Math.max(...times));
   }
 
+  /**
+   * An SOS nobody ended and the phone has not been heard from for many hours (dead phone, app
+   * killed): close it as "stale" so it does not stay active forever. Guardian links close at once
+   * (the page must not say "is safe"), and no "safe" message is sent. History shows "Ended".
+   */
+  private async autoEndStaleSos(sosId: string): Promise<void> {
+    const db = this.database.db;
+    const ended = await db.transaction().execute(async (trx) => {
+      const updated = await trx
+        .updateTable('sos_events')
+        .set({
+          status: 'ended',
+          ended_at: sql<Date>`now()`,
+          end_reason: 'stale',
+          guardian_link_expires_at: sql<Date>`now()`,
+        })
+        .where('id', '=', sosId)
+        .where('status', '=', 'active')
+        .executeTakeFirst();
+      if (updated.numUpdatedRows === 0n) return false;
+      await trx
+        .updateTable('guardian_links')
+        .set({ expires_at: sql<Date>`now()` })
+        .where('sos_event_id', '=', sosId)
+        .execute();
+      return true;
+    });
+    if (ended) await this.live.changed('sos', sosId);
+  }
+
   private async checkContact(item: Watched): Promise<void> {
     const minutes = item.rules?.['journey.lost_contact_minutes'] ?? DEFAULT_LOST_CONTACT_MINUTES;
     const last = await this.lastContact(item);
+    if (item.kind === 'sos') {
+      const staleHours = item.rules?.['sos.auto_end_hours'] ?? DEFAULT_SOS_AUTO_END_HOURS;
+      if (Date.now() - last.getTime() >= staleHours * 3_600_000) {
+        await this.autoEndStaleSos(item.id);
+        return;
+      }
+    }
     const silent = Date.now() - last.getTime() >= minutes * 60_000;
     const table = item.kind === 'sos' ? 'sos_events' : 'journeys';
     const column = item.kind === 'sos' ? 'sos_event_id' : 'journey_id';

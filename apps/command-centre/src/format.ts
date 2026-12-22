@@ -51,7 +51,11 @@ const CLOCK_12 = new Intl.DateTimeFormat('en-IN', {
   second: '2-digit',
   hour12: true,
 });
-const DAY_LABEL = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
+const DAY_LABEL = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+});
 
 /** When a case started, in two lines: the time (with seconds) and the day ("Today", "Yesterday", "21 Dec"). */
 export function startedParts(iso: string): { time: string; day: string } {

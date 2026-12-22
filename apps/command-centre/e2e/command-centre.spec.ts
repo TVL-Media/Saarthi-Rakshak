@@ -196,8 +196,17 @@ test('an operator opens a case, sees masked phone and location, and takes it', a
   expect(claimed).toBe(true);
 });
 
+test('a case cannot be closed while its SOS is still running', async ({ page }) => {
+  await signedIn(page, me(), [row()]);
+  await page.goto('/');
+  await page.getByRole('row', { name: /Critical/ }).click();
+  const panel = page.getByRole('complementary', { name: 'Case' });
+  await expect(panel.getByRole('button', { name: 'Close case…' })).toBeDisabled();
+  await expect(panel).toContainText('still running');
+});
+
 test('closing needs a summary; nothing is sent until there is one', async ({ page }) => {
-  const r = row();
+  const r = row({ sosStatus: 'ended', priority: 'critical', alerts: ['awaiting_closure'] });
   await signedIn(page, me(), [r]);
   await page.goto('/');
   await page.getByRole('row', { name: /Critical/ }).click();

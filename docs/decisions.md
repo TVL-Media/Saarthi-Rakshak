@@ -216,3 +216,10 @@ Short record of what was decided and why. Add new decisions at the top.
 - Support Tickets show a "Help chat" label for tickets that start with "From the help chat:".
 - New setting `app.min_version_code` (build number, 0 = off). Phones below it see an "Please update" screen with Call 112 still available. It is never shown while an SOS or journey is running.
 - Not done: Google Maps still needs a key (`VITE_GOOGLE_MAPS_API_KEY` for admin/Command Centre, `MAPS_API_KEY` for the app). The admin look stays as designed in `docs/design/admin-panel.html`.
+
+## Case rules, stale SOS, case updates (22 Dec 2026, from the QA audit)
+- A Command Centre case cannot be closed while its SOS is still running (closing never stops an SOS). The Close button is off with a note.
+- An SOS nobody ended, with no contact from the phone for 12 hours (setting "Close a forgotten SOS after"), is closed by the system as "stale": guardian links close at once, no "safe" message is sent, History shows "Ended".
+- When staff first take a case, and when they close it, the user and guardians who have the app get a push ("The help desk has seen your SOS" / "case was closed", both ending with call 112). Guardians without the app get nothing until an SMS provider exists. Practice (TEST) SOS send nothing.
+- Packages with security fixes are forced to patched versions (pnpm overrides in pnpm-workspace.yaml). 3 moderate findings remain, all inside firebase-admin (not used by us).
+- APKs, the QA report folder, Claude outputs and dart-defines files are in .gitignore.

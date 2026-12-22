@@ -437,6 +437,22 @@ describe('Lost contact', () => {
     expect(main.sent.at(-1)!.text).toMatch(/^Priya Sharma's phone is back online\./);
   });
 
+  it('closes an SOS as stale after 12 hours of silence, without a "safe" message', async () => {
+    await addGuardian('Ravi', '9800000001', 'accept');
+    const sosId = await startSos({ startedAt: minutesAgo(13 * 60) });
+    jobs.clear();
+    await ctx.db.deleteFrom('alerts').execute();
+    await timers.sweep();
+    const sos = await ctx.db
+      .selectFrom('sos_events')
+      .select(['status', 'end_reason', 'ended_at'])
+      .where('id', '=', sosId)
+      .executeTakeFirstOrThrow();
+    expect(sos).toMatchObject({ status: 'ended', end_reason: 'stale' });
+    expect(sos.ended_at).not.toBeNull();
+    expect(await alertRows()).toEqual([]); // nothing said "safe" or "lost contact"
+  });
+
   it('leaves a phone alone while it keeps sending heartbeats', async () => {
     await addGuardian('Ravi', '9800000001', 'accept');
     const sosId = await startSos({ startedAt: minutesAgo(10) });

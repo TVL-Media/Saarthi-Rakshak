@@ -53,6 +53,13 @@ export const DEFAULT_SETTINGS = {
     min: 3,
     max: 15,
   },
+  'sos.auto_end_hours': {
+    value: 12,
+    description:
+      'An SOS nobody ended and the phone has been silent this long is closed as "stale" (hours)',
+    min: 2,
+    max: 72,
+  },
   'sos.no_response_minutes': {
     value: 5,
     description:

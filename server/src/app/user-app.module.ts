@@ -89,6 +89,8 @@ import { SafetyServicesController, SafetyServicesService } from './phase4/suppor
 
 /** Everything the Android app and the guardian pages call: /v1/... and /g/... */
 @Module({
+  // The Command Centre sends its case updates through the same message queue as the app.
+  exports: [OutgoingMessages],
   controllers: [
     AppAuthController,
     ProfileController,
