@@ -95,7 +95,12 @@ export class MonitoringService {
   }
 
   private async parentLink(parentId: string, linkId: string) {
-    const r = await sql<{ id: string; status: string; child_user_id: string | null; child_name: string }>`
+    const r = await sql<{
+      id: string;
+      status: string;
+      child_user_id: string | null;
+      child_name: string;
+    }>`
       SELECT id, status, child_user_id, child_name FROM child_links
        WHERE id = ${linkId} AND parent_user_id = ${parentId}`.execute(this.db);
     if (!r.rows[0]) throw appError.notFound('Link not found.');
@@ -107,19 +112,26 @@ export class MonitoringService {
     await this.sweep();
     const link = await this.parentLink(parentId, linkId);
     const consent = await sql<{ enabled: boolean; consented_at: Date; media_type: string }>`
-      SELECT enabled, consented_at, media_type FROM monitoring_consents WHERE link_id = ${linkId}`.execute(this.db);
+      SELECT enabled, consented_at, media_type FROM monitoring_consents WHERE link_id = ${linkId}`.execute(
+      this.db,
+    );
     const sessions = await sql<SessionRow>`
-      SELECT * FROM monitoring_sessions WHERE link_id = ${linkId} ORDER BY started_at DESC LIMIT 30`.execute(this.db);
+      SELECT * FROM monitoring_sessions WHERE link_id = ${linkId} ORDER BY started_at DESC LIMIT 30`.execute(
+      this.db,
+    );
     const c = consent.rows[0];
     return {
       eligible: link.status === 'active',
-      notEligibleReason: link.status === 'active' ? null : 'Your child must accept the family link first.',
+      notEligibleReason:
+        link.status === 'active' ? null : 'Your child must accept the family link first.',
       enabled: c?.enabled === true,
       consentVersion: MONITORING_CONSENT_VERSION,
       mediaType: c?.media_type ?? 'location',
       notice: MONITORING_NOTICE,
       expiryMinutes: await this.settings.get('monitor.expiry_minutes'),
-      active: sessions.rows.find((s) => s.status === 'active') ? out(sessions.rows.find((s) => s.status === 'active')!) : null,
+      active: sessions.rows.find((s) => s.status === 'active')
+        ? out(sessions.rows.find((s) => s.status === 'active')!)
+        : null,
       history: sessions.rows.map(out),
     };
   }
@@ -128,16 +140,21 @@ export class MonitoringService {
     await this.gate.require('feature.chhupa_rakshak');
     const link = await this.parentLink(parentId, linkId);
     if (input.enabled) {
-      if (link.status !== 'active') throw appError.conflict('Your child must accept the family link first.');
+      if (link.status !== 'active')
+        throw appError.conflict('Your child must accept the family link first.');
       if (!input.accept) throw appError.invalidInput('Please read and accept the notice first.');
       await sql`
         INSERT INTO monitoring_consents (link_id, enabled, consent_version, consented_by)
         VALUES (${linkId}, true, ${MONITORING_CONSENT_VERSION}, ${parentId})
         ON CONFLICT (link_id) DO UPDATE
           SET enabled = true, consent_version = EXCLUDED.consent_version,
-              consented_by = EXCLUDED.consented_by, consented_at = now(), updated_at = now()`.execute(this.db);
+              consented_by = EXCLUDED.consented_by, consented_at = now(), updated_at = now()`.execute(
+        this.db,
+      );
     } else {
-      await sql`UPDATE monitoring_consents SET enabled = false, updated_at = now() WHERE link_id = ${linkId}`.execute(this.db);
+      await sql`UPDATE monitoring_consents SET enabled = false, updated_at = now() WHERE link_id = ${linkId}`.execute(
+        this.db,
+      );
       await sql`
         UPDATE monitoring_sessions SET status = 'stopped', end_reason = 'parent_stop', ended_at = now()
          WHERE link_id = ${linkId} AND status = 'active'`.execute(this.db);
@@ -149,7 +166,10 @@ export class MonitoringService {
     await this.gate.require('feature.chhupa_rakshak');
     await this.sweep();
     const link = await this.parentLink(parentId, linkId);
-    const same = await sql<SessionRow>`SELECT * FROM monitoring_sessions WHERE id = ${input.id}`.execute(this.db);
+    const same =
+      await sql<SessionRow>`SELECT * FROM monitoring_sessions WHERE id = ${input.id}`.execute(
+        this.db,
+      );
     if (same.rows[0]) return out(same.rows[0]);
     if (link.status !== 'active' || !link.child_user_id) {
       throw appError.conflict('This child is not linked right now.');
@@ -160,8 +180,12 @@ export class MonitoringService {
       throw appError.conflict('Turn Chhupa Rakshak on for this child first.');
     }
     const minutes = await this.settings.get('monitor.expiry_minutes');
-    const open = await sql`SELECT 1 FROM monitoring_sessions WHERE link_id = ${linkId} AND status = 'active'`.execute(this.db);
-    if (open.rows.length > 0) throw appError.conflict('A session is already running for this child.');
+    const open =
+      await sql`SELECT 1 FROM monitoring_sessions WHERE link_id = ${linkId} AND status = 'active'`.execute(
+        this.db,
+      );
+    if (open.rows.length > 0)
+      throw appError.conflict('A session is already running for this child.');
     // The unique index allows one active session per child, even for two quick taps.
     const row = await sql<SessionRow>`
       INSERT INTO monitoring_sessions (id, link_id, started_by, reason, expires_at)
@@ -169,7 +193,9 @@ export class MonitoringService {
       ON CONFLICT DO NOTHING
       RETURNING *`.execute(this.db);
     if (!row.rows[0]) throw appError.conflict('A session is already running for this child.');
-    await sql`INSERT INTO monitoring_access_log (session_id, user_id, action) VALUES (${input.id}, ${parentId}, 'start')`.execute(this.db);
+    await sql`INSERT INTO monitoring_access_log (session_id, user_id, action) VALUES (${input.id}, ${parentId}, 'start')`.execute(
+      this.db,
+    );
     await this.messages.notifyUser(
       link.child_user_id,
       'monitoring_session',
@@ -188,7 +214,9 @@ export class MonitoringService {
     if (!s.rows[0]) throw appError.notFound('Session not found.');
     await sql`UPDATE monitoring_sessions SET status = 'stopped', end_reason = 'parent_stop', ended_at = now()
                WHERE id = ${sessionId} AND status = 'active'`.execute(this.db);
-    await sql`INSERT INTO monitoring_access_log (session_id, user_id, action) VALUES (${sessionId}, ${parentId}, 'stop')`.execute(this.db);
+    await sql`INSERT INTO monitoring_access_log (session_id, user_id, action) VALUES (${sessionId}, ${parentId}, 'stop')`.execute(
+      this.db,
+    );
     return this.sessionForParent(parentId, sessionId);
   }
 
@@ -198,12 +226,23 @@ export class MonitoringService {
     await this.sweep();
     const s = await sql<SessionRow>`
       SELECT s.* FROM monitoring_sessions s JOIN child_links l ON l.id = s.link_id
-       WHERE s.id = ${sessionId} AND l.parent_user_id = ${parentId} AND l.status = 'active'`.execute(this.db);
+       WHERE s.id = ${sessionId} AND l.parent_user_id = ${parentId} AND l.status = 'active'`.execute(
+      this.db,
+    );
     if (!s.rows[0]) throw appError.notFound('Session not found.');
-    await sql`INSERT INTO monitoring_access_log (session_id, user_id, action) VALUES (${sessionId}, ${parentId}, 'view')`.execute(this.db);
-    const last = await sql<{ lat: number; lng: number; accuracy_m: number | null; recorded_at: Date }>`
+    await sql`INSERT INTO monitoring_access_log (session_id, user_id, action) VALUES (${sessionId}, ${parentId}, 'view')`.execute(
+      this.db,
+    );
+    const last = await sql<{
+      lat: number;
+      lng: number;
+      accuracy_m: number | null;
+      recorded_at: Date;
+    }>`
       SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng, accuracy_m, recorded_at
-        FROM monitoring_samples WHERE session_id = ${sessionId} ORDER BY recorded_at DESC LIMIT 1`.execute(this.db);
+        FROM monitoring_samples WHERE session_id = ${sessionId} ORDER BY recorded_at DESC LIMIT 1`.execute(
+      this.db,
+    );
     const staleMin = await this.settings.get('child.stale_gps_minutes');
     const l = last.rows[0];
     const maxAcc = await this.settings.get('child.max_accuracy_m');
@@ -244,7 +283,9 @@ export class MonitoringService {
   private async childSession(childId: string, sessionId: string) {
     const r = await sql<SessionRow>`
       SELECT s.* FROM monitoring_sessions s JOIN child_links l ON l.id = s.link_id
-       WHERE s.id = ${sessionId} AND l.child_user_id = ${childId} AND l.status = 'active'`.execute(this.db);
+       WHERE s.id = ${sessionId} AND l.child_user_id = ${childId} AND l.status = 'active'`.execute(
+      this.db,
+    );
     if (!r.rows[0]) throw appError.notFound('Session not found.');
     return r.rows[0];
   }
@@ -283,7 +324,9 @@ export class MonitoringService {
         endReason: s.end_reason,
         startedAt: s.started_at.toISOString(),
         endedAt: s.ended_at ? s.ended_at.toISOString() : null,
-        minutes: Math.round(((s.ended_at ?? new Date()).getTime() - s.started_at.getTime()) / 60_000),
+        minutes: Math.round(
+          ((s.ended_at ?? new Date()).getTime() - s.started_at.getTime()) / 60_000,
+        ),
         views: Number(s.views),
       })),
     };
@@ -309,7 +352,11 @@ export class MonitoringController {
 
   @Post('monitoring/:linkId/sessions')
   @HttpCode(200)
-  async start(@Req() req: AppRequest, @Param('linkId', uuid) linkId: string, @Body() body: unknown) {
+  async start(
+    @Req() req: AppRequest,
+    @Param('linkId', uuid) linkId: string,
+    @Body() body: unknown,
+  ) {
     await this.limiter.check(`monitor-start:${req.user!.id}`, 10, 3600);
     return this.service.start(req.user!.id, linkId, parseAppBody(startBody, body));
   }

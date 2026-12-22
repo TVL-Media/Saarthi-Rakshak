@@ -1,4 +1,16 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, NotFoundException } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  NotFoundException,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { Roles } from '../../auth/auth.decorators';
 import { parseBody, type HttpRequest } from '../../common/http';
@@ -10,16 +22,29 @@ import { SafetyScoringService } from './safety';
 import { SchoolService } from './school';
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => new NotFoundException('Not found') });
-const reason = z.string().trim().min(5, { error: 'Write a reason (at least 5 characters)' }).max(500);
+const reason = z
+  .string()
+  .trim()
+  .min(5, { error: 'Write a reason (at least 5 characters)' })
+  .max(500);
 
 const schoolBody = z.object({
-  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{4,20}$/, { error: 'Use 4 to 20 letters, numbers or dashes' }),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9-]{4,20}$/, { error: 'Use 4 to 20 letters, numbers or dashes' }),
   name: z.string().trim().min(2).max(120),
   city: z.string().trim().max(80).nullish(),
 });
 const schoolStatus = z.object({ status: z.enum(['pending', 'verified', 'suspended']) });
-const linkDecision = z.object({ status: z.enum(['pending', 'active', 'rejected', 'suspended']), note: z.string().trim().max(200).optional() });
-const linkQuery = z.object({ status: z.enum(['requested', 'pending', 'active', 'rejected', 'suspended', 'revoked']).optional() });
+const linkDecision = z.object({
+  status: z.enum(['pending', 'active', 'rejected', 'suspended']),
+  note: z.string().trim().max(200).optional(),
+});
+const linkQuery = z.object({
+  status: z.enum(['requested', 'pending', 'active', 'rejected', 'suspended', 'revoked']).optional(),
+});
 
 const glassesBody = z.object({
   manufacturer: z.string().trim().min(2).max(60),
@@ -51,7 +76,10 @@ const modelBody = z.object({
     scale: z.number().min(1).max(100).optional(),
     categoryWeights: z.record(z.string(), z.number().min(-2).max(2)),
     halfLifeDays: z.number().min(1).max(3650),
-    bands: z.array(z.tuple([z.number(), z.string()])).min(1).max(6),
+    bands: z
+      .array(z.tuple([z.number(), z.string()]))
+      .min(1)
+      .max(6),
   }),
 });
 const feedbackReview = z.object({ status: z.enum(['reviewed', 'actioned', 'rejected']) });
@@ -62,14 +90,19 @@ const endpointBody = z.object({
   jurisdiction: z.string().trim().min(2).max(120),
   environment: z.enum(['sandbox', 'production']),
   baseUrl: z.url({ error: 'Enter the endpoint address' }),
-  credentialEnv: z.string().regex(/^[A-Z][A-Z0-9_]{2,60}$/, { error: 'Use the secret’s name, e.g. ERSS_SANDBOX_TOKEN' }),
+  credentialEnv: z
+    .string()
+    .regex(/^[A-Z][A-Z0-9_]{2,60}$/, { error: 'Use the secret’s name, e.g. ERSS_SANDBOX_TOKEN' }),
   credentialOwner: z.string().trim().min(2).max(120),
   credentialExpiresAt: z.iso.datetime({ offset: true }).nullish(),
   permittedOps: z.array(z.enum(['send_event', 'verify'])).min(1),
   permittedFields: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
 });
 const enabledBody = z.object({ enabled: z.boolean() });
-const verifyBody = z.object({ purpose: reason, fields: z.record(z.string(), z.string().trim().min(1).max(80)) });
+const verifyBody = z.object({
+  purpose: reason,
+  fields: z.record(z.string(), z.string().trim().min(1).max(80)),
+});
 const ackBody = z.object({ reason });
 
 @Controller('admin/phase4b')

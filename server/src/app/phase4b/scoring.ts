@@ -76,19 +76,34 @@ export function scoreRoute(samples: SampleInput[], cfg: ScoringConfig, asOf: Dat
   const coverage = n === 0 ? 0 : covered / n;
   const factors = [...counts.entries()].map(([category, count]) => ({
     label: LABEL[category] ?? category,
-    effect: ((cfg.categoryWeights[category] ?? 0) > 0 ? 'raises' : 'lowers') as 'raises' | 'lowers',
+    effect: (cfg.categoryWeights[category] ?? 0) > 0 ? ('raises' as const) : ('lowers' as const),
     count,
   }));
   const newestDataAt = newest ? new Date(newest).toISOString() : null;
   // Missing data is never counted as safe.
   if (n === 0 || covered < cfg.minCoverage) {
-    return { band: 'unknown', riskIndex: null, confidence: 'none', coverage, samples: n, factors, newestDataAt, note: 'There is not enough safety data along this route to give a score.' };
+    return {
+      band: 'unknown',
+      riskIndex: null,
+      confidence: 'none',
+      coverage,
+      samples: n,
+      factors,
+      newestDataAt,
+      note: 'There is not enough safety data along this route to give a score.',
+    };
   }
   const risk = Math.round((total / n) * 10) / 10;
   const band = (cfg.bands.find(([min]) => risk >= min)?.[1] ?? 'lower_risk') as Band;
   const confidence = coverage >= 0.6 ? 'high' : coverage >= 0.3 ? 'medium' : 'low';
   return {
-    band, riskIndex: risk, confidence, coverage: Math.round(coverage * 100) / 100, samples: n, factors, newestDataAt,
+    band,
+    riskIndex: risk,
+    confidence,
+    coverage: Math.round(coverage * 100) / 100,
+    samples: n,
+    factors,
+    newestDataAt,
     note: 'Advice only, based on reported data. It does not mean a route is safe or unsafe.',
   };
 }
@@ -96,13 +111,26 @@ export function scoreRoute(samples: SampleInput[], cfg: ScoringConfig, asOf: Dat
 /** Decodes a Google encoded polyline into [lat, lng] points. */
 export function decodePolyline(encoded: string): [number, number][] {
   const out: [number, number][] = [];
-  let index = 0, lat = 0, lng = 0;
+  let index = 0,
+    lat = 0,
+    lng = 0;
   while (index < encoded.length) {
-    let result = 0, shift = 0, b: number;
-    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    let result = 0,
+      shift = 0,
+      b: number;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
     lat += result & 1 ? ~(result >> 1) : result >> 1;
-    result = 0; shift = 0;
-    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    result = 0;
+    shift = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
     lng += result & 1 ? ~(result >> 1) : result >> 1;
     out.push([lat / 1e5, lng / 1e5]);
   }
@@ -114,12 +142,17 @@ const rad = (d: number) => (d * Math.PI) / 180;
 export function haversineM(a: [number, number], b: [number, number]): number {
   const dLat = rad(b[0] - a[0]);
   const dLng = rad(b[1] - a[1]);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 /** Points along the route roughly every `everyM` metres, at most `max` of them. */
-export function sampleRoute(path: [number, number][], everyM: number, max = 60): [number, number][] {
+export function sampleRoute(
+  path: [number, number][],
+  everyM: number,
+  max = 60,
+): [number, number][] {
   if (path.length === 0) return [];
   let length = 0;
   for (let i = 1; i < path.length; i++) length += haversineM(path[i - 1], path[i]);

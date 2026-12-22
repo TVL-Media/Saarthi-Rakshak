@@ -24,7 +24,13 @@ import { Phase4Gate } from '../phase4/common';
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => appError.notFound('Not found.') });
 const MAX_SKEW_MS = 5 * 60_000;
 
-export const KINDS = ['arrived', 'present', 'departed', 'authorised_absence', 'correction'] as const;
+export const KINDS = [
+  'arrived',
+  'present',
+  'departed',
+  'authorised_absence',
+  'correction',
+] as const;
 
 const eventBody = z.object({
   idempotencyKey: z.string().trim().min(6).max(80),
@@ -43,7 +49,10 @@ const linkBody = z.object({
 });
 
 /** The text a school signs: HMAC-SHA256 (hex) over this string with its secret. */
-export function schoolSigningString(ts: string, e: Pick<z.infer<typeof eventBody>, 'idempotencyKey' | 'kind' | 'studentRef' | 'occurredAt'>): string {
+export function schoolSigningString(
+  ts: string,
+  e: Pick<z.infer<typeof eventBody>, 'idempotencyKey' | 'kind' | 'studentRef' | 'occurredAt'>,
+): string {
   return [ts, e.idempotencyKey, e.kind, e.studentRef, e.occurredAt].join('.');
 }
 
@@ -96,18 +105,31 @@ export class SchoolService {
 
   async createLink(parentId: string, input: z.infer<typeof linkBody>) {
     await this.gate.require('feature.school');
-    const school = await sql`SELECT 1 FROM schools WHERE id = ${input.schoolId} AND status = 'verified'`.execute(this.db);
-    if (school.rows.length === 0) throw appError.notFound('This school is not in the approved list.');
-    const same = await sql<{ parent_user_id: string }>`SELECT parent_user_id FROM school_links WHERE id = ${input.id}`.execute(this.db);
+    const school =
+      await sql`SELECT 1 FROM schools WHERE id = ${input.schoolId} AND status = 'verified'`.execute(
+        this.db,
+      );
+    if (school.rows.length === 0)
+      throw appError.notFound('This school is not in the approved list.');
+    const same = await sql<{
+      parent_user_id: string;
+    }>`SELECT parent_user_id FROM school_links WHERE id = ${input.id}`.execute(this.db);
     if (same.rows[0]) {
-      if (same.rows[0].parent_user_id !== parentId) throw appError.conflict('This id is already used.');
+      if (same.rows[0].parent_user_id !== parentId)
+        throw appError.conflict('This id is already used.');
       return this.links(parentId).then((l) => l.items.find((x) => x.id === input.id));
     }
-    const count = await sql<{ n: string }>`SELECT count(*) AS n FROM school_links WHERE parent_user_id = ${parentId} AND status NOT IN ('rejected','revoked')`.execute(this.db);
+    const count = await sql<{
+      n: string;
+    }>`SELECT count(*) AS n FROM school_links WHERE parent_user_id = ${parentId} AND status NOT IN ('rejected','revoked')`.execute(
+      this.db,
+    );
     if (Number(count.rows[0].n) >= 5) throw appError.conflict('You can link up to 5 children.');
     try {
       await sql`INSERT INTO school_links (id, parent_user_id, school_id, child_name, student_ref)
-                VALUES (${input.id}, ${parentId}, ${input.schoolId}, ${input.childName}, ${input.studentRef})`.execute(this.db);
+                VALUES (${input.id}, ${parentId}, ${input.schoolId}, ${input.childName}, ${input.studentRef})`.execute(
+        this.db,
+      );
     } catch {
       throw appError.conflict('You already asked to link this child at this school.');
     }
@@ -118,8 +140,13 @@ export class SchoolService {
     await this.gate.require('feature.school');
     const stale = await this.settings.get('school.stale_feed_hours');
     const r = await sql<{
-      id: string; child_name: string; status: string; note: string | null; created_at: Date;
-      school_name: string; last_event_at: Date | null;
+      id: string;
+      child_name: string;
+      status: string;
+      note: string | null;
+      created_at: Date;
+      school_name: string;
+      last_event_at: Date | null;
     }>`
       SELECT l.id, l.child_name, l.status, l.note, l.created_at, s.name AS school_name, s.last_event_at
         FROM school_links l JOIN schools s ON s.id = l.school_id
@@ -143,7 +170,9 @@ export class SchoolService {
   async revoke(parentId: string, id: string) {
     await this.gate.require('feature.school');
     const r = await sql`UPDATE school_links SET status = 'revoked', updated_at = now()
-                         WHERE id = ${id} AND parent_user_id = ${parentId} RETURNING id`.execute(this.db);
+                         WHERE id = ${id} AND parent_user_id = ${parentId} RETURNING id`.execute(
+      this.db,
+    );
     if (r.rows.length === 0) throw appError.notFound('Link not found.');
     return this.links(parentId);
   }
@@ -151,11 +180,18 @@ export class SchoolService {
   async events(parentId: string, linkId: string) {
     await this.gate.require('feature.school');
     const link = await sql<{ school_id: string; student_ref: string; status: string }>`
-      SELECT school_id, student_ref, status FROM school_links WHERE id = ${linkId} AND parent_user_id = ${parentId}`.execute(this.db);
+      SELECT school_id, student_ref, status FROM school_links WHERE id = ${linkId} AND parent_user_id = ${parentId}`.execute(
+      this.db,
+    );
     if (!link.rows[0]) throw appError.notFound('Link not found.');
-    if (link.rows[0].status !== 'active') return { items: [], note: 'Events appear once the school confirms the link.' };
+    if (link.rows[0].status !== 'active')
+      return { items: [], note: 'Events appear once the school confirms the link.' };
     const r = await sql<{
-      kind: string; occurred_at: Date; received_at: Date; corrects_key: string | null; reason: string | null;
+      kind: string;
+      occurred_at: Date;
+      received_at: Date;
+      corrects_key: string | null;
+      reason: string | null;
     }>`
       SELECT kind, occurred_at, received_at, corrects_key, reason FROM school_events
        WHERE school_id = ${link.rows[0].school_id} AND student_ref = ${link.rows[0].student_ref}
@@ -178,10 +214,17 @@ export class SchoolService {
 
   private async quarantine(schoolId: string | null, type: string, detail: string, raw: unknown) {
     await sql`INSERT INTO school_quarantine (school_id, error_type, detail, raw)
-              VALUES (${schoolId}, ${type}, ${detail}, ${JSON.stringify(raw).slice(0, 2000)})`.execute(this.db);
+              VALUES (${schoolId}, ${type}, ${detail}, ${JSON.stringify(raw).slice(0, 2000)})`.execute(
+      this.db,
+    );
   }
 
-  async receive(code: string, ts: string | undefined, signature: string | undefined, body: unknown) {
+  async receive(
+    code: string,
+    ts: string | undefined,
+    signature: string | undefined,
+    body: unknown,
+  ) {
     await this.gate.require('feature.school');
     const s = await sql<{ id: string; status: string; secret: string }>`
       SELECT id, status, secret FROM schools WHERE code = ${code.toUpperCase()}`.execute(this.db);
@@ -193,7 +236,12 @@ export class SchoolService {
     }
     const parsed = eventBody.safeParse(body);
     if (!parsed.success) {
-      await this.quarantine(school.id, 'invalid_format', parsed.error.issues[0]?.message ?? 'Bad format', body);
+      await this.quarantine(
+        school.id,
+        'invalid_format',
+        parsed.error.issues[0]?.message ?? 'Bad format',
+        body,
+      );
       throw appError.invalidInput('The event is not in the agreed format.');
     }
     const e = parsed.data;
@@ -208,14 +256,26 @@ export class SchoolService {
       throw appError.invalidInput('The signature is not valid.');
     }
     if (e.kind === 'correction' && (!e.correctsKey || !e.reason)) {
-      await this.quarantine(school.id, 'invalid_correction', 'A correction needs correctsKey and reason', e);
+      await this.quarantine(
+        school.id,
+        'invalid_correction',
+        'A correction needs correctsKey and reason',
+        e,
+      );
       throw appError.invalidInput('A correction needs the original key and a reason.');
     }
     const parents = await sql<{ parent_user_id: string; child_name: string }>`
       SELECT parent_user_id, child_name FROM school_links
-       WHERE school_id = ${school.id} AND student_ref = ${e.studentRef} AND status = 'active'`.execute(this.db);
+       WHERE school_id = ${school.id} AND student_ref = ${e.studentRef} AND status = 'active'`.execute(
+      this.db,
+    );
     if (parents.rows.length === 0) {
-      await this.quarantine(school.id, 'unmapped_child', 'No linked child for this student reference', e);
+      await this.quarantine(
+        school.id,
+        'unmapped_child',
+        'No linked child for this student reference',
+        e,
+      );
       throw appError.invalidInput('No linked child matches this student reference.');
     }
     const ins = await sql`
@@ -240,8 +300,16 @@ export class SchoolService {
 
   async adminSchools() {
     const r = await sql<{
-      id: string; code: string; name: string; city: string | null; status: string; secret_version: number;
-      last_event_at: Date | null; events: string; quarantined: string; links: string;
+      id: string;
+      code: string;
+      name: string;
+      city: string | null;
+      status: string;
+      secret_version: number;
+      last_event_at: Date | null;
+      events: string;
+      quarantined: string;
+      links: string;
     }>`
       SELECT s.id, s.code, s.name, s.city, s.status, s.secret_version, s.last_event_at,
              (SELECT count(*) FROM school_events e WHERE e.school_id = s.id) AS events,
@@ -251,11 +319,19 @@ export class SchoolService {
     const stale = await this.settings.get('school.stale_feed_hours');
     return {
       items: r.rows.map((s) => ({
-        id: s.id, code: s.code, name: s.name, city: s.city, status: s.status,
+        id: s.id,
+        code: s.code,
+        name: s.name,
+        city: s.city,
+        status: s.status,
         keyVersion: s.secret_version,
         lastEventAt: s.last_event_at ? s.last_event_at.toISOString() : null,
-        staleFeed: s.status === 'verified' && (!s.last_event_at || Date.now() - s.last_event_at.getTime() > stale * 3_600_000),
-        events: Number(s.events), rejected: Number(s.quarantined), activeLinks: Number(s.links),
+        staleFeed:
+          s.status === 'verified' &&
+          (!s.last_event_at || Date.now() - s.last_event_at.getTime() > stale * 3_600_000),
+        events: Number(s.events),
+        rejected: Number(s.quarantined),
+        activeLinks: Number(s.links),
       })),
     };
   }
@@ -273,21 +349,33 @@ export class SchoolService {
   }
 
   async setSchoolStatus(id: string, status: 'pending' | 'verified' | 'suspended') {
-    const r = await sql`UPDATE schools SET status = ${status} WHERE id = ${id} RETURNING id`.execute(this.db);
+    const r =
+      await sql`UPDATE schools SET status = ${status} WHERE id = ${id} RETURNING id`.execute(
+        this.db,
+      );
     if (r.rows.length === 0) throw appError.notFound('School not found.');
     return { ok: true };
   }
 
   async rotateKey(id: string) {
     const secret = newSchoolSecret();
-    const r = await sql`UPDATE schools SET secret = ${secret}, secret_version = secret_version + 1 WHERE id = ${id} RETURNING id`.execute(this.db);
+    const r =
+      await sql`UPDATE schools SET secret = ${secret}, secret_version = secret_version + 1 WHERE id = ${id} RETURNING id`.execute(
+        this.db,
+      );
     if (r.rows.length === 0) throw appError.notFound('School not found.');
     return { secret }; // shown once; the old key stops working at once
   }
 
   async adminLinks(status?: string) {
     const r = await sql<{
-      id: string; child_name: string; student_ref: string; status: string; school_name: string; created_at: Date; note: string | null;
+      id: string;
+      child_name: string;
+      student_ref: string;
+      status: string;
+      school_name: string;
+      created_at: Date;
+      note: string | null;
     }>`
       SELECT l.id, l.child_name, l.student_ref, l.status, l.note, l.created_at, s.name AS school_name
         FROM school_links l JOIN schools s ON s.id = l.school_id
@@ -295,28 +383,57 @@ export class SchoolService {
        ORDER BY l.created_at DESC LIMIT 200`.execute(this.db);
     return {
       items: r.rows.map((l) => ({
-        id: l.id, childName: l.child_name, studentRef: l.student_ref, status: l.status,
-        schoolName: l.school_name, note: l.note, createdAt: l.created_at.toISOString(),
+        id: l.id,
+        childName: l.child_name,
+        studentRef: l.student_ref,
+        status: l.status,
+        schoolName: l.school_name,
+        note: l.note,
+        createdAt: l.created_at.toISOString(),
       })),
     };
   }
 
-  async decideLink(adminId: string, id: string, status: 'pending' | 'active' | 'rejected' | 'suspended', note?: string) {
+  async decideLink(
+    adminId: string,
+    id: string,
+    status: 'pending' | 'active' | 'rejected' | 'suspended',
+    note?: string,
+  ) {
     const r = await sql<{ parent_user_id: string; child_name: string }>`
       UPDATE school_links SET status = ${status}, note = ${note ?? null}, decided_by = ${adminId}, updated_at = now()
        WHERE id = ${id} RETURNING parent_user_id, child_name`.execute(this.db);
     if (!r.rows[0]) throw appError.notFound('Link not found.');
-    await this.messages.notifyUser(r.rows[0].parent_user_id, 'school_event', 'School link update',
-      `${r.rows[0].child_name}: ${status}`, { linkId: id });
+    await this.messages.notifyUser(
+      r.rows[0].parent_user_id,
+      'school_event',
+      'School link update',
+      `${r.rows[0].child_name}: ${status}`,
+      { linkId: id },
+    );
     return { ok: true };
   }
 
   async quarantineList() {
-    const r = await sql<{ id: string; school_name: string | null; error_type: string; detail: string | null; received_at: Date }>`
+    const r = await sql<{
+      id: string;
+      school_name: string | null;
+      error_type: string;
+      detail: string | null;
+      received_at: Date;
+    }>`
       SELECT q.id, s.name AS school_name, q.error_type, q.detail, q.received_at
         FROM school_quarantine q LEFT JOIN schools s ON s.id = q.school_id
        ORDER BY q.id DESC LIMIT 200`.execute(this.db);
-    return { items: r.rows.map((q) => ({ id: q.id, school: q.school_name, errorType: q.error_type, detail: q.detail, receivedAt: q.received_at.toISOString() })) };
+    return {
+      items: r.rows.map((q) => ({
+        id: q.id,
+        school: q.school_name,
+        errorType: q.error_type,
+        detail: q.detail,
+        receivedAt: q.received_at.toISOString(),
+      })),
+    };
   }
 }
 
