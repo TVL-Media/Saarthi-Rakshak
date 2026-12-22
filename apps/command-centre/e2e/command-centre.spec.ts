@@ -25,6 +25,7 @@ const me = (over: Partial<Me> = {}): Me => ({
 
 const row = (over: Partial<CaseRow> = {}): CaseRow => ({
   id: '11111111-2222-3333-4444-555555555555',
+  caseNo: 7,
   isTest: false,
   trigger: 'button',
   sosStatus: 'active',
@@ -102,6 +103,57 @@ test('not signed in: the sign-in form; a wrong password shows one plain message'
   await page.getByLabel('Password').fill('not-the-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toContainText('Login failed');
+});
+
+test('a login ID that is an email gets a plain explanation, not "could not reach"', async ({
+  page,
+}) => {
+  await json(page, 'GET', '/cc/me', 401, { message: 'Not logged in', reason: 'no_session' });
+  await json(page, 'POST', '/cc/auth/login', 400, { message: 'Bad request' });
+  await page.goto('/');
+  await page.getByLabel('Login ID').fill('someone@example.com');
+  await page.getByLabel('Password').fill('whatever-it-is');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toContainText('not an email address');
+});
+
+test('dark by default; the top-right button switches to light and it is remembered', async ({
+  page,
+}) => {
+  await signedIn(page, me(), []);
+  await page.goto('/');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('button', { name: 'Switch to dark theme' })).toBeVisible();
+});
+
+test('cases show running numbers (CC-0007) and the search finds them', async ({ page }) => {
+  const a = row({ caseNo: 7 });
+  const b = row({
+    id: '99999999-2222-3333-4444-555555555555',
+    caseNo: 12,
+    priority: 'high',
+    alerts: [],
+  });
+  await signedIn(page, me(), [a, b]);
+  await page.goto('/');
+  await expect(page.getByText('CC-0007')).toBeVisible();
+  await expect(page.getByText('CC-0012')).toBeVisible();
+  const search = page.getByLabel('Search cases');
+  await search.fill('12');
+  await expect(page.getByText('CC-0012')).toBeVisible();
+  await expect(page.getByText('CC-0007')).toHaveCount(0);
+  await search.fill('cc-0007');
+  await expect(page.getByText('CC-0007')).toBeVisible();
+  await search.fill('99999');
+  await expect(page.getByText(/No case matches/)).toBeVisible();
+  await search.fill('');
+  await page.getByRole('row', { name: /CC-0007/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Case' })).toContainText('CC-0007');
 });
 
 test('the switch is off: the site says so instead of a blank page', async ({ page }) => {

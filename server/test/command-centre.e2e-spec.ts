@@ -342,6 +342,22 @@ describe('queue and cases', () => {
     expect(q.counts.activeSos).toBe(1); // the TEST SOS is not counted
   });
 
+  it('every case has a running number (CC-0001, CC-0002 ...), in the order the SOS started', async () => {
+    await switchOn();
+    const { c } = await operator(await superAdmin(), 'sup.one', 'supervisor');
+    const first = await sos(await user(), 30);
+    const second = await sos(await user('+919800000002'), 5);
+    const q = (await c.get('/cc/queue')).body as Queue;
+    const no = (id: string) =>
+      (q.rows.find((r) => r.id === id) as unknown as { caseNo: number }).caseNo;
+    expect(no(second)).toBe(no(first) + 1);
+    const pins = (await c.get('/cc/map')).body as { pins: { id: string; caseNo: number }[] };
+    expect(pins.pins.find((p) => p.id === first)?.caseNo).toBe(no(first));
+    await c.get(`/cc/cases/${first}`);
+    const log = (await c.get('/cc/audit')).body as { entries: { case_no: number | null }[] };
+    expect(log.entries.find((e) => e.case_no !== null)?.case_no).toBe(no(first));
+  });
+
   it('an active SOS shows live coordinates; an ended one shows none (rule 6)', async () => {
     await switchOn();
     const { c } = await operator(await superAdmin(), 'op.one', 'operator');

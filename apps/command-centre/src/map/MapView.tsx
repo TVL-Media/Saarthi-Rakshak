@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MapData } from '../api';
+import { caseId } from '../format';
 import { loadGoogleMaps } from './google-maps';
 
 interface Props {
@@ -59,12 +60,13 @@ export function MapView({ pins, selectedId, onSelect }: Props) {
       };
       let marker = markers.current.get(p.id);
       if (!marker) {
-        marker = new google.maps.Marker({ map: m, position: p, icon });
+        marker = new google.maps.Marker({ map: m, position: p, icon, title: caseId(p.caseNo) });
         marker.addListener('click', () => onSelect(p.id));
         markers.current.set(p.id, marker);
       } else {
         marker.setPosition(p);
         marker.setIcon(icon);
+        marker.setTitle(caseId(p.caseNo));
       }
     }
     if (!fitted.current && pins.length > 0) {

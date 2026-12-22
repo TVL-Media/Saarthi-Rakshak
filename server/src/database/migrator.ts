@@ -29,6 +29,7 @@ import * as m0025 from './migrations/0025_rakshak_available';
 import * as m0026 from './migrations/0026_family_platform';
 import * as m0027 from './migrations/0027_audit_hash_chain';
 import * as m0028 from './migrations/0028_command_centre';
+import * as m0029 from './migrations/0029_case_numbers';
 import type { Database } from './types';
 
 /** Every migration, in order. Add new ones here (listed by hand so they also load in tests). */
@@ -61,6 +62,7 @@ export const migrations: Record<string, Migration> = {
   '0026_family_platform': m0026,
   '0027_audit_hash_chain': m0027,
   '0028_command_centre': m0028,
+  '0029_case_numbers': m0029,
 };
 
 export function createKysely(pool: Pool): Kysely<Database> {

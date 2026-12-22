@@ -63,6 +63,8 @@ export type Outcome = 'resolved' | 'false_alarm' | 'cancelled' | 'called_112' | 
 
 export interface CaseRow {
   id: string;
+  /** Running number shown as CC-0001. */
+  caseNo: number;
   isTest: boolean;
   trigger: string;
   sosStatus: 'active' | 'ended' | 'cancelled';
@@ -93,6 +95,7 @@ export interface MapData {
   generatedAt: string;
   pins: {
     id: string;
+    caseNo: number;
     isTest: boolean;
     lat: number;
     lng: number;
@@ -143,6 +146,8 @@ export interface AuditPage {
     login_id: string | null;
     operator: string | null;
     target_id: string | null;
+    /** The running number of the SOS this entry is about (CC-0001), when it is about one. */
+    case_no: number | null;
     reason: string | null;
     created_at: string;
   }[];

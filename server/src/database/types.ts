@@ -129,6 +129,8 @@ export interface SosEventsTable {
   is_test: Generated<boolean>;
   status: Generated<'active' | 'ended' | 'cancelled'>;
   started_at: Date | string;
+  /** Running number shown in the Command Centre as CC-0001. bigint, a string from pg. */
+  case_no: Generated<string>;
   ended_at: Date | null;
   end_reason: string | null;
   guardian_link_expires_at: Date | null;
