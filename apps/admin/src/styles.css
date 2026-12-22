@@ -103,8 +103,11 @@ body {
 .sr-table .ant-table-tbody > tr:last-child > td {
   border-bottom: 0;
 }
-.sr-table .ant-table-container {
+.sr-table .ant-table-container,
+.sr-table .ant-table-content {
   overflow-x: auto;
+  /* No second scroll bar inside the table: the page itself scrolls up and down. */
+  overflow-y: hidden;
 }
 .sr-center {
   display: flex;
