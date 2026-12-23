@@ -34,33 +34,41 @@ class ProfileTab extends StatelessWidget {
     void open(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
     final accepted = state.guardians.where((g) => g.status == 'accepted').length;
 
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        children: [
-          const TabHeader('Profile'),
-          if (me != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: AppCard(
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, 0.3], colors: [Color(0xFFF7C5CB), AppColors.cream]),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          children: [
+            if (me != null) ...[
+              InkWell(
                 onTap: () => open(const ProfileScreen(fromSettings: true)),
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
                 child: Row(children: [
-                  ProfileAvatar(name: me.name ?? '', photoUrl: me.photoUrl, localPhoto: state.localPhoto, size: 62),
-                  const SizedBox(width: 14),
+                  Container(
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+                    child: ProfileAvatar(name: me.name ?? '', photoUrl: me.photoUrl, localPhoto: state.localPhoto, size: 66),
+                  ),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(me.name ?? '',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                      Text(me.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
                       const SizedBox(height: 2),
-                      Text(prettyPhone(me.phone), style: const TextStyle(color: AppColors.muted, fontSize: 16)),
+                      Text('${prettyPhone(me.phone)}  ·  Update personal info ›', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.red, fontSize: 14, fontWeight: FontWeight.w600)),
                     ]),
                   ),
-                  const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
                 ]),
               ),
-            ),
+              const SizedBox(height: 18),
+              Row(children: [
+                Expanded(child: _Stat('$accepted', accepted == 1 ? 'Guardian' : 'Guardians')),
+                const SizedBox(width: 10),
+                Expanded(child: _Stat('${state.guardians.where((g) => g.status != 'accepted' && g.status != 'declined').length}', 'Invited')),
+              ]),
+              const SizedBox(height: 18),
+            ],
           MenuGroup(children: [
             MenuRow(
               icon: Icons.gpp_good_outlined,
@@ -139,6 +147,25 @@ class ProfileTab extends StatelessWidget {
           ),
         ],
       ),
+      ),
     );
   }
+}
+
+/// A number over a small label (design: Profile summary).
+class _Stat extends StatelessWidget {
+  const _Stat(this.value, this.label);
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(color: AppColors.cream, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line)),
+        child: Column(children: [
+          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.red)),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
+        ]),
+      );
 }

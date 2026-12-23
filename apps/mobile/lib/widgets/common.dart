@@ -16,15 +16,15 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(20),
+      side: const BorderSide(color: AppColors.line, width: 0.8),
     );
     // The card colour is the Material itself, so the tap ripple shows on top of it (a tap that
     // shows nothing makes people tap again). A very soft shadow lifts it off the cream page.
     return Material(
       color: color ?? AppColors.card,
       shape: shape,
-      elevation: 0.4,
-      shadowColor: const Color(0xFF10213B).withValues(alpha: 0.10),
+      elevation: 0,
       clipBehavior: Clip.antiAlias,
       child: onTap == null
           ? Padding(padding: padding, child: child)

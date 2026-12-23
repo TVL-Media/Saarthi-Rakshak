@@ -223,3 +223,11 @@ Short record of what was decided and why. Add new decisions at the top.
 - When staff first take a case, and when they close it, the user and guardians who have the app get a push ("The help desk has seen your SOS" / "case was closed", both ending with call 112). Guardians without the app get nothing until an SMS provider exists. Practice (TEST) SOS send nothing.
 - Packages with security fixes are forced to patched versions (pnpm overrides in pnpm-workspace.yaml). 3 moderate findings remain, all inside firebase-admin (not used by us).
 - APKs, the QA report folder, Claude outputs and dart-defines files are in .gitignore.
+
+## 2026-12-23 Mobile app: new look from the Sarthi Rakshak App design
+- The app follows the design in "Sarthi Rakshak App.html" (Inter font, photo-led Home, red header, cream pages). Inter replaces Liberation Sans (Helvetica look-alike); it is one constant, AppColors.appFont.
+- Done in this round: theme (app bars, buttons, cards), splash and onboarding, login and code screens, Home, SOS countdown and live SOS, Safety Circle (Guardians tab) and the Profile header.
+- Photos come from the design file (assets/photos). The client must confirm it has the right to use them before release.
+- No sample people or "Demo" texts are copied: Home, Safety Circle and the SOS screen show real data and plain empty states.
+- Not restyled yet (same working screens as before): journeys (plan, on route, check-in), safe places, guides, Women/Men safety, Mere Saboot, children and family, Rakshak, community, settings, plans, help. Screens for features that do not exist yet (smart glasses, safety band, area safety by hour, Chhupa Rakshak and similar) are not built.
+- Version 1.1.23+5032.

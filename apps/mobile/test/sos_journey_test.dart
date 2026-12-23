@@ -116,6 +116,8 @@ void main() {
     expect(find.text('Guardians told'), findsOneWidget);
     expect(find.text('Audio could not start'), findsOneWidget);
     expect(find.text('start failed. Trying again…'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('app-permissions')), 200);
+    await tester.pump();
     tester.widget<TextButton>(find.byKey(const Key('app-permissions'))).onPressed!();
     await tester.pump();
     expect(settingsOpened, hasLength(1));
@@ -172,6 +174,8 @@ void main() {
     expect(find.text('Recording audio'), findsOneWidget);
     expect(find.text('Only you can listen · 01:05'), findsOneWidget); // 60 s saved + 5 s now
 
+    await tester.ensureVisible(find.byKey(const Key('audio-row')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('audio-row')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

@@ -19,7 +19,7 @@ class AppColors {
   static const navy = Color(0xFF10213B);
   static const navyDeep = Color(0xFF07121F);
   static const infoSoft = Color(0xFFE6EBF3);
-  static const appFont = 'Helvetica';
+  static const appFont = 'Inter';
 }
 
 ThemeData buildTheme() {
@@ -34,22 +34,12 @@ ThemeData buildTheme() {
     ),
     scaffoldBackgroundColor: AppColors.cream,
   );
-  final radius = BorderRadius.circular(20);
+  final radius = BorderRadius.circular(16);
   return base.copyWith(
     actionIconTheme: ActionIconThemeData(
-      // The design's back button: a white round button with a thin arrow.
-      backButtonIconBuilder: (context) => Container(
-        width: 44,
-        height: 44,
-        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-        child: const Icon(Icons.arrow_back, size: 22, color: AppColors.ink),
-      ),
-      closeButtonIconBuilder: (context) => Container(
-        width: 44,
-        height: 44,
-        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-        child: const Icon(Icons.close, size: 22, color: AppColors.ink),
-      ),
+      // The design's back button: a plain thin arrow.
+      backButtonIconBuilder: (context) => const Icon(Icons.arrow_back, size: 24, color: AppColors.ink),
+      closeButtonIconBuilder: (context) => const Icon(Icons.close, size: 24, color: AppColors.ink),
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.cream,
@@ -58,9 +48,11 @@ ThemeData buildTheme() {
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleSpacing: 0,
-      leadingWidth: 68,
-      toolbarHeight: 64,
-      titleTextStyle: TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w700),
+      leadingWidth: 56,
+      toolbarHeight: 60,
+      // A thin line under the bar, as in the design.
+      shape: Border(bottom: BorderSide(color: AppColors.line)),
+      titleTextStyle: TextStyle(color: AppColors.ink, fontSize: 19, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
     ),
     textTheme: base.textTheme.apply(bodyColor: AppColors.ink, displayColor: AppColors.ink),
     filledButtonTheme: FilledButtonThemeData(
@@ -68,7 +60,7 @@ ThemeData buildTheme() {
         backgroundColor: AppColors.red,
         foregroundColor: Colors.white,
         minimumSize: const Size.fromHeight(54),
-        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, fontFamily: AppColors.appFont),
+        textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
         shape: RoundedRectangleBorder(borderRadius: radius),
       ),
     ),
@@ -103,7 +95,7 @@ ThemeData buildTheme() {
       color: AppColors.card,
       elevation: 0,
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );

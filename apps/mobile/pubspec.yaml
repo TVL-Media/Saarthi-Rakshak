@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.22+5031
+version: 1.1.23+5032
 
 environment:
   sdk: ^3.13.7
@@ -84,10 +84,20 @@ flutter:
     - assets/images/onb_photo1.jpg
     - assets/images/onb_photo2.jpg
     - assets/images/women_hero.jpg
+    - assets/photos/
 
   # Helvetica-style font (Liberation Sans: same shapes and widths, free licence). Android has no
   # Helvetica, so it is shipped with the app. Swap these files for licensed Helvetica to use the real one.
   fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.otf
+        - asset: assets/fonts/Inter-Medium.otf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.otf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.otf
+          weight: 700
     - family: Helvetica
       fonts:
         - asset: assets/fonts/LiberationSans-Regular.ttf

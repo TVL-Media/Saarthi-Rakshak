@@ -106,134 +106,228 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
     final ss = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
     final rec = engine.audioRecorded(DateTime.now());
 
+    final locText = engine.locationOff
+        ? 'Location is off'
+        : engine.lastFixAt == null
+            ? 'Finding your location…'
+            : () {
+                final sec = DateTime.now().difference(engine.lastFixAt!).inSeconds.clamp(0, 3600);
+                return sec < 60 ? 'Location updated $sec seconds ago' : 'Location updated ${sec ~/ 60} min ago';
+              }();
+    final listed = sos?.guardians ?? const <SosGuardian>[];
+
     return Scaffold(
-      backgroundColor: const Color(0xFF13040A),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -0.3),
-            radius: 1.2,
-            colors: [Color(0xFF7A0A1D), Color(0xFF4A0612), Color(0xFF13040A)],
-            stops: [0, 0.5, 1],
-          ),
+      backgroundColor: Colors.white,
+      body: Column(children: [
+        // Red top: "SOS is live" and how long it has run.
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(color: AppColors.red, borderRadius: BorderRadius.vertical(bottom: Radius.circular(28))),
+          padding: EdgeInsets.fromLTRB(22, MediaQuery.paddingOf(context).top + 16, 22, 18),
+          child: Row(children: [
+            Container(width: 12, height: 12, decoration: const BoxDecoration(color: Color(0xFFFFB3BC), shape: BoxShape.circle)),
+            const SizedBox(width: 12),
+            const Expanded(child: Text('SOS is live', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
+            Text('$mm:$ss', style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w600, letterSpacing: -0.5)),
+          ]),
         ),
-        child: SafeArea(
-          child: Column(children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-                children: [
-                  const Text('Help is on the way',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
-                  const SizedBox(height: 8),
-                  Text('SOS active for $mm:$ss',
-                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18)),
-                  const SizedBox(height: 24),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            children: [
+              // Where you are: a soft map-style panel, the ring and the last update.
+              Container(
+                height: 150,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(color: const Color(0xFFF1EBE2), borderRadius: BorderRadius.circular(24)),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Container(
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(28)),
-                    child: Column(children: [
-                      _DarkRow(
-                        icon: Icons.group_outlined,
-                        title: 'Guardians told',
-                        text: guardianLine.isNotEmpty
-                            ? guardianLine
-                            : (total == 0 ? 'No guardian to alert' : (engine.sosSentToServer ? 'Checking…' : 'Sending to your guardians…')),
-                        pill: total == 0 ? null : '$told of $total',
-                      ),
-                      _DarkRow(
-                        icon: engine.locationOff ? Icons.location_off : Icons.location_on_outlined,
-                        title: 'Live location',
-                        text: engine.locationOff
-                            ? 'Location is off. Turn it on so guardians can find you'
-                            : engine.lastFixAt == null
-                                ? 'Finding your location…'
-                                : 'Being shared now',
-                        pill: engine.locationOff ? 'Off' : 'On',
-                        bad: engine.locationOff,
-                      ),
-                      _DarkRow(
-                        key: const Key('audio-row'),
-                        icon: Icons.mic_none,
-                        title: engine.audioOff
-                            ? 'Audio off'
-                            : engine.recording
-                                ? 'Recording audio'
-                                : (engine.audioError != null ? 'Audio could not start' : 'Starting audio…'),
-                        text: engine.audioOff
-                            ? 'Allow the microphone in App permissions'
-                            : engine.recording
-                                ? 'Only you can listen · ${rec.inMinutes.toString().padLeft(2, '0')}:${(rec.inSeconds % 60).toString().padLeft(2, '0')}'
-                                : (engine.audioError != null ? '${engine.audioError}. Trying again…' : 'Only you can listen'),
-                        pill: engine.recording ? 'On' : 'Off',
-                        bad: !engine.recording,
-                        chevron: engine.audioClips > 0,
-                        onTap: engine.audioClips > 0
-                            ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecordingsScreen(sosId: widget.sosId)))
-                            : null,
-                      ),
-                      if (state.feature('photos'))
-                        _DarkRow(
-                          icon: Icons.photo_camera_outlined,
-                          title: 'Photos',
-                          text: 'Sent to your guardians',
-                          pill: 'On',
-                          chevron: true,
-                          last: true,
-                          onTap: () => Navigator.push(
-                              context, MaterialPageRoute(builder: (_) => SosPhotosScreen(sosId: widget.sosId, startedAt: startedAt))),
-                        ),
+                    width: 84,
+                    height: 84,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.red.withValues(alpha: 0.18)),
+                    child: Container(
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.red, width: 4)),
+                      child: state.localPhoto != null
+                          ? CircleAvatar(radius: 29, backgroundImage: MemoryImage(state.localPhoto!))
+                          : Initials(state.me?.name ?? '', size: 58),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    constraints: const BoxConstraints(maxWidth: 330),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(engine.locationOff ? Icons.location_off : Icons.location_on_outlined, color: AppColors.red, size: 19),
+                      const SizedBox(width: 6),
+                      Flexible(child: Text(locText, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500))),
                     ]),
                   ),
-                  const SizedBox(height: 18),
-                  const Text('Police are not contacted automatically. Call 112 if you need them.',
-                      style: TextStyle(color: Colors.white, fontSize: 17, height: 1.35)),
-                  if (!engine.online || !engine.sosSentToServer) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      engine.simSmsSentTo.isNotEmpty
-                          ? 'No internet. SOS sent by SMS from your phone. Retrying the server…'
-                          : 'Connecting… If there is no internet, your SOS goes out by SMS.',
-                      style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 15, height: 1.35),
-                    ),
-                  ],
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      key: const Key('app-permissions'),
-                      style: TextButton.styleFrom(padding: const EdgeInsets.only(top: 6), foregroundColor: Colors.white),
-                      onPressed: openAppSettings,
-                      child: const Text('App permissions (microphone, location)',
-                          style: TextStyle(decoration: TextDecoration.underline, fontSize: 15)),
-                    ),
-                  ),
-                  if (AppScope.read(context).feature4('police_handoff')) HandoffStatus(sosId: widget.sosId),
-                  // Photos are taken while this screen is open; the grid itself is on the Photos page.
-                  Offstage(child: SosPhotos(sosId: widget.sosId, active: true)),
-                ],
+                ]),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: Column(children: [
-                FilledButton.icon(
-                  key: const Key('call-112'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.ink,
-                    minimumSize: Size.fromHeight(call112Big ? 72 : 54),
-                  ),
-                  onPressed: () => launchUrl(Uri.parse('tel:112')),
-                  icon: const Icon(Icons.phone_outlined),
-                  label: const Text('Call 112'),
+              const Text('Alerting your guardians', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              const SizedBox(height: 4),
+              Text(
+                total == 0
+                    ? 'You have no guardian to alert. Call 112 if you need help.'
+                    : responding.isNotEmpty
+                        ? '${responding.join(', ')} ${responding.length == 1 ? 'is' : 'are'} coming.'
+                        : 'Waiting for a reply. Stay where people can see you.',
+                style: const TextStyle(fontSize: 16, color: AppColors.muted, height: 1.35),
+              ),
+              const SizedBox(height: 10),
+              for (final g in listed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(children: [
+                    Initials(g.name, size: 50),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Expanded(child: Text(g.name.split(' ').first, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                          Text(
+                            g.respondingAt != null ? 'Coming' : g.openedAt != null ? 'Seen' : g.alertedAt != null ? 'Sent' : 'Sending…',
+                            style: const TextStyle(fontSize: 14.5, color: AppColors.muted, fontWeight: FontWeight.w500),
+                          ),
+                        ]),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          for (final on in [g.alertedAt != null, g.openedAt != null, g.respondingAt != null]) ...[
+                            Expanded(
+                              child: Container(
+                                height: 7,
+                                margin: const EdgeInsets.only(right: 6),
+                                decoration: BoxDecoration(color: on ? AppColors.green : const Color(0xFFE9E1D8), borderRadius: BorderRadius.circular(4)),
+                              ),
+                            ),
+                          ],
+                        ]),
+                      ]),
+                    ),
+                    const SizedBox(width: 12),
+                    Builder(builder: (context) {
+                      final phone = state.guardians.where((x) => x.id == g.guardianId).map((x) => x.phone).firstOrNull;
+                      if (phone == null || phone.isEmpty) return const SizedBox(width: 46);
+                      return InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => launchUrl(Uri(scheme: 'tel', path: phone)),
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          decoration: const BoxDecoration(color: AppColors.greenSoft, shape: BoxShape.circle),
+                          child: const Icon(Icons.phone_outlined, color: AppColors.green, size: 22),
+                        ),
+                      );
+                    }),
+                  ]),
                 ),
-                const SizedBox(height: 12),
-                FilledButton(onPressed: _safe, child: const Text('I’m safe, end SOS')),
-              ]),
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(color: AppColors.cream, borderRadius: BorderRadius.circular(22)),
+                child: Column(children: [
+                  _DarkRow(
+                    icon: Icons.group_outlined,
+                    title: 'Guardians told',
+                    text: guardianLine.isNotEmpty
+                        ? guardianLine
+                        : (total == 0 ? 'No guardian to alert' : (engine.sosSentToServer ? 'Checking…' : 'Sending to your guardians…')),
+                    pill: total == 0 ? null : '$told of $total',
+                  ),
+                  _DarkRow(
+                    icon: engine.locationOff ? Icons.location_off : Icons.location_on_outlined,
+                    title: 'Live location',
+                    text: engine.locationOff
+                        ? 'Location is off. Turn it on so guardians can find you'
+                        : engine.lastFixAt == null
+                            ? 'Finding your location…'
+                            : 'Being shared now',
+                    pill: engine.locationOff ? 'Off' : 'On',
+                    bad: engine.locationOff,
+                  ),
+                  _DarkRow(
+                    key: const Key('audio-row'),
+                    icon: Icons.mic_none,
+                    title: engine.audioOff
+                        ? 'Audio off'
+                        : engine.recording
+                            ? 'Recording audio'
+                            : (engine.audioError != null ? 'Audio could not start' : 'Starting audio…'),
+                    text: engine.audioOff
+                        ? 'Allow the microphone in App permissions'
+                        : engine.recording
+                            ? 'Only you can listen · ${rec.inMinutes.toString().padLeft(2, '0')}:${(rec.inSeconds % 60).toString().padLeft(2, '0')}'
+                            : (engine.audioError != null ? '${engine.audioError}. Trying again…' : 'Only you can listen'),
+                    pill: engine.recording ? 'On' : 'Off',
+                    bad: !engine.recording,
+                    chevron: engine.audioClips > 0,
+                    last: !state.feature('photos'),
+                    onTap: engine.audioClips > 0
+                        ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecordingsScreen(sosId: widget.sosId)))
+                        : null,
+                  ),
+                  if (state.feature('photos'))
+                    _DarkRow(
+                      icon: Icons.photo_camera_outlined,
+                      title: 'Photos',
+                      text: 'Sent to your guardians',
+                      pill: 'On',
+                      chevron: true,
+                      last: true,
+                      onTap: () => Navigator.push(
+                          context, MaterialPageRoute(builder: (_) => SosPhotosScreen(sosId: widget.sosId, startedAt: startedAt))),
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              const Text('Police are not contacted automatically. Call 112 if you need them.',
+                  style: TextStyle(fontSize: 15, height: 1.35, fontWeight: FontWeight.w600)),
+              if (!engine.online || !engine.sosSentToServer) ...[
+                const SizedBox(height: 10),
+                Text(
+                  engine.simSmsSentTo.isNotEmpty
+                      ? 'No internet. SOS sent by SMS from your phone. Retrying the server…'
+                      : 'Connecting… If there is no internet, your SOS goes out by SMS.',
+                  style: const TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.35),
+                ),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const Key('app-permissions'),
+                  style: TextButton.styleFrom(padding: const EdgeInsets.only(top: 6), foregroundColor: AppColors.red),
+                  onPressed: openAppSettings,
+                  child: const Text('App permissions (microphone, location)',
+                      style: TextStyle(decoration: TextDecoration.underline, fontSize: 14.5)),
+                ),
+              ),
+              if (AppScope.read(context).feature4('police_handoff')) HandoffStatus(sosId: widget.sosId),
+              // Photos are taken while this screen is open; the grid itself is on the Photos page.
+              Offstage(child: SosPhotos(sosId: widget.sosId, active: true)),
+            ],
+          ),
+        ),
+        Container(
+          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: AppColors.line))),
+          padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.paddingOf(context).bottom + 12),
+          child: Column(children: [
+            FilledButton.icon(
+              key: const Key('call-112'),
+              style: FilledButton.styleFrom(minimumSize: Size.fromHeight(call112Big ? 72 : 54)),
+              onPressed: () => launchUrl(Uri.parse('tel:112')),
+              icon: const Icon(Icons.phone_outlined),
+              label: const Text('Call 112'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: AppColors.green, side: const BorderSide(color: AppColors.green, width: 2)),
+              onPressed: _safe,
+              child: const Text('I’m safe, end SOS'),
             ),
           ]),
         ),
-      ),
+      ]),
     );
   }
 
@@ -325,13 +419,13 @@ class _DarkRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
             child: Row(children: [
-              Icon(icon, color: Colors.white, size: 26),
+              Icon(icon, color: AppColors.red, size: 26),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text(title, style: const TextStyle(color: AppColors.ink, fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text(text, style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.25)),
+                  Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 14, height: 1.25)),
                 ]),
               ),
               if (pill != null) ...[
@@ -343,11 +437,11 @@ class _DarkRow extends StatelessWidget {
                       style: TextStyle(color: bad ? AppColors.amber : AppColors.green, fontSize: 15, fontWeight: FontWeight.w700)),
                 ),
               ],
-              if (chevron) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.chevron_right, color: Colors.white, size: 26)),
+              if (chevron) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.chevron_right, color: AppColors.red, size: 26)),
             ]),
           ),
         ),
-        if (!last) Divider(height: 1, indent: 56, endIndent: 14, color: Colors.white.withValues(alpha: 0.18)),
+        if (!last) Divider(height: 1, indent: 56, endIndent: 14, color: AppColors.line),
       ]);
 }
 

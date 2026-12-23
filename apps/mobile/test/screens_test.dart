@@ -73,7 +73,7 @@ void main() {
 
   testWidgets('Welcome never promises 24/7 monitoring', (tester) async {
     await tester.pumpWidget(host(makeState(), const WelcomeScreen()));
-    expect(find.text('Open the app'), findsOneWidget);
+    expect(find.text('Sarthi Rakshak'), findsOneWidget);
     expect(find.text(AppConfig.notMonitoring), findsOneWidget);
     expect(find.textContaining('24/7 Response'), findsNothing);
   });
@@ -81,7 +81,7 @@ void main() {
   testWidgets('Login refuses a number that is not an Indian mobile', (tester) async {
     await tester.pumpWidget(host(makeState(), const LoginScreen()));
     await tester.enterText(find.byKey(const Key('phone')), '12345');
-    await tester.tap(find.text('Send OTP'));
+    await tester.tap(find.text('Send code'));
     await tester.pump();
     expect(find.text('Enter a 10-digit Indian mobile number.'), findsOneWidget);
   });
@@ -118,7 +118,7 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('I’m safe, cancel'));
+    await tester.tap(find.text('Cancel, I’m safe'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 6));
 

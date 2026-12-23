@@ -204,7 +204,7 @@ void main() {
     final handled = await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(handled, isTrue); // the app stays open
-    expect(find.text('Where are you going?'), findsOneWidget); // on Home
+    expect(find.text('Search places, help'), findsOneWidget); // on Home
   });
 
   testWidgets('SOS countdown vibrates when it starts and every second', (tester) async {
@@ -213,7 +213,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(engineCalls.where((c) => c.method == 'vibrate'), hasLength(3));
-    await tester.tap(find.text('I’m safe, cancel'));
+    await tester.tap(find.text('Cancel, I’m safe'));
     await tester.pump(const Duration(seconds: 2));
     expect(engineCalls.where((c) => c.method == 'vibrate'), hasLength(3)); // stops when cancelled
     await tester.pumpWidget(const SizedBox());
@@ -314,7 +314,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('unread-dot')), findsNothing);
-    expect(find.text('Where are you going?'), findsOneWidget); // still on Home
+    expect(find.text('Search places, help'), findsOneWidget); // still on Home
   });
 
   test('Notifications are kept on the phone and removed at logout', () async {

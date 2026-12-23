@@ -177,59 +177,48 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> {
         if (!didPop) _cancel();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF13040A),
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(0, 0.25),
-              radius: 1.05,
-              colors: [Color(0xFF7A0A1D), Color(0xFF4A0612), Color(0xFF13040A)],
-              stops: [0, 0.55, 1],
-            ),
-          ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
-              child: Column(children: [
-                const Flexible(child: SizedBox(height: 56)),
-                Text(title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
-                const SizedBox(height: 10),
-                Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFD9DE), fontSize: 18, height: 1.3)),
-                if (_source.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(_source, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 14.5)),
-                ],
-                const Flexible(child: SizedBox(height: 70)),
-                Container(
-                  width: 190,
-                  height: 190,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.red,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFE84C60), width: 8),
-                  ),
-                  child: Text('${_left.clamp(0, _total)}',
-                      key: const Key('countdown-number'),
-                      style: const TextStyle(color: Colors.white, fontSize: 92, fontWeight: FontWeight.w700, height: 1)),
+        backgroundColor: AppColors.red,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+            child: Column(children: [
+              Text(title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+              const Spacer(flex: 2),
+              Container(
+                width: 230,
+                height: 230,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 4)),
+                child: Text('${_left.clamp(0, _total)}',
+                    key: const Key('countdown-number'),
+                    style: const TextStyle(color: Colors.white, fontSize: 120, fontWeight: FontWeight.w600, height: 1)),
+              ),
+              const Spacer(flex: 2),
+              Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 16.5, height: 1.4)),
+              if (_source.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(_source, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 14.5)),
+              ],
+              const Spacer(),
+              FilledButton(
+                key: const Key('cancel-sos'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.ink,
+                  minimumSize: Size.fromHeight(widget.detection ? 72 : 54),
                 ),
-                const Spacer(),
-                FilledButton(
-                  key: const Key('cancel-sos'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.ink,
-                    minimumSize: Size.fromHeight(widget.detection ? 72 : 54),
-                  ),
-                  onPressed: _cancel,
-                  child: Text(widget.detection ? 'I’m fine' : 'I’m safe, cancel'),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(onPressed: _send, child: const Text('Send SOS now')),
-              ]),
-            ),
+                onPressed: _cancel,
+                child: Text(widget.detection ? 'I’m fine' : 'Cancel, I’m safe'),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)),
+                onPressed: _send,
+                child: const Text('Send now'),
+              ),
+            ]),
           ),
         ),
       ),

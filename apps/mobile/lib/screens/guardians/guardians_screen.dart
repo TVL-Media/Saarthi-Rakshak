@@ -96,7 +96,21 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
           child: ListView(
             padding: EdgeInsets.fromLTRB(20, showBar ? 4 : 12, 20, 24),
             children: [
-              const TabHeader('Your guardians', subtitle: 'People who get your SOS and can follow your journeys.'),
+              TabHeader(
+                'Safety Circle',
+                subtitle: accepted == 0
+                    ? 'Nobody gets your SOS yet'
+                    : accepted == 1
+                        ? 'One person gets your SOS'
+                        : '$accepted people get your SOS',
+                trailing: FilledButton.icon(
+                  key: const Key('add-guardian'),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 46), padding: const EdgeInsets.symmetric(horizontal: 18), shape: const StadiumBorder()),
+                  onPressed: active >= max ? null : _add,
+                  icon: const Icon(Icons.person_add_alt, size: 20),
+                  label: const Text('Add'),
+                ),
+              ),
               const GuardianRequests(),
               if (_loading && list.isEmpty)
                 const Padding(
@@ -111,24 +125,9 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                   ),
                 )
               else
-                AppCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final (n, g) in list.indexed) ...[
-                        if (n > 0) const Divider(height: 1, thickness: 1, indent: 20, endIndent: 20, color: AppColors.line),
-                        _GuardianTile(guardian: g, onTap: () => _edit(g)),
-                      ],
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 18),
-              FilledButton.icon(
-                key: const Key('add-guardian'),
-                onPressed: active >= max ? null : _add,
-                icon: const Icon(Icons.add, size: 26),
-                label: Text(active >= max ? 'You have $max guardians' : 'Add guardian'),
-              ),
+                for (final g in list)
+                  Padding(padding: const EdgeInsets.only(bottom: 12), child: _GuardianTile(guardian: g, onTap: () => _edit(g))),
+              if (active >= max) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('You have $max guardians', style: const TextStyle(color: AppColors.muted))),
               const SizedBox(height: 12),
               AppCard(
                 onTap: accepted == 0 ? null : _testSos,
@@ -184,39 +183,62 @@ class _GuardianTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = guardian;
-    final (label, color) = switch (g.status) {
-      'accepted' => ('Accepted', AppColors.green),
-      'declined' => ('Declined', AppColors.muted),
-      _ => ('Invited', AppColors.amber),
+    final accepted = g.status == 'accepted';
+    final (line, color) = switch (g.status) {
+      'accepted' => ('Accepted · gets your SOS', AppColors.green),
+      'declined' => ('Declined the invite', AppColors.muted),
+      _ => ('Invited, not accepted yet', AppColors.amber),
     };
-    return InkWell(
+    final phone = g.phone;
+    return AppCard(
+      key: Key('guardian-${g.id}'),
+      color: accepted ? null : AppColors.cream,
+      padding: const EdgeInsets.fromLTRB(14, 14, 10, 12),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        child: Row(
-          children: [
-            Initials(g.name, size: 52),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 2),
-                  Text(
-                    (g.relation ?? '').isNotEmpty ? g.relation! : (g.phone != null ? prettyPhone(g.phone!) : (g.phoneMasked ?? '')),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 16),
-                  ),
-                ],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Initials(g.name, size: 56),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              Text(
+                (g.relation ?? '').isNotEmpty ? g.relation! : (phone != null ? prettyPhone(phone) : (g.phoneMasked ?? '')),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.muted, fontSize: 14.5),
               ),
+              const SizedBox(height: 2),
+              Text(line, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w500)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (accepted && phone != null && phone.isNotEmpty) ...[
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.green, minimumSize: const Size(0, 42), padding: const EdgeInsets.symmetric(horizontal: 18), shape: const StadiumBorder()),
+              onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
+              icon: const Icon(Icons.phone_outlined, size: 18),
+              label: const Text('Call'),
             ),
-            StatusPill(label, color: color),
-            const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.cream, side: BorderSide.none, minimumSize: const Size(0, 42), padding: const EdgeInsets.symmetric(horizontal: 18), shape: const StadiumBorder()),
+              onPressed: () => launchUrl(Uri(scheme: 'sms', path: phone)),
+              icon: const Icon(Icons.chat_bubble_outline, size: 17),
+              label: const Text('Message'),
+            ),
           ],
-        ),
-      ),
+          IconButton.filledTonal(
+            style: IconButton.styleFrom(backgroundColor: AppColors.cream),
+            tooltip: 'Edit',
+            onPressed: onTap,
+            icon: const Icon(Icons.tune, size: 20, color: AppColors.ink),
+          ),
+        ]),
+      ]),
     );
   }
 }

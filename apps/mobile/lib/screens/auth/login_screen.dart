@@ -161,195 +161,233 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final codeStep = _e164 != null;
-    final title = codeStep ? 'Enter OTP' : (_signUp ? 'Create account' : 'Welcome back');
-    final subtitle = codeStep
-        ? (_testLogin ? 'Enter the test OTP for $_e164' : 'We sent a 6-digit code to ${_pretty(_e164!)}.')
-        : (_signUp ? 'Let’s make your journeys safer.' : 'Log in to keep your journeys safe.');
     return Scaffold(
-      backgroundColor: AppColors.cream,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(children: [
-                IconButton(
-                  key: const Key('back'),
-                  padding: EdgeInsets.zero,
-                  onPressed: _goBack,
-                  icon: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                    child: const Icon(Icons.arrow_back, size: 22, color: AppColors.ink),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
-              ]),
-              const SizedBox(height: 14),
-              Text(subtitle, style: const TextStyle(fontSize: 17, color: AppColors.muted, height: 1.35)),
-              if (_testLogin) ...[
-                const SizedBox(height: 12),
-                const NoticeBox(
-                  text: 'Test mode (development only): any mobile number works with the test OTP from the server',
-                ),
-              ],
-              const SizedBox(height: 22),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (!codeStep) ...[
-                      if (_signUp) ...[
-                        const _FieldLabel('Full name'),
-                        TextField(
-                          key: const Key('name'),
-                          controller: _name,
-                          textCapitalization: TextCapitalization.words,
-                          autofillHints: const [AutofillHints.name],
-                          decoration: const InputDecoration(hintText: 'Enter your full name'),
-                        ),
-                        const SizedBox(height: 20),
-                      ],
-                      const _FieldLabel('Mobile number'),
-                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Container(
-                          width: 58,
-                          height: 54,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.line),
-                          ),
-                          child: const Text('+91', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            key: const Key('phone'),
-                            controller: _phone,
-                            keyboardType: TextInputType.phone,
-                            autofillHints: const [AutofillHints.telephoneNumber],
-                            inputFormatters: [IndianMobileFormatter()],
-                            decoration: const InputDecoration(hintText: '98765 43210'),
-                            onSubmitted: (_) => _send(),
-                          ),
-                        ),
-                      ]),
-                      if (_signUp) ...[
-                        const SizedBox(height: 18),
-                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Checkbox(
-                            key: const Key('terms'),
-                            value: _agreed,
-                            activeColor: AppColors.red,
-                            side: const BorderSide(color: Color(0xFF8793A5), width: 1.5),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                            visualDensity: VisualDensity.compact,
-                            onChanged: (v) => setState(() => _agreed = v ?? false),
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text.rich(
-                                TextSpan(style: const TextStyle(fontSize: 16, height: 1.35, color: AppColors.ink), children: [
-                                  const TextSpan(text: 'I agree to the '),
-                                  TextSpan(
-                                    text: 'Terms and Conditions',
-                                    style: const TextStyle(fontWeight: FontWeight.w700),
-                                    recognizer: _terms,
-                                  ),
-                                  const TextSpan(text: ' and '),
-                                  TextSpan(
-                                    text: 'Privacy Policy',
-                                    style: const TextStyle(fontWeight: FontWeight.w700),
-                                    recognizer: _privacy,
-                                  ),
-                                  const TextSpan(text: '.'),
-                                ]),
-                              ),
-                            ),
-                          ),
-                        ]),
-                        const SizedBox(height: 18),
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(color: AppColors.infoSoft, borderRadius: BorderRadius.circular(20)),
-                          child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Icon(Icons.lock_outline, size: 22, color: AppColors.ink),
-                            SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                'We send a one-time code to log you in. You do not need a password.',
-                                style: TextStyle(fontSize: 16, height: 1.35),
-                              ),
-                            ),
-                          ]),
-                        ),
-                      ],
-                    ] else ...[
-                      _OtpBoxes(key: const Key('otp'), controller: _code, onDone: _verify),
-                      const SizedBox(height: 26),
-                      Center(
-                        child: TextButton(
-                          onPressed: _wait > 0
-                              ? null
-                              : () {
-                                  _resends++;
-                                  _send();
-                                },
-                          child: Text(
-                            _wait > 0
-                                ? 'Resend OTP in ${_wait ~/ 60 > 0 ? '${_wait ~/ 60} min' : '$_wait s'}'
-                                : 'Resend OTP',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: _wait > 0 ? AppColors.muted : AppColors.red,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (_error != null) ...[
-                      const SizedBox(height: 14),
-                      Text(_error!, style: const TextStyle(color: AppColors.red, fontSize: 15, fontWeight: FontWeight.w700)),
-                    ],
-                  ]),
-                ),
-              ),
-              BusyButton(
-                label: codeStep ? 'Verify' : 'Send OTP',
-                onPressed: codeStep ? _verify : _send,
-              ),
-              if (!codeStep)
-                SizedBox(
-                  height: 76,
-                  child: Center(
-                    child: GestureDetector(
-                      key: const Key('switch-mode'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _switchMode,
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text(
-                          _signUp ? 'Already have an account? Log in' : 'New here? Create account',
-                          style: const TextStyle(fontSize: 18, color: AppColors.redDark, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              else
-                const SizedBox(height: 24),
-            ],
+      backgroundColor: Colors.white,
+      body: codeStep ? _codePage(context) : _numberPage(context),
+    );
+  }
+
+  /// Design 006: "Enter the code we sent", the boxes, "New code in 0:24" and Verify.
+  Widget _codePage(BuildContext context) {
+    final mm = '${_wait ~/ 60}:${(_wait % 60).toString().padLeft(2, '0')}';
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            IconButton(key: const Key('back'), onPressed: _goBack, icon: const Icon(Icons.arrow_back, size: 24, color: AppColors.ink)),
+            const SizedBox(width: 4),
+            const Text('Enter the code we sent', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
+          ]),
+          const Divider(height: 24, color: AppColors.line),
+          Text(
+            _testLogin ? 'Enter the test code for ${_pretty(_e164!)}' : 'By SMS to ${_pretty(_e164!)}',
+            style: const TextStyle(fontSize: 16, color: AppColors.muted),
           ),
-        ),
+          if (_testLogin) ...[
+            const SizedBox(height: 12),
+            const NoticeBox(text: 'Test mode (development only): any mobile number works with the test code from the server'),
+          ],
+          const SizedBox(height: 20),
+          _OtpBoxes(key: const Key('otp'), controller: _code, onDone: _verify),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: _wait > 0
+                    ? null
+                    : () {
+                        _resends++;
+                        _send();
+                      },
+                child: Text(
+                  _wait > 0 ? 'New code in $mm' : 'Send a new code',
+                  style: TextStyle(fontSize: 15.5, color: _wait > 0 ? AppColors.muted : AppColors.red, fontWeight: _wait > 0 ? FontWeight.w400 : FontWeight.w700),
+                ),
+              ),
+            ),
+            GestureDetector(
+              onTap: _backToNumber,
+              child: const Text('Change number', style: TextStyle(fontSize: 15.5, color: AppColors.red, fontWeight: FontWeight.w700)),
+            ),
+          ]),
+          if (_error != null) ...[
+            const SizedBox(height: 14),
+            Text(_error!, style: const TextStyle(color: AppColors.red, fontSize: 15, fontWeight: FontWeight.w700)),
+          ],
+          const Spacer(),
+          BusyButton(label: 'Verify', onPressed: _verify),
+          const SizedBox(height: 20),
+        ]),
       ),
     );
+  }
+
+  /// Designs 005 and 007: the dusk street with the logo, then "Log in or sign up".
+  Widget _numberPage(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: 230 + top,
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+          child: Stack(fit: StackFit.expand, children: [
+            Image.asset('assets/photos/market.jpg', fit: BoxFit.cover, alignment: const Alignment(0, -0.5)),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.5, 1], colors: [Color(0x00000000), Color(0xB3000000)]),
+              ),
+            ),
+            Positioned(
+              top: top + 8,
+              left: 12,
+              child: IconButton(
+                key: const Key('back'),
+                onPressed: _goBack,
+                icon: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: const Icon(Icons.arrow_back, size: 22, color: AppColors.ink),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 20,
+              bottom: 16,
+              child: Row(children: [
+                ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/images/logo.png', width: 52, height: 52, fit: BoxFit.cover)),
+                const SizedBox(width: 14),
+                const Text('Sarthi Rakshak', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+      Expanded(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 22, 20, MediaQuery.paddingOf(context).bottom + 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(_signUp ? 'Create account' : 'Log in or sign up',
+                      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+                  const SizedBox(height: 16),
+                  if (_testLogin) ...[
+                    const NoticeBox(text: 'Test mode (development only): any mobile number works with the test code from the server'),
+                    const SizedBox(height: 14),
+                  ],
+                  if (_signUp) ...[
+                    const _FieldLabel('Full name'),
+                    TextField(
+                      key: const Key('name'),
+                      controller: _name,
+                      textCapitalization: TextCapitalization.words,
+                      autofillHints: const [AutofillHints.name],
+                      decoration: const InputDecoration(hintText: 'Enter your full name'),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  // One field: +91, a thin line, then the number.
+                  Container(
+                    height: 58,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line, width: 1.3)),
+                    child: Row(children: [
+                      const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('+91', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                      Container(width: 1, height: 26, color: AppColors.line),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('phone'),
+                          controller: _phone,
+                          keyboardType: TextInputType.phone,
+                          autofillHints: const [AutofillHints.telephoneNumber],
+                          inputFormatters: [IndianMobileFormatter()],
+                          style: const TextStyle(fontSize: 18),
+                          decoration: const InputDecoration(
+                            hintText: '98765 43210',
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 14),
+                          ),
+                          onSubmitted: (_) => _send(),
+                        ),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text('We’ll text you a code. There’s no password.', style: TextStyle(fontSize: 14.5, color: AppColors.muted)),
+                  if (_signUp) ...[
+                    const SizedBox(height: 16),
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Checkbox(
+                        key: const Key('terms'),
+                        value: _agreed,
+                        activeColor: AppColors.red,
+                        side: const BorderSide(color: Color(0xFF8793A5), width: 1.5),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                        visualDensity: VisualDensity.compact,
+                        onChanged: (v) => setState(() => _agreed = v ?? false),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text.rich(
+                            TextSpan(style: const TextStyle(fontSize: 15, height: 1.35, color: AppColors.ink), children: [
+                              const TextSpan(text: 'I agree to the '),
+                              TextSpan(text: 'Terms and Conditions', style: const TextStyle(fontWeight: FontWeight.w700), recognizer: _terms),
+                              const TextSpan(text: ' and '),
+                              TextSpan(text: 'Privacy Policy', style: const TextStyle(fontWeight: FontWeight.w700), recognizer: _privacy),
+                              const TextSpan(text: '.'),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    Text(_error!, style: const TextStyle(color: AppColors.red, fontSize: 15, fontWeight: FontWeight.w700)),
+                  ],
+                ]),
+              ),
+            ),
+            BusyButton(label: 'Send code', onPressed: _send),
+            SizedBox(
+              height: 56,
+              child: Center(
+                child: GestureDetector(
+                  key: const Key('switch-mode'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _switchMode,
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      _signUp ? 'Already have an account? Log in' : 'New here? Create account',
+                      style: const TextStyle(fontSize: 17, color: AppColors.red, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (!_signUp)
+              Text.rich(
+                TextSpan(style: const TextStyle(fontSize: 13.5, color: AppColors.muted, height: 1.4), children: [
+                  const TextSpan(text: 'By continuing you agree to our '),
+                  TextSpan(text: 'Terms', style: const TextStyle(decoration: TextDecoration.underline), recognizer: _terms),
+                  const TextSpan(text: ' and '),
+                  TextSpan(text: 'Privacy Policy', style: const TextStyle(decoration: TextDecoration.underline), recognizer: _privacy),
+                  const TextSpan(text: '.'),
+                ]),
+                textAlign: TextAlign.center,
+              ),
+          ]),
+        ),
+      ),
+    ]);
   }
 
   /// "+919876543210" -> "+91 98765 43210".
