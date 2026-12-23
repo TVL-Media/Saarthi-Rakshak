@@ -258,7 +258,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Row(children: [
                 ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/images/logo.png', width: 52, height: 52, fit: BoxFit.cover)),
                 const SizedBox(width: 14),
-                const Text('Sarthi Rakshak', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+                const Text('Sarthi Rakshak', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
               ]),
             ),
           ]),
@@ -272,7 +272,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: SingleChildScrollView(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Text(_signUp ? 'Create account' : 'Log in or sign up',
-                      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
                   const SizedBox(height: 16),
                   if (_testLogin) ...[
                     const NoticeBox(text: 'Test mode (development only): any mobile number works with the test code from the server'),
@@ -294,7 +294,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     height: 58,
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line, width: 1.3)),
                     child: Row(children: [
-                      const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('+91', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                      const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('+91', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
                       Container(width: 1, height: 26, color: AppColors.line),
                       Expanded(
                         child: TextField(
@@ -303,7 +303,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           keyboardType: TextInputType.phone,
                           autofillHints: const [AutofillHints.telephoneNumber],
                           inputFormatters: [IndianMobileFormatter()],
-                          style: const TextStyle(fontSize: 18),
+                          style: const TextStyle(fontSize: 16),
                           decoration: const InputDecoration(
                             hintText: '98765 43210',
                             filled: false,

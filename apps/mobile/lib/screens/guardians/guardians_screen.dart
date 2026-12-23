@@ -201,7 +201,7 @@ class _GuardianTile extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
               Text(
                 (g.relation ?? '').isNotEmpty ? g.relation! : (phone != null ? prettyPhone(phone) : (g.phoneMasked ?? '')),
                 maxLines: 1,

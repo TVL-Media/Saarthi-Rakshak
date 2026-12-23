@@ -123,9 +123,9 @@ class _Splash extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               const Text('Sarthi Rakshak',
-                  style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.6, height: 1.1)),
+                  style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.1)),
               const SizedBox(height: 6),
-              const Text('In every journey, a guardian', style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 17)),
+              const Text('In every journey, a guardian', style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15)),
               const SizedBox(height: 4),
               const Text('हर सफर में, एक रक्षक', style: TextStyle(color: Color(0xCCFFFFFF), fontSize: 15)),
               const SizedBox(height: 22),
@@ -234,9 +234,9 @@ class _Onboarding extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(22, 22, 22, MediaQuery.paddingOf(context).bottom + 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(page.title, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.2, letterSpacing: -0.4)),
+            Text(page.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.2, letterSpacing: -0.3)),
             const SizedBox(height: 10),
-            Text(page.text, style: const TextStyle(fontSize: 16.5, color: AppColors.muted, height: 1.4)),
+            Text(page.text, style: const TextStyle(fontSize: 15, color: AppColors.muted, height: 1.4)),
             const Spacer(),
             if (!last)
               FilledButton(key: const Key('next'), onPressed: onNext, child: const Text('Continue'))

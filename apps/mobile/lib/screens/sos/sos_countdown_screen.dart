@@ -47,6 +47,9 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
+    });
     final state = AppScope.read(context);
     _sosId = state.newId();
     _quiet = !widget.detection && (widget.quiet ?? state.triggers.quietCountdown);
@@ -184,19 +187,19 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> {
             child: Column(children: [
               Text(title,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+                  style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.2)),
               const Spacer(flex: 2),
               Container(
-                width: 230,
-                height: 230,
+                width: 190,
+                height: 190,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 4)),
                 child: Text('${_left.clamp(0, _total)}',
                     key: const Key('countdown-number'),
-                    style: const TextStyle(color: Colors.white, fontSize: 120, fontWeight: FontWeight.w600, height: 1)),
+                    style: const TextStyle(color: Colors.white, fontSize: 96, fontWeight: FontWeight.w600, height: 1)),
               ),
               const Spacer(flex: 2),
-              Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 16.5, height: 1.4)),
+              Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.4)),
               if (_source.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text(_source, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 14.5)),

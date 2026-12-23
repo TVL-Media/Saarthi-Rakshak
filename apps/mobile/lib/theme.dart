@@ -52,7 +52,7 @@ ThemeData buildTheme() {
       toolbarHeight: 60,
       // A thin line under the bar, as in the design.
       shape: Border(bottom: BorderSide(color: AppColors.line)),
-      titleTextStyle: TextStyle(color: AppColors.ink, fontSize: 19, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
+      titleTextStyle: TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
     ),
     textTheme: base.textTheme.apply(bodyColor: AppColors.ink, displayColor: AppColors.ink),
     filledButtonTheme: FilledButtonThemeData(
@@ -60,7 +60,7 @@ ThemeData buildTheme() {
         backgroundColor: AppColors.red,
         foregroundColor: Colors.white,
         minimumSize: const Size.fromHeight(54),
-        textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
+        textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
         shape: RoundedRectangleBorder(borderRadius: radius),
       ),
     ),

@@ -127,8 +127,8 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
           child: Row(children: [
             Container(width: 12, height: 12, decoration: const BoxDecoration(color: Color(0xFFFFB3BC), shape: BoxShape.circle)),
             const SizedBox(width: 12),
-            const Expanded(child: Text('SOS is live', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
-            Text('$mm:$ss', style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w600, letterSpacing: -0.5)),
+            const Expanded(child: Text('SOS is live', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -0.3))),
+            Text('$mm:$ss', style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
           ]),
         ),
         Expanded(
@@ -166,7 +166,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
                   ),
                 ]),
               ),
-              const Text('Alerting your guardians', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              const Text('Alerting your guardians', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
               const SizedBox(height: 4),
               Text(
                 total == 0
@@ -174,7 +174,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
                     : responding.isNotEmpty
                         ? '${responding.join(', ')} ${responding.length == 1 ? 'is' : 'are'} coming.'
                         : 'Waiting for a reply. Stay where people can see you.',
-                style: const TextStyle(fontSize: 16, color: AppColors.muted, height: 1.35),
+                style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.35),
               ),
               const SizedBox(height: 10),
               for (final g in listed)
@@ -186,7 +186,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
-                          Expanded(child: Text(g.name.split(' ').first, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                          Expanded(child: Text(g.name.split(' ').first, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
                           Text(
                             g.respondingAt != null ? 'Coming' : g.openedAt != null ? 'Seen' : g.alertedAt != null ? 'Sent' : 'Sending…',
                             style: const TextStyle(fontSize: 14.5, color: AppColors.muted, fontWeight: FontWeight.w500),
@@ -423,9 +423,9 @@ class _DarkRow extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: const TextStyle(color: AppColors.ink, fontSize: 17, fontWeight: FontWeight.w700)),
+                  Text(title, style: const TextStyle(color: AppColors.ink, fontSize: 15.5, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 14, height: 1.25)),
+                  Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 13, height: 1.25)),
                 ]),
               ),
               if (pill != null) ...[

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -169,8 +170,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.3, height: 1.2)),
-                if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub, style: const TextStyle(fontSize: 14.5, color: AppColors.muted))),
+                Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, letterSpacing: -0.3, height: 1.2)),
+                if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub, style: const TextStyle(fontSize: 13.5, color: AppColors.muted))),
               ]),
             ),
             if (action != null)
@@ -178,15 +179,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: onAction,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text('$action  ›', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.red)),
+                  child: Text('$action  ›', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.red)),
                 ),
               ),
           ]),
         );
 
-    return ColoredBox(
+    // A white strip behind the clock and battery, dark icons on it; the red part starts below.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: ColoredBox(
       color: AppColors.cream,
-      child: RefreshIndicator(
+      child: Column(children: [
+      Container(height: MediaQuery.paddingOf(context).top, color: Colors.white),
+      Expanded(child: RefreshIndicator(
         onRefresh: _load,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -194,11 +200,8 @@ class _HomeScreenState extends State<HomeScreen> {
             // Red top: who you are, search, and Ask Sarthi.
             SliverToBoxAdapter(
               child: Container(
-                decoration: const BoxDecoration(
-                  color: AppColors.red,
-                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-                ),
-                padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 14, 20, 18),
+                color: AppColors.red,
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     const Icon(Icons.location_on_outlined, color: Colors.white, size: 26),
@@ -208,8 +211,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         Text(name.isEmpty ? 'Sarthi Rakshak' : 'Hi, $name',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700, height: 1.15)),
-                        const Text('हर सफर में, एक रक्षक', style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 13.5, height: 1.3)),
+                            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, height: 1.15)),
+                        const Text('हर सफर में, एक रक्षक', style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 12.5, height: 1.3)),
                       ]),
                     ),
                     Stack(clipBehavior: Clip.none, children: [
@@ -246,7 +249,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ]),
-                  const SizedBox(height: 16),
+                ]),
+              ),
+            ),
+            // The search bar stays at the top while the page scrolls.
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _PinnedBar(
+                height: 86,
+                child: Container(
+                  decoration: const BoxDecoration(color: AppColors.red, borderRadius: BorderRadius.vertical(bottom: Radius.circular(26))),
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+                  child: Column(children: [
                   Row(children: [
                     Expanded(
                       child: Material(
@@ -264,7 +278,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 SizedBox(width: 10),
                                 Expanded(
                                   child: Text('Search places, help',
-                                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16.5, color: Color(0xFF6B7788))),
+                                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: Color(0xFF6B7788))),
                                 ),
                                 Icon(Icons.mic_none, color: AppColors.red, size: 23),
                               ]),
@@ -296,7 +310,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ]),
-                ]),
+                  ]),
+                ),
               ),
             ),
             SliverList(
@@ -388,12 +403,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                                  Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
                                   Text(
                                     g.status == 'accepted' ? (g.relation ?? 'Guardian') : 'Invited, not accepted yet',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 14, color: g.status == 'accepted' ? AppColors.green : AppColors.muted, fontWeight: FontWeight.w500),
+                                    style: TextStyle(fontSize: 13, color: g.status == 'accepted' ? AppColors.green : AppColors.muted, fontWeight: FontWeight.w500),
                                   ),
                                 ]),
                               ),
@@ -421,7 +436,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                             Icon(Icons.add, color: AppColors.red, size: 22),
                             SizedBox(width: 6),
-                            Text('Add a guardian', style: TextStyle(color: AppColors.red, fontSize: 16.5, fontWeight: FontWeight.w700)),
+                            Text('Add a guardian', style: TextStyle(color: AppColors.red, fontSize: 15, fontWeight: FontWeight.w700)),
                           ]),
                         ),
                       ),
@@ -503,13 +518,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text(protected ? 'You are protected' : 'Your SOS isn’t fully ready',
-                                  style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w700, height: 1.2)),
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: 1.2)),
                               const SizedBox(height: 3),
                               Text(
                                 protected
                                     ? '$accepted ${accepted == 1 ? 'guardian' : 'guardians'} will get your SOS'
                                     : (accepted == 0 ? 'No guardian has accepted yet.' : !_smsOk ? 'SMS backup is off. Android may close the app.' : 'Tap to see what is missing.'),
-                                style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.3),
+                                style: const TextStyle(fontSize: 13, color: AppColors.muted, height: 1.3),
                               ),
                             ]),
                           ),
@@ -543,7 +558,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Row(children: [
                               const Icon(Icons.location_on_outlined, color: AppColors.red, size: 23),
                               const SizedBox(width: 10),
-                              const Expanded(child: Text('Enter a destination', style: TextStyle(fontSize: 16.5, color: Color(0xFF6B7788)))),
+                              const Expanded(child: Text('Enter a destination', style: TextStyle(fontSize: 14.5, color: Color(0xFF6B7788)))),
                               Container(
                                 width: 44,
                                 height: 44,
@@ -671,11 +686,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.fromLTRB(24, 36, 24, 28),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('हर सफर में,\nएक रक्षक',
-                        style: TextStyle(fontSize: 34, height: 1.15, fontWeight: FontWeight.w700, color: AppColors.red)),
+                        style: TextStyle(fontSize: 28, height: 1.15, fontWeight: FontWeight.w700, color: AppColors.red)),
                     const SizedBox(height: 14),
                     const Text(
                       'Sarthi Rakshak alerts your guardians and helps you call 112. It is not a 24/7 monitoring service.',
-                      style: TextStyle(fontSize: 13.5, color: AppColors.muted, height: 1.4),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.4),
                     ),
                   ]),
                 ),
@@ -683,6 +698,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
+      )),
+      ]),
       ),
     );
   }
@@ -711,7 +728,7 @@ class _ToolItem extends StatelessWidget {
           child: Column(children: [
             Icon(tool.icon, size: 30, color: AppColors.navy),
             const SizedBox(height: 8),
-            Text(tool.title, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w500)),
+            Text(tool.title, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w500)),
           ]),
         ),
       );
@@ -744,8 +761,8 @@ class _PhotoTile extends StatelessWidget {
               Text(title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: big ? 24 : 14.5, height: 1.15, letterSpacing: big ? -0.3 : 0)),
-              if (sub != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 13.5, height: 1.25))),
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: big ? 20 : 13, height: 1.15, letterSpacing: big ? -0.3 : 0)),
+              if (sub != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 12.5, height: 1.25))),
             ]),
           ),
           Material(type: MaterialType.transparency, child: InkWell(onTap: onTap)),
@@ -785,7 +802,7 @@ class _GuideCard extends StatelessWidget {
                     child: Text(meta, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                   ),
                   const SizedBox(height: 8),
-                  Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700, height: 1.15)),
+                  Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, height: 1.15)),
                 ]),
               ),
               Material(type: MaterialType.transparency, child: InkWell(onTap: onTap)),
@@ -840,14 +857,14 @@ class _HeroCard extends StatelessWidget {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Container(width: 9, height: 9, decoration: BoxDecoration(color: data.chipDot, shape: BoxShape.circle)),
                       const SizedBox(width: 8),
-                      Text(data.chip!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                      Text(data.chip!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                     ]),
                   ),
                 const Spacer(),
-                Text(data.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w700, height: 1.12, letterSpacing: -0.4)),
+                Text(data.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700, height: 1.12, letterSpacing: -0.3)),
                 if (data.text != null) ...[
                   const SizedBox(height: 4),
-                  Text(data.text!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 14, height: 1.3)),
+                  Text(data.text!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 13, height: 1.3)),
                 ],
                 const SizedBox(height: 10),
                 if (data.pills.isNotEmpty)
@@ -859,7 +876,7 @@ class _HeroCard extends StatelessWidget {
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Icon(p.icon, size: 15, color: Colors.white),
                           const SizedBox(width: 6),
-                          Text(p.text, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                          Text(p.text, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600)),
                         ]),
                       ),
                   ])
@@ -916,4 +933,22 @@ class _Banner extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Keeps its child (the red search bar) pinned under the status bar while the page scrolls.
+class _PinnedBar extends SliverPersistentHeaderDelegate {
+  _PinnedBar({required this.height, required this.child});
+  final double height;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => SizedBox(height: height, child: child);
+
+  @override
+  bool shouldRebuild(covariant _PinnedBar old) => old.child != child || old.height != height;
 }

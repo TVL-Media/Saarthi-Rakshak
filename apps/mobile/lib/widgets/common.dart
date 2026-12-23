@@ -69,14 +69,14 @@ class TabHeader extends StatelessWidget {
                 child: Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, height: 1.1, letterSpacing: -0.5)),
+                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.1, letterSpacing: -0.4)),
               ),
               ?trailing,
             ]),
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 2),
-            Text(subtitle!, style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
+            Text(subtitle!, style: const TextStyle(fontSize: 15, color: AppColors.muted, height: 1.35)),
           ],
         ]),
       );
@@ -240,7 +240,7 @@ class ScreenTitle extends StatelessWidget {
           Text(title, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, height: 1.15, letterSpacing: -0.5)),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
-            Text(subtitle!, style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
+            Text(subtitle!, style: const TextStyle(fontSize: 15, color: AppColors.muted, height: 1.35)),
           ],
         ],
       );

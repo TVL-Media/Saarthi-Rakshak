@@ -164,7 +164,10 @@ class _SosHoldButtonState extends State<SosHoldButton> with SingleTickerProvider
     super.dispose();
   }
 
+  bool _fired = false;
+
   void _fire() {
+    _fired = true;
     HapticFeedback.heavyImpact();
     _hold.reset();
     openSos(context, trigger: 'button', journeyId: widget.journeyId);
@@ -173,8 +176,13 @@ class _SosHoldButtonState extends State<SosHoldButton> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTapDown: (_) => _hold.forward(from: 0),
+      onTapDown: (_) {
+        _fired = false;
+        _hold.forward(from: 0);
+      },
       onTapUp: (_) {
+        // The hold already opened the SOS: letting go is not a short tap.
+        if (_fired) return;
         if (_hold.value < 1) {
           _hold.reverse();
           ScaffoldMessenger.of(context)
@@ -182,7 +190,9 @@ class _SosHoldButtonState extends State<SosHoldButton> with SingleTickerProvider
             ..showSnackBar(const SnackBar(content: Text('Hold the SOS button for 1 second')));
         }
       },
-      onTapCancel: () => _hold.reverse(),
+      onTapCancel: () {
+        if (!_fired) _hold.reverse();
+      },
       child: Semantics(
         button: true,
         label: 'SOS. Hold for one second.',

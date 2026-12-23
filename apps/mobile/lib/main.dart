@@ -81,6 +81,11 @@ class SarthiApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         navigatorKey: navigatorKey,
+        // Big system font sizes must not break the layout: text may grow a little, not a lot.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.9, maxScaleFactor: 1.0)),
+          child: child!,
+        ),
         home: const _Root(),
       ),
     );
