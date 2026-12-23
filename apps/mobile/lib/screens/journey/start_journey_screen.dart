@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api/api_client.dart';
 import '../../api/maps_service.dart';
@@ -20,7 +21,10 @@ import 'travel_left.dart';
 /// Start journey (design: "Plan Your Journey"). Every journey is shared with all accepted
 /// guardians. "Reach by" defaults to Google's travel time for the chosen travel mode + 10 minutes.
 class StartJourneyScreen extends StatefulWidget {
-  const StartJourneyScreen({super.key, this.preset, this.maps, this.embedded = false, this.onMyJourneys});
+  const StartJourneyScreen({super.key, this.preset, this.initialMode, this.maps, this.embedded = false, this.onMyJourneys});
+
+  /// Travel mode picked from Home (cab, walk...). Otherwise the last one used is selected.
+  final String? initialMode;
   final SavedPlace? preset;
 
   /// Shown as the Journey tab: a big title instead of the app bar with the back button.
@@ -90,6 +94,12 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   }
 
   Future<void> _init() async {
+    // The travel mode: the one asked for, else the last one used (loaded on the side).
+    if (widget.initialMode != null && _modes.containsKey(widget.initialMode)) {
+      _mode = widget.initialMode;
+    } else {
+      unawaited(_loadLastMode());
+    }
     await _loadSaved();
     await _findHere();
     if (widget.preset != null) {
@@ -204,6 +214,13 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     });
   }
 
+  Future<void> _loadLastMode() async {
+    try {
+      final last = (await SharedPreferences.getInstance()).getString('last_travel_mode');
+      if (last != null && _modes.containsKey(last) && mounted && _mode == null) setState(() => _mode = last);
+    } catch (_) {}
+  }
+
   void _setMode(String? mode) {
     setState(() => _mode = mode);
     unawaited(_loadRoute());
@@ -246,6 +263,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     try {
       final journey = await state.api
           .startJourney(state.newId(), dest, _arriveBy!, _route?.polyline.isEmpty ?? true ? null : _route!.polyline, mode: _mode);
+      if (_mode != null) unawaited(SharedPreferences.getInstance().then((p) => p.setString('last_travel_mode', _mode!)));
       if (_route != null) await savePlannedTravel(journey.id, _route!.duration);
       await state.engine.startJourney(journey: journey, rules: state.me?.rules ?? const {});
       if (!mounted) return;

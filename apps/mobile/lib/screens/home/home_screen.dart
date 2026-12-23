@@ -79,13 +79,13 @@ class _HomeScreenState extends State<HomeScreen> {
     await state.refreshGuardians(quiet: true);
   }
 
-  void _startJourney([SavedPlace? place]) {
+  void _startJourney([SavedPlace? place, String? mode]) {
     final state = AppScope.read(context);
     if (state.engineState.journeyId != null) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => JourneyOnScreen(journeyId: state.engineState.journeyId!)));
       return;
     }
-    Navigator.push(context, MaterialPageRoute(builder: (_) => StartJourneyScreen(preset: place)));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => StartJourneyScreen(preset: place, initialMode: mode)));
   }
 
   void _open(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
@@ -453,16 +453,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Row(children: [
                         Expanded(
                           flex: 6,
-                          child: _PhotoTile('assets/photos/night.jpg', 'Night safety', sub: 'Night mode, lit routes and fake calls', big: true,
+                          child: _PhotoTile('assets/photos/night.jpg', 'Night safety', sub: 'Night mode and lit routes', big: true,
                               onTap: () => state.feature4('night_mode') ? _open(const ToolsScreen()) : _startJourney()),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           flex: 4,
                           child: Column(children: [
-                            Expanded(child: _PhotoTile('assets/photos/metro.jpg', 'Travel', onTap: () => _startJourney())),
+                            Expanded(child: _PhotoTile('assets/photos/metro.jpg', 'Travel', onTap: () => _startJourney(null, 'bus'))),
                             const SizedBox(height: 10),
-                            Expanded(child: _PhotoTile('assets/photos/taxi.jpg', 'Cabs', onTap: () => _startJourney())),
+                            Expanded(child: _PhotoTile('assets/photos/taxi.jpg', 'Cabs', onTap: () => _startJourney(null, 'cab'))),
                           ]),
                         ),
                       ]),
@@ -471,7 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(
                       height: 108,
                       child: Row(children: [
-                        Expanded(child: _PhotoTile('assets/photos/walk.jpg', 'Walking alone', onTap: () => _startJourney())),
+                        Expanded(child: _PhotoTile('assets/photos/walk.jpg', 'Walking alone', onTap: () => _startJourney(null, 'walk'))),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _PhotoTile('assets/photos/cafe.jpg', 'Safe places',
@@ -675,7 +675,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     children: [
-                      _GuideCard('assets/photos/street.jpg', 'If someone is following you', '2 min read', () => _open(const HelpScreen())),
+                      _GuideCard('assets/photos/street.jpg', 'If someone follows you', '2 min read', () => _open(const HelpScreen())),
                       _GuideCard('assets/photos/taxi.jpg', 'Check the door of a cab', '1 min read', () => _open(const HelpScreen())),
                       _GuideCard('assets/photos/platform.jpg', 'Waiting alone at night', '2 min read', () => _open(const HelpScreen())),
                     ],
@@ -762,7 +762,7 @@ class _PhotoTile extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: big ? 20 : 13, height: 1.15, letterSpacing: big ? -0.3 : 0)),
-              if (sub != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 12.5, height: 1.25))),
+              if (sub != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 12.5, height: 1.25))),
             ]),
           ),
           Material(type: MaterialType.transparency, child: InkWell(onTap: onTap)),
