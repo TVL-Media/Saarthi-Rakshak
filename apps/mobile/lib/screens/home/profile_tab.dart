@@ -56,7 +56,9 @@ class ProfileTab extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(me.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
                       const SizedBox(height: 2),
-                      Text('${prettyPhone(me.phone)}  ·  Update personal info ›', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.red, fontSize: 14, fontWeight: FontWeight.w600)),
+                      Text(prettyPhone(me.phone), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.ink, fontSize: 14, fontWeight: FontWeight.w500)),
+                      const SizedBox(height: 3),
+                      const Text('Update personal info ›', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.red, fontSize: 13, fontWeight: FontWeight.w600)),
                     ]),
                   ),
                 ]),

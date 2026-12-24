@@ -131,18 +131,18 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
               const SizedBox(height: 12),
               AppCard(
                 onTap: accepted == 0 ? null : _testSos,
-                padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
                 child: Row(children: [
-                  const IconTile(Icons.notifications_none, size: 56),
-                  const SizedBox(width: 14),
+                  const IconTile(Icons.notifications_none, size: 40),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Send a test SOS', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                      const Text('Send a test SOS', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
                       Text(accepted == 0 ? 'Needs a guardian who accepted' : 'Check that alerts reach them',
-                          style: const TextStyle(fontSize: 16, color: AppColors.muted)),
+                          style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
                     ]),
                   ),
-                  const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                  const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 22),
                 ]),
               ),
               const SizedBox(height: 12),
@@ -190,52 +190,60 @@ class _GuardianTile extends StatelessWidget {
       _ => ('Invited, not accepted yet', AppColors.amber),
     };
     final phone = g.phone;
+    final hasButtons = accepted && phone != null && phone.isNotEmpty;
     return AppCard(
       key: Key('guardian-${g.id}'),
       color: accepted ? null : AppColors.cream,
-      padding: const EdgeInsets.fromLTRB(14, 14, 10, 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
       onTap: onTap,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Initials(g.name, size: 56),
-          const SizedBox(width: 14),
+          Initials(g.name, size: 46),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
               Text(
                 (g.relation ?? '').isNotEmpty ? g.relation! : (phone != null ? prettyPhone(phone) : (g.phoneMasked ?? '')),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.muted, fontSize: 14.5),
+                style: const TextStyle(color: AppColors.muted, fontSize: 13),
               ),
               const SizedBox(height: 2),
-              Text(line, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w500)),
+              Text(line, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w500)),
             ]),
           ),
+          if (!hasButtons)
+            IconButton.filledTonal(
+              style: IconButton.styleFrom(backgroundColor: AppColors.cream, minimumSize: const Size(36, 36), padding: EdgeInsets.zero),
+              tooltip: 'Edit',
+              onPressed: onTap,
+              icon: const Icon(Icons.tune, size: 18, color: AppColors.ink),
+            ),
         ]),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (accepted && phone != null && phone.isNotEmpty) ...[
+        if (hasButtons) const SizedBox(height: 10),
+        if (hasButtons) Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          ...[
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.green, minimumSize: const Size(0, 42), padding: const EdgeInsets.symmetric(horizontal: 18), shape: const StadiumBorder()),
+                  backgroundColor: AppColors.green, minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 16), textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont), shape: const StadiumBorder()),
               onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
               icon: const Icon(Icons.phone_outlined, size: 18),
               label: const Text('Call'),
             ),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                  backgroundColor: AppColors.cream, side: BorderSide.none, minimumSize: const Size(0, 42), padding: const EdgeInsets.symmetric(horizontal: 18), shape: const StadiumBorder()),
+                  backgroundColor: AppColors.cream, side: BorderSide.none, minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 16), textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont), shape: const StadiumBorder()),
               onPressed: () => launchUrl(Uri(scheme: 'sms', path: phone)),
               icon: const Icon(Icons.chat_bubble_outline, size: 17),
               label: const Text('Message'),
             ),
           ],
           IconButton.filledTonal(
-            style: IconButton.styleFrom(backgroundColor: AppColors.cream),
+            style: IconButton.styleFrom(backgroundColor: AppColors.cream, minimumSize: const Size(36, 36), padding: EdgeInsets.zero),
             tooltip: 'Edit',
             onPressed: onTap,
-            icon: const Icon(Icons.tune, size: 20, color: AppColors.ink),
+            icon: const Icon(Icons.tune, size: 18, color: AppColors.ink),
           ),
         ]),
       ]),
@@ -341,24 +349,24 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
 
   Widget _label(String t) => Padding(
         padding: const EdgeInsets.only(bottom: 8, top: 4),
-        child: Text(t, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        child: Text(t, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
       );
 
   Widget _whiteButton(IconData icon, String text, VoidCallback onTap, {Key? key}) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Material(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(16),
           child: InkWell(
             key: key,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(16),
             onTap: onTap,
             child: SizedBox(
-              height: 64,
+              height: 50,
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icon, size: 24),
-                const SizedBox(width: 10),
-                Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                Icon(icon, size: 20),
+                const SizedBox(width: 8),
+                Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
               ]),
             ),
           ),
@@ -386,13 +394,13 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
                 AppCard(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                   child: Row(children: [
-                    Initials(g.name, size: 54),
-                    const SizedBox(width: 14),
+                    Initials(g.name, size: 46),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(g.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                        Text(g.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                         Text(g.phone != null ? prettyPhone(g.phone!) : (g.phoneMasked ?? ''),
-                            style: const TextStyle(fontSize: 15, color: AppColors.muted)),
+                            style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
                       ]),
                     ),
                     StatusPill(statusLabel, color: statusColor),
@@ -410,7 +418,7 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
                 if (g.status == 'pending') _whiteButton(Icons.share_outlined, 'Share invite link', _share, key: const Key('share-invite-link')),
               ] else ...[
                 const Text('Add someone you trust. They get an SMS invite and do not need the app.',
-                    style: TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
+                    style: TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.4)),
                 const SizedBox(height: 16),
                 _whiteButton(Icons.group_outlined, 'Choose from contacts', _pickContact, key: const Key('pick-contact')),
                 _label('Full name'),
@@ -423,15 +431,15 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
                 _label('Mobile number'),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Container(
-                    width: 58,
-                    height: 54,
+                    width: 54,
+                    height: 48,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: AppColors.line),
                     ),
-                    child: const Text('+91', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    child: const Text('+91', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -446,7 +454,7 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
                 ]),
                 const SizedBox(height: 18),
                 _label('Relation'),
-                Wrap(spacing: 10, runSpacing: 10, children: [
+                Wrap(spacing: 8, runSpacing: 8, children: [
                   for (final r in _relations)
                     ChoiceChip(
                       label: Text(r),
@@ -454,10 +462,11 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
                       selectedColor: AppColors.navy,
                       backgroundColor: Colors.white,
                       side: BorderSide.none,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                      labelStyle: TextStyle(color: _chip == r ? Colors.white : AppColors.ink, fontWeight: FontWeight.w700, fontSize: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                      labelStyle: TextStyle(color: _chip == r ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600, fontSize: 14.5),
                       showCheckmark: false,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       onSelected: (_) => setState(() => _chip = _chip == r ? '' : r),
                     ),
                 ]),
@@ -468,15 +477,15 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
                 const SizedBox(height: 20),
                 _label('They can'),
                 const MenuGroup(children: [
-                  MenuRow(icon: Icons.notifications_none, title: 'Get your SOS alerts', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 24)),
-                  MenuRow(icon: Icons.location_on_outlined, title: 'See your live location', subtitle: 'Only during an SOS or journey', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 24)),
-                  MenuRow(icon: Icons.schedule, title: 'Know if you miss a check-in', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 24)),
+                  MenuRow(icon: Icons.notifications_none, title: 'Get your SOS alerts', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 20)),
+                  MenuRow(icon: Icons.location_on_outlined, title: 'See your live location', subtitle: 'Only during an SOS or journey', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 20)),
+                  MenuRow(icon: Icons.schedule, title: 'Know if you miss a check-in', trailing: const Icon(Icons.check_circle, color: AppColors.green, size: 20)),
                 ]),
               ],
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(_error!, style: const TextStyle(color: AppColors.red, fontSize: 15, fontWeight: FontWeight.w700)),
+                  child: Text(_error!, style: const TextStyle(color: AppColors.red, fontSize: 14, fontWeight: FontWeight.w600)),
                 ),
             ],
           ),
@@ -487,12 +496,12 @@ class _GuardianFormScreenState extends State<GuardianFormScreen> {
         ),
         if (editing)
           SizedBox(
-            height: 64,
+            height: 52,
             child: Center(
               child: TextButton(
                 key: const Key('remove-guardian'),
                 onPressed: _remove,
-                child: const Text('Remove guardian', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.redDark)),
+                child: const Text('Remove guardian', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.redDark)),
               ),
             ),
           )

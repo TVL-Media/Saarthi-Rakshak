@@ -152,31 +152,31 @@ class MenuRow extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 68),
+          constraints: const BoxConstraints(minHeight: 58),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+            padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
             child: Row(children: [
               IconTile(icon,
                   color: AppColors.red,
-                  size: 46,
+                  size: 40,
                   background: AppColors.redSoft),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(title,
                       style: TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w700, color: danger ? AppColors.red : AppColors.ink)),
+                          fontSize: 15.5, fontWeight: FontWeight.w600, color: danger ? AppColors.red : AppColors.ink)),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.3)),
+                        style: const TextStyle(fontSize: 13.5, color: AppColors.muted, height: 1.3)),
                   ],
                 ]),
               ),
               const SizedBox(width: 8),
-              trailing ?? const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+              trailing ?? const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 22),
             ]),
           ),
         ),
@@ -217,12 +217,12 @@ class NoticeBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(16)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, color: color, size: 20),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: TextStyle(color: color, fontSize: 16, fontWeight: FontWeight.w400, height: 1.4))),
+          Expanded(child: Text(text, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w400, height: 1.4))),
         ]),
       );
 }
@@ -358,9 +358,10 @@ class PillChoice extends StatelessWidget {
         backgroundColor: Colors.white,
         side: BorderSide(color: selected ? AppColors.navy : Colors.white),
         shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        labelStyle: TextStyle(color: selected ? Colors.white : AppColors.ink, fontWeight: FontWeight.w700, fontSize: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        labelStyle: TextStyle(color: selected ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600, fontSize: 14.5),
         showCheckmark: false,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         onSelected: onSelected,
       );
 }
@@ -455,6 +456,6 @@ class FormLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 14, bottom: 8),
-        child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+        child: Text(text, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.ink)),
       );
 }

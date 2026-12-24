@@ -10,6 +10,7 @@ import 'package:sarthi_rakshak/api/maps_service.dart';
 import 'package:sarthi_rakshak/api/models.dart';
 import 'package:sarthi_rakshak/screens/help/guides.dart';
 import 'package:sarthi_rakshak/screens/journey/start_journey_screen.dart';
+import 'package:sarthi_rakshak/screens/settings/place_kinds.dart';
 import 'package:sarthi_rakshak/state/app_state.dart';
 import 'package:sarthi_rakshak/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -125,7 +126,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('add-stop')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gym'));
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Gym')));
     await tester.pumpAndSettle();
     expect(find.text('Stop 1'), findsOneWidget);
     expect(googleBodies.any((b) => b['intermediates'] != null && b['travelMode'] == 'DRIVE'), isTrue);
@@ -133,6 +134,37 @@ void main() {
     await tester.tap(find.byKey(const Key('remove-stop-0')));
     await tester.pumpAndSettle();
     expect(find.text('Stop 1'), findsNothing);
+  });
+
+  testWidgets('saved places sit under the destination in a side-scrolling row; the pencil opens Edit place', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(host(StartJourneyScreen(maps: makeMaps())));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('saved-places-row')), findsOneWidget);
+    expect(find.text('Gym'), findsOneWidget);
+    expect(find.byKey(const Key('add-place-chip')), findsOneWidget);
+
+    // Tapping the place sets the destination (a time appears on the travel icons).
+    await tester.tap(find.byKey(const Key('saved-p1')));
+    await tester.pumpAndSettle();
+    expect(find.text('1h'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('edit-saved-place')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit place'), findsOneWidget);
+    expect(find.byKey(const Key('kind-favourite')), findsOneWidget);
+    expect(find.byKey(const Key('delete-place')), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const Key('place-name'))).controller!.text, 'Gym');
+  });
+
+  test('Home and Work keep their kind; others use the icon chosen on this phone', () {
+    SharedPreferences.setMockInitialValues({});
+    final gym = SavedPlace(id: 'p1', label: 'other', name: 'Gym', address: null, lat: 1, lng: 2);
+    final home = SavedPlace(id: 'h', label: 'home', name: 'Home', address: null, lat: 1, lng: 2);
+    expect(kindOfPlace(home, const {}).key, 'home');
+    expect(kindOfPlace(gym, const {}).key, 'other');
+    expect(kindOfPlace(gym, const {'p1': 'starred'}).key, 'starred');
   });
 
   testWidgets('each guide opens its own page', (tester) async {

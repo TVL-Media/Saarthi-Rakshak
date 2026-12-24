@@ -15,6 +15,7 @@ import '../../widgets/common.dart';
 import '../auth/phone_otp.dart';
 import '../legal/legal_screen.dart';
 import '../sos/recordings_screen.dart';
+import 'place_kinds.dart';
 import 'sos_triggers_screen.dart';
 
 /// Settings (design 89): language, notifications, discreet mode, permissions, saved places,
@@ -266,6 +267,9 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
     try {
       final p = await AppScope.read(context).api.places();
       if (mounted) setState(() => _places = p);
+      unawaited(loadPlaceKinds().then((k) {
+        if (mounted) setState(() => _kinds = k);
+      }));
     } on ApiException catch (e) {
       if (mounted) setState(() => _loadError = e.message);
     } catch (e) {
@@ -273,12 +277,12 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
     }
   }
 
-  Future<void> _add(String label) async {
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.cream,
-      builder: (_) => _PlaceForm(label: label),
+  Map<String, String> _kinds = const {};
+
+  Future<void> _add(String kindKey, {SavedPlace? existing}) async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => PlaceFormScreen(kind: placeKindByKey(kindKey), existing: existing)),
     );
     if (saved == true) _load();
   }
@@ -304,13 +308,19 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
                     ),
             )
           : ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
-              _PlaceRow(icon: Icons.home, title: 'Home', place: home, onEdit: () => _add('home'), onDelete: home == null ? null : () => _delete(home)),
-              _PlaceRow(icon: Icons.work, title: 'Work', place: work, onEdit: () => _add('work'), onDelete: work == null ? null : () => _delete(work)),
+              _PlaceRow(icon: Icons.home_outlined, title: 'Home', place: home, onEdit: () => _add('home', existing: home), onDelete: home == null ? null : () => _delete(home)),
+              _PlaceRow(icon: Icons.business_outlined, title: 'Work', place: work, onEdit: () => _add('work', existing: work), onDelete: work == null ? null : () => _delete(work)),
               for (final p in places.where((p) => p.label == 'other'))
-                _PlaceRow(icon: Icons.place, title: p.name, place: p, onEdit: null, onDelete: () => _delete(p)),
+                _PlaceRow(
+                    icon: kindOfPlace(p, _kinds).icon,
+                    title: p.name,
+                    place: p,
+                    onEdit: () => _add(kindOfPlace(p, _kinds).key, existing: p),
+                    onDelete: () => _delete(p)),
               const SizedBox(height: 6),
               OutlinedButton.icon(
-                onPressed: () => _add('other'),
+                key: const Key('add-a-place'),
+                onPressed: () => _add('favourite'),
                 style: OutlinedButton.styleFrom(foregroundColor: AppColors.red),
                 icon: const Icon(Icons.add),
                 label: const Text('Add a place'),
@@ -368,20 +378,30 @@ class _PlaceRow extends StatelessWidget {
       );
 }
 
-class _PlaceForm extends StatefulWidget {
-  const _PlaceForm({required this.label});
-  final String label;
+/// Add a saved place, or edit one (Google Maps style: pick what it is, name it, search or use here).
+class PlaceFormScreen extends StatefulWidget {
+  const PlaceFormScreen({super.key, required this.kind, this.existing, this.maps});
+  final PlaceKind kind;
+
+  /// The place being edited (null: a new place).
+  final SavedPlace? existing;
+
+  /// For tests; normally the real services.
+  final MapsService? maps;
 
   @override
-  State<_PlaceForm> createState() => _PlaceFormState();
+  State<PlaceFormScreen> createState() => _PlaceFormState();
 }
 
-class _PlaceFormState extends State<_PlaceForm> {
-  final _maps = MapsService();
-  late final _name = TextEditingController(text: widget.label == 'home' ? 'Home' : widget.label == 'work' ? 'Work' : '');
+class _PlaceFormState extends State<PlaceFormScreen> {
+  late final MapsService _maps = widget.maps ?? MapsService();
+  late PlaceKind _kind = widget.kind;
+  late final _name = TextEditingController(text: widget.existing?.name ?? (_kind.key == 'other' ? '' : _kind.title));
   final _search = TextEditingController();
   List<PlaceResult> _results = const [];
-  PlaceResult? _picked;
+  late PlaceResult? _picked = widget.existing == null
+      ? null
+      : PlaceResult(widget.existing!.name, widget.existing!.address ?? widget.existing!.name, widget.existing!.lat, widget.existing!.lng);
   String? _error;
   bool _searching = false;
   bool _searched = false;
@@ -499,12 +519,43 @@ class _PlaceFormState extends State<_PlaceForm> {
     }
   }
 
+  /// Picking another kind: the name follows it while it is still the kind's own name.
+  void _setKind(PlaceKind k) {
+    final old = _kind;
+    setState(() {
+      _kind = k;
+      final text = _name.text.trim();
+      if (text.isEmpty || text == old.title) _name.text = k.key == 'other' ? '' : k.title;
+    });
+  }
+
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) return setState(() => _error = 'Enter a name.');
     if (_picked == null) return setState(() => _error = 'Search for the place or use your current location.');
     try {
-      await AppScope.read(context).api.savePlace(widget.label, name, _picked!.lat, _picked!.lng, address: _picked!.address);
+      final api = AppScope.read(context).api;
+      final saved = await api.savePlace(_kind.serverLabel, name, _picked!.lat, _picked!.lng, address: _picked!.address);
+      if (_kind.serverLabel == 'other') await savePlaceKind(saved.id, _kind.key);
+      // Edited into another place (or another kind): the old one goes.
+      final old = widget.existing;
+      if (old != null && old.id != saved.id) {
+        try {
+          await api.removePlace(old.id);
+        } catch (_) {
+          // Already replaced by the server.
+        }
+      }
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _delete() async {
+    final old = widget.existing!;
+    try {
+      await AppScope.read(context).api.removePlace(old.id);
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -512,14 +563,21 @@ class _PlaceFormState extends State<_PlaceForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Save a place', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 14),
-            TextField(controller: _name, decoration: const InputDecoration(hintText: 'Name, e.g. Gym')),
-            const SizedBox(height: 10),
+  Widget build(BuildContext context) {
+    final editing = widget.existing != null;
+    return Scaffold(
+      appBar: AppBar(title: Text(editing ? 'Edit place' : 'Add place')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 6, 20, 16), children: [
+            const FormLabel('What is it?'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final k in placeKinds)
+                PillChoice(key: Key('kind-${k.key}'), label: k.title, icon: k.icon, selected: _kind.key == k.key, onSelected: (_) => _setKind(k)),
+            ]),
+            const FormLabel('Name'),
+            TextField(key: const Key('place-name'), controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(hintText: 'Name, e.g. Gym')),
+            const FormLabel('Where is it?'),
             if (_maps.canSearch)
               TextField(
                 key: const Key('place-search'),
@@ -541,7 +599,7 @@ class _PlaceFormState extends State<_PlaceForm> {
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text('No places found. Try the area and city, e.g. “Sector 18, Noida”, or use your current location when you are there.',
-                    style: TextStyle(color: AppColors.muted)),
+                    style: TextStyle(color: AppColors.muted, fontSize: 13.5)),
               ),
             if (_results.isNotEmpty && _picked == null)
               const Padding(
@@ -551,10 +609,11 @@ class _PlaceFormState extends State<_PlaceForm> {
             for (final r in _results.take(5))
               ListTile(
                 key: ValueKey('place-${r.lat},${r.lng}'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                 leading: Icon(_picked == r ? Icons.check_circle : Icons.place_outlined,
                     color: _picked == r ? AppColors.green : AppColors.muted),
-                title: Text(r.name),
-                subtitle: Text(r.address, maxLines: 2, overflow: TextOverflow.ellipsis),
+                title: Text(r.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                subtitle: Text(r.address, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
                 selected: _picked == r,
                 selectedColor: AppColors.green,
                 onTap: () => _pick(r),
@@ -563,18 +622,33 @@ class _PlaceFormState extends State<_PlaceForm> {
               onPressed: _locating ? null : _useHere,
               icon: _locating
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.my_location),
+                  : const Icon(Icons.my_location, size: 20),
               label: const Text('Use my current location'),
             ),
             if (_picked != null)
               Text('Selected: ${_picked!.address}',
-                  key: const Key('place-selected'), style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w600)),
-            if (_error != null) Text(_error!, style: const TextStyle(color: AppColors.red)),
-            const SizedBox(height: 12),
-            BusyButton(label: 'Save', onPressed: _save),
+                  key: const Key('place-selected'), style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w600, fontSize: 14)),
+            if (_error != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error!, style: const TextStyle(color: AppColors.red, fontSize: 14))),
           ]),
         ),
-      );
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, editing ? 0 : 16),
+          child: BusyButton(label: 'Save', onPressed: _save),
+        ),
+        if (editing)
+          SizedBox(
+            height: 52,
+            child: Center(
+              child: TextButton(
+                key: const Key('delete-place'),
+                onPressed: _delete,
+                child: const Text('Delete this place', style: TextStyle(color: AppColors.redDark)),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
 }
 
 /// Report a problem → support ticket for the admin panel.

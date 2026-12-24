@@ -13,7 +13,8 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/format.dart';
 import '../guardians/guardians_screen.dart';
-import '../settings/settings_screen.dart' show SavedPlacesScreen;
+import '../settings/place_kinds.dart';
+import '../settings/settings_screen.dart' show PlaceFormScreen, SavedPlacesScreen;
 import '../history/history_screen.dart';
 import 'journey_on_screen.dart';
 import 'travel_left.dart';
@@ -53,6 +54,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   String? _hereProblem;
   bool _hereNeedsSettings = false;
   List<SavedPlace> _saved = const [];
+  Map<String, String> _kinds = const {};
   List<PlaceResult> _results = const [];
   bool _searching = false;
   String? _searchError;
@@ -120,6 +122,9 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     try {
       _saved = await AppScope.read(context).api.places();
     } catch (_) {}
+    unawaited(loadPlaceKinds().then((k) {
+      if (mounted) setState(() => _kinds = k);
+    }));
   }
 
   /// Current location: asks for permission if needed, says what is wrong, can be tried again.
@@ -161,6 +166,16 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
 
   Future<void> _addPlace() async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedPlacesScreen()));
+    await _loadSaved();
+    if (mounted) setState(() {});
+  }
+
+  /// Opens the add / edit page of a saved place, then shows the changes.
+  Future<void> _editPlace([SavedPlace? place]) async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => PlaceFormScreen(kind: place == null ? placeKinds.last : kindOfPlace(place, _kinds), existing: place)),
+    );
     await _loadSaved();
     if (mounted) setState(() {});
   }
@@ -473,7 +488,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                       focusedBorder: InputBorder.none,
                       disabledBorder: InputBorder.none,
                       contentPadding: EdgeInsets.zero,
-                      hintText: _maps.canSearch ? 'Where to? Area, place or address' : 'Pick a saved place below',
+                      hintText: _maps.canSearch ? 'Where to?' : 'Pick a saved place below',
                       hintStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: Color(0xFF6B7788)),
                       enabled: _maps.canSearch,
                       suffixIcon: _searching
@@ -484,6 +499,31 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                 ),
               ]),
             ),
+            if (_saved.isNotEmpty || _maps.canSearch) ...[
+              const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
+              SizedBox(
+                height: 54,
+                child: ListView(
+                  key: const Key('saved-places-row'),
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+                  children: [
+                    for (final p in _saved)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _SavedChip(
+                          key: Key('saved-${p.id}'),
+                          icon: kindOfPlace(p, _kinds).icon,
+                          name: p.name,
+                          onTap: () => _choose(Place(lat: p.lat, lng: p.lng, label: p.name)),
+                          onEdit: () => _editPlace(p),
+                        ),
+                      ),
+                    _SavedChip(key: const Key('add-place-chip'), icon: Icons.add, name: 'Add', onTap: _editPlace),
+                  ],
+                ),
+              ),
+            ],
             if (_destination != null && _stops.length < _maxStops) ...[
               const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
               InkWell(
@@ -651,25 +691,54 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
               ),
             ]),
           ),
-        if (_saved.isNotEmpty) ...[
-          const Text('Saved places', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
-          MenuGroup(children: [
-            for (final p in _saved)
-              MenuRow(
-                icon: p.label == 'home' ? Icons.home_outlined : p.label == 'work' ? Icons.business : Icons.place_outlined,
-                title: p.name,
-                subtitle: p.address,
-                onTap: () => _choose(Place(lat: p.lat, lng: p.lng, label: p.name)),
-              ),
-          ]),
-        ],
       ],
     );
 
     if (widget.embedded) return SafeArea(bottom: false, child: body);
     return Scaffold(appBar: AppBar(title: const Text('Plan your journey')), body: body);
   }
+}
+
+/// A saved place under the destination: tap to go there; the pencil edits it. "Add" has no pencil.
+class _SavedChip extends StatelessWidget {
+  const _SavedChip({super.key, required this.icon, required this.name, required this.onTap, this.onEdit});
+  final IconData icon;
+  final String name;
+  final VoidCallback onTap;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: AppColors.line, width: 0.8)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, 0, onEdit == null ? 14 : 4, 0),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 17, color: icon == Icons.add ? AppColors.red : AppColors.ink),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 110),
+                  child: Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: icon == Icons.add ? AppColors.red : AppColors.ink)),
+                ),
+              ]),
+            ),
+          ),
+          if (onEdit != null)
+            InkWell(
+              key: const Key('edit-saved-place'),
+              borderRadius: BorderRadius.circular(14),
+              onTap: onEdit,
+              child: const Padding(padding: EdgeInsets.fromLTRB(4, 8, 10, 8), child: Icon(Icons.edit_outlined, size: 16, color: AppColors.muted)),
+            ),
+        ]),
+      );
 }
 
 /// One "Travelling by" choice: just the icon and the approximate time under it; navy when chosen.

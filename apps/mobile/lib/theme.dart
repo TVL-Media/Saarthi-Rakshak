@@ -59,7 +59,7 @@ ThemeData buildTheme() {
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.red,
         foregroundColor: Colors.white,
-        minimumSize: const Size.fromHeight(54),
+        minimumSize: const Size.fromHeight(50),
         textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
         shape: RoundedRectangleBorder(borderRadius: radius),
       ),
@@ -67,29 +67,29 @@ ThemeData buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.ink,
-        minimumSize: const Size.fromHeight(54),
+        minimumSize: const Size.fromHeight(50),
         side: const BorderSide(color: AppColors.line),
         backgroundColor: Colors.white,
-        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, fontFamily: AppColors.appFont),
+        textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
         shape: RoundedRectangleBorder(borderRadius: radius),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: AppColors.muted,
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, fontFamily: AppColors.appFont),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       border: OutlineInputBorder(borderRadius: radius, borderSide: const BorderSide(color: AppColors.line)),
       enabledBorder:
           OutlineInputBorder(borderRadius: radius, borderSide: const BorderSide(color: AppColors.line)),
       focusedBorder:
           OutlineInputBorder(borderRadius: radius, borderSide: const BorderSide(color: AppColors.red, width: 1.5)),
-      hintStyle: const TextStyle(color: AppColors.muted),
+      hintStyle: const TextStyle(color: AppColors.muted, fontSize: 15),
     ),
     cardTheme: CardThemeData(
       color: AppColors.card,
