@@ -226,9 +226,12 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Designs 005 and 007: the dusk street with the logo, then "Log in or sign up".
   Widget _numberPage(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    // With the keyboard open the photo shrinks so the phone field and Send code stay visible.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SizedBox(
-        height: 230 + top,
+      AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        height: (keyboard ? 110 : 230) + top,
         child: ClipRRect(
           borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
           child: Stack(fit: StackFit.expand, children: [
@@ -253,10 +256,10 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
             Positioned(
-              left: 20,
-              bottom: 16,
+              left: keyboard ? 70 : 20,
+              bottom: keyboard ? 58 : 16,
               child: Row(children: [
-                ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/images/logo.png', width: 52, height: 52, fit: BoxFit.cover)),
+                ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/images/logo.png', width: keyboard ? 40 : 52, height: keyboard ? 40 : 52, fit: BoxFit.cover)),
                 const SizedBox(width: 14),
                 const Text('Sarthi Rakshak', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
               ]),

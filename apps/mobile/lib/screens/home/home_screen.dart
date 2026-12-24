@@ -42,6 +42,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   List<SavedPlace> _places = const [];
+  SavedPlace? _picked; // saved place chosen in the "Where are you going?" card
   bool _locationOn = true;
   bool _batteryOk = true;
   bool _notifOk = true;
@@ -152,14 +153,14 @@ class _HomeScreenState extends State<HomeScreen> {
       _Hero(
         photo: 'assets/photos/journey.jpg',
         title: 'Travel with a guardian',
-        text: 'Share your live journey with people you trust.',
+        text: 'Share your live journey with guardians.',
         button: 'Start journey',
         onTap: () => _startJourney(),
       ),
       _Hero(
         photo: 'assets/photos/bench.jpg',
         title: 'Help in one hold',
-        text: 'Hold SOS for 1 second. Your guardians get your live location.',
+        text: 'Your guardians get your live location.',
         button: 'Add guardian',
         onTap: () => widget.onOpenTab(3),
       ),
@@ -552,13 +553,28 @@ class _HomeScreenState extends State<HomeScreen> {
                         borderRadius: BorderRadius.circular(16),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(16),
-                          onTap: () => _startJourney(),
+                          onTap: () => _startJourney(_picked),
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
                             child: Row(children: [
                               const Icon(Icons.location_on_outlined, color: AppColors.red, size: 23),
                               const SizedBox(width: 10),
-                              const Expanded(child: Text('Enter a destination', style: TextStyle(fontSize: 14.5, color: Color(0xFF6B7788)))),
+                              Expanded(
+                                child: Text(_picked?.name ?? 'Enter a destination',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: _picked != null ? FontWeight.w600 : FontWeight.w400,
+                                        color: _picked != null ? AppColors.ink : const Color(0xFF6B7788))),
+                              ),
+                              if (_picked != null)
+                                IconButton(
+                                  key: const Key('clear-destination'),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.close, size: 20, color: AppColors.muted),
+                                  onPressed: () => setState(() => _picked = null),
+                                ),
                               Container(
                                 width: 44,
                                 height: 44,
@@ -578,11 +594,13 @@ class _HomeScreenState extends State<HomeScreen> {
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: Material(
-                                  color: Colors.white,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: AppColors.line)),
+                                  color: _picked?.id == p.id ? AppColors.redSoft : Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      side: BorderSide(color: _picked?.id == p.id ? AppColors.red : AppColors.line)),
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(14),
-                                    onTap: () => _startJourney(p),
+                                    onTap: () => setState(() => _picked = _picked?.id == p.id ? null : p),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(horizontal: 16),
                                       child: Row(children: [
