@@ -173,8 +173,10 @@ class MapsService {
 
   /// Route from here to the destination, or null if not available. [mode] is Google's travel
   /// mode: DRIVE, WALK or TRANSIT (see [googleTravelMode]).
-  Future<RouteResult?> route(double fromLat, double fromLng, Place to, {String mode = 'DRIVE'}) async {
+  Future<RouteResult?> route(double fromLat, double fromLng, Place to, {String mode = 'DRIVE', List<Place> via = const []}) async {
     if (!available) return null;
+    // Google has no stops on bus / metro routes.
+    if (via.isNotEmpty && mode == 'TRANSIT') return null;
     final res = await _http
         .post(
           Uri.parse('https://routes.googleapis.com/directions/v2:computeRoutes'),
@@ -194,6 +196,15 @@ class MapsService {
                 'latLng': {'latitude': to.lat, 'longitude': to.lng},
               },
             },
+            if (via.isNotEmpty)
+              'intermediates': [
+                for (final v in via)
+                  {
+                    'location': {
+                      'latLng': {'latitude': v.lat, 'longitude': v.lng},
+                    },
+                  },
+              ],
             'travelMode': mode,
           }),
         )

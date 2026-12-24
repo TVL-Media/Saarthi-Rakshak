@@ -110,32 +110,43 @@ class _HistoryScreenState extends State<HistoryScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: [
-            Wrap(spacing: 10, children: [
-              for (final (label, type) in [('Journeys', 'journey'), ('SOS alerts', 'sos')])
-                ChoiceChip(
-                  key: Key('history-$type'),
-                  label: Text(label),
-                  selected: _type == type,
-                  selectedColor: AppColors.navy,
-                  backgroundColor: Colors.white,
-                  side: BorderSide.none,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  labelStyle: TextStyle(color: _type == type ? Colors.white : AppColors.ink, fontWeight: FontWeight.w700, fontSize: 17),
-                  showCheckmark: false,
-                  onSelected: (_) {
-                    setState(() => _type = type);
-                    _reload();
-                  },
-                ),
-            ]),
-            const SizedBox(height: 16),
+            Container(
+              height: 40,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line, width: 0.8)),
+              child: Row(children: [
+                for (final (label, type) in [('Journeys', 'journey'), ('SOS alerts', 'sos')])
+                  Expanded(
+                    child: GestureDetector(
+                      key: Key('history-$type'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (_type == type) return;
+                        setState(() => _type = type);
+                        _reload();
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: _type == type ? AppColors.navy : Colors.transparent,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Text(label,
+                            style: TextStyle(
+                                fontSize: 14, fontWeight: FontWeight.w600, color: _type == type ? Colors.white : AppColors.muted)),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 14),
             if (_items.isNotEmpty)
               AppCard(
                 padding: EdgeInsets.zero,
                 child: Column(children: [
                   for (final (n, i) in _items.indexed) ...[
-                    if (n > 0) const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
+                    if (n > 0) const Divider(height: 1, indent: 62, endIndent: 14, color: AppColors.line),
                     InkWell(
                       onTap: () async {
                         await Navigator.push(context, MaterialPageRoute(builder: (_) => HistoryDetailScreen(item: i)));
@@ -143,22 +154,28 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         if (mounted && i.type == 'sos' && i.status == 'active') await _reload();
                       },
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                        padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
                         child: Row(children: [
-                          HistoryIcon(i, size: 50),
-                          const SizedBox(width: 14),
+                          HistoryIcon(i, size: 38),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text(historyTitle(i),
-                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                               const SizedBox(height: 2),
-                              Text(dateTime(i.startedAt), style: const TextStyle(color: AppColors.muted, fontSize: 14.5)),
-                              const SizedBox(height: 6),
-                              StatusPill(historyStatus(i), color: historyColor(i)),
+                              Text.rich(
+                                TextSpan(children: [
+                                  TextSpan(text: dateTime(i.startedAt), style: const TextStyle(color: AppColors.muted)),
+                                  const TextSpan(text: '  ·  ', style: TextStyle(color: AppColors.muted)),
+                                  TextSpan(text: historyStatus(i), style: TextStyle(color: historyColor(i), fontWeight: FontWeight.w600)),
+                                ]),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
                             ]),
                           ),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                          const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 20),
                         ]),
                       ),
                     ),
@@ -168,8 +185,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
             if (_loading && _items.isEmpty)
               for (var k = 0; k < 4; k++)
                 Container(
-                  height: 72,
-                  margin: const EdgeInsets.only(bottom: 10),
+                  height: 60,
+                  margin: const EdgeInsets.only(bottom: 8),
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(24)),
                 ),
             if (_loading && _items.isNotEmpty) const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
@@ -193,15 +210,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
             IconButton(
               padding: EdgeInsets.zero,
               onPressed: () => widget.onBack?.call(),
-              icon: Container(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                child: const Icon(Icons.arrow_back, size: 22),
-              ),
+              icon: const Icon(Icons.arrow_back, size: 24, color: AppColors.ink),
             ),
             const SizedBox(width: 8),
-            const Text('My journeys', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            const Text('My journeys', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           ]),
         ),
         Expanded(child: list),

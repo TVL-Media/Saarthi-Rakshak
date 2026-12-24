@@ -11,6 +11,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../community/community_screen.dart';
 import '../community/rakshak_screen.dart';
+import '../help/guides.dart';
 import '../help/help_screen.dart';
 import '../daily/daily_location_screen.dart';
 import '../vault/vault_screen.dart';
@@ -686,16 +687,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   }),
                 ),
 
-                section('Two minutes that help', action: 'All guides', onAction: () => _open(const HelpScreen())),
+                section('Two minutes that help', action: 'All guides', onAction: () => _open(const GuidesScreen())),
                 SizedBox(
                   height: 190,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     children: [
-                      _GuideCard('assets/photos/street.jpg', 'If someone follows you', '2 min read', () => _open(const HelpScreen())),
-                      _GuideCard('assets/photos/taxi.jpg', 'Check the door of a cab', '1 min read', () => _open(const HelpScreen())),
-                      _GuideCard('assets/photos/platform.jpg', 'Waiting alone at night', '2 min read', () => _open(const HelpScreen())),
+                      for (final g in guides) _GuideCard(g.photo, g.title, g.meta, () => _open(GuideScreen(g))),
                     ],
                   ),
                 ),

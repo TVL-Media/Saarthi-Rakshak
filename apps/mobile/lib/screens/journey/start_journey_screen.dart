@@ -59,6 +59,14 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   Place? _destination;
   RouteResult? _route;
 
+  /// Stops on the way (between here and the destination), in the order the user drags them to.
+  final _stops = <Place>[];
+  static const _maxStops = 3;
+
+  /// Routes found for each Google travel mode (WALK, DRIVE, TRANSIT): they give the time shown
+  /// on every "Travelling by" icon. A missing entry means no route was found for that mode.
+  final _routes = <String, RouteResult?>{};
+
   /// Google's travel mode [_route] was found for (DRIVE, WALK or TRANSIT).
   String _routeMode = 'DRIVE';
 
@@ -70,7 +78,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   bool _arriveByPicked = false;
 
   /// How the user travels (cab / auto: drive mode and the stopped check use it).
-  String? _mode;
+  String _mode = 'walk';
 
   static const _modes = {
     'walk': ('Walk', Icons.directions_walk),
@@ -96,7 +104,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   Future<void> _init() async {
     // The travel mode: the one asked for, else the last one used (loaded on the side).
     if (widget.initialMode != null && _modes.containsKey(widget.initialMode)) {
-      _mode = widget.initialMode;
+      _mode = widget.initialMode!;
     } else {
       unawaited(_loadLastMode());
     }
@@ -189,41 +197,118 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     await _loadRoute();
   }
 
-  /// The route for the chosen destination and travel mode; "Reach by" follows it unless the user
-  /// set the time. Bus / metro falls back to the road route when Google has no transit route.
+  /// Routes for the chosen destination and stops, for walking, by road and bus / metro at once, so
+  /// every travel icon shows a time. "Reach by" follows the chosen mode unless the user set it.
   Future<void> _loadRoute() async {
     final place = _destination;
     if (_here == null || place == null) return;
     final request = ++_routeRequest;
-    setState(() => _route = null);
+    setState(() {
+      _route = null;
+      _routes.clear();
+    });
     Future<RouteResult?> find(String mode) =>
-        _maps.route(_here!.latitude, _here!.longitude, place, mode: mode).catchError((_) => null);
-    var mode = googleTravelMode(_mode);
-    var route = await find(mode);
-    if (route == null && mode == 'TRANSIT') {
-      mode = 'DRIVE';
-      route = await find(mode);
-    }
+        _maps.route(_here!.latitude, _here!.longitude, place, mode: mode, via: List.of(_stops)).catchError((_) => null);
+    final found = await Future.wait([find('WALK'), find('DRIVE'), find('TRANSIT')]);
     if (!mounted || request != _routeRequest) return;
     setState(() {
-      _route = route;
-      _routeMode = mode;
-      if (route != null && !_arriveByPicked) {
-        _arriveBy = DateTime.now().add(route.duration + const Duration(minutes: 10));
-      }
+      _routes
+        ..['WALK'] = found[0]
+        ..['DRIVE'] = found[1]
+        ..['TRANSIT'] = found[2];
+      _applyMode();
     });
+  }
+
+  /// Takes the route of the chosen travel mode out of [_routes]. Bus / metro falls back to the road
+  /// route when Google has no transit route.
+  void _applyMode() {
+    var mode = googleTravelMode(_mode);
+    var route = _routes[mode];
+    if (route == null && mode == 'TRANSIT') {
+      mode = 'DRIVE';
+      route = _routes[mode];
+    }
+    _route = route;
+    _routeMode = mode;
+    if (route != null && !_arriveByPicked) {
+      _arriveBy = DateTime.now().add(route.duration + const Duration(minutes: 10));
+    }
+  }
+
+  /// The time shown under a travel icon: Google's time when there is a route, else a rough guess from
+  /// the distance (marked with "~"). Null until a destination is chosen.
+  String? _etaText(String appMode) {
+    if (_destination == null || _here == null) return null;
+    final route = _routes[googleTravelMode(appMode)];
+    if (route != null) return _shortDuration(route.duration);
+    if (_routes.isEmpty) return '…';
+    // A rough guess: the straight line plus 30% for roads, at an everyday speed.
+    var metres = 0.0;
+    var lat = _here!.latitude, lng = _here!.longitude;
+    for (final p in [..._stops, _destination!]) {
+      metres += Geolocator.distanceBetween(lat, lng, p.lat, p.lng) * 1.3;
+      lat = p.lat;
+      lng = p.lng;
+    }
+    final kmh = switch (appMode) { 'walk' => 5.0, 'bus' => 18.0, 'auto' => 20.0, _ => 24.0 };
+    return '~${_shortDuration(Duration(minutes: (metres / 1000 / kmh * 60).round()))}';
+  }
+
+  Future<void> _addStop() async {
+    final place = await showModalBottomSheet<Place>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _StopSheet(maps: _maps, here: _here, saved: _saved),
+    );
+    if (place == null || !mounted) return;
+    setState(() {
+      _stops.add(place);
+      _arriveByPicked = false;
+    });
+    await _loadRoute();
+  }
+
+  void _removeStop(int index) {
+    setState(() {
+      _stops.removeAt(index);
+      _arriveByPicked = false;
+    });
+    unawaited(_loadRoute());
+  }
+
+  void _moveStop(int from, int to) {
+    if (to > from) to -= 1;
+    if (from == to) return;
+    setState(() => _stops.insert(to, _stops.removeAt(from)));
+    unawaited(_loadRoute());
   }
 
   Future<void> _loadLastMode() async {
     try {
       final last = (await SharedPreferences.getInstance()).getString('last_travel_mode');
-      if (last != null && _modes.containsKey(last) && mounted && _mode == null) setState(() => _mode = last);
+      if (last != null && _modes.containsKey(last) && mounted && !_modePicked && last != _mode) {
+        setState(() {
+          _mode = last;
+          _applyMode();
+        });
+      }
     } catch (_) {}
   }
 
-  void _setMode(String? mode) {
-    setState(() => _mode = mode);
-    unawaited(_loadRoute());
+  /// True once the user chose a mode on this screen (a late "last used" answer must not undo it).
+  bool _modePicked = false;
+
+  void _setMode(String mode) {
+    _modePicked = true;
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString('last_travel_mode', mode)).catchError((_) => false));
+    if (mode == _mode) return;
+    setState(() {
+      _mode = mode;
+      _applyMode();
+    });
   }
 
   /// Opens Guardians (where a pending invite can be shared), then reloads them: a guardian may
@@ -263,7 +348,6 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     try {
       final journey = await state.api
           .startJourney(state.newId(), dest, _arriveBy!, _route?.polyline.isEmpty ?? true ? null : _route!.polyline, mode: _mode);
-      if (_mode != null) unawaited(SharedPreferences.getInstance().then((p) => p.setString('last_travel_mode', _mode!)));
       if (_route != null) await savePlannedTravel(journey.id, _route!.duration);
       await state.engine.startJourney(journey: journey, rules: state.me?.rules ?? const {});
       if (!mounted) return;
@@ -334,6 +418,44 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
               ),
             ),
             const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
+            if (_stops.isNotEmpty)
+              ReorderableListView(
+                key: const Key('stops-list'),
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                onReorder: _moveStop,
+                proxyDecorator: (child, i, a) => Material(color: Colors.white, elevation: 4, child: child),
+                children: [
+                  for (final (i, stop) in _stops.indexed)
+                    Container(
+                      key: ValueKey('stop-$i-${stop.lat}-${stop.lng}'),
+                      color: Colors.white,
+                      padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+                      child: Row(children: [
+                        IconTile(Icons.more_vert, size: 50, color: AppColors.muted, background: AppColors.cream),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Stop ${i + 1}', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                            Text(stop.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5)),
+                          ]),
+                        ),
+                        IconButton(
+                          key: Key('remove-stop-$i'),
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close, size: 20, color: AppColors.muted),
+                          onPressed: () => _removeStop(i),
+                        ),
+                        ReorderableDragStartListener(
+                          index: i,
+                          child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_indicator, color: Color(0xFF8793A5))),
+                        ),
+                      ]),
+                    ),
+                ],
+              ),
+            if (_stops.isNotEmpty) const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
               child: Row(children: [
@@ -362,6 +484,21 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                 ),
               ]),
             ),
+            if (_destination != null && _stops.length < _maxStops) ...[
+              const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
+              InkWell(
+                key: const Key('add-stop'),
+                onTap: _addStop,
+                child: const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Row(children: [
+                    SizedBox(width: 50, child: Icon(Icons.add_circle_outline, color: AppColors.red, size: 24)),
+                    SizedBox(width: 14),
+                    Text('Add stop', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w600, fontSize: 15.5)),
+                  ]),
+                ),
+              ),
+            ],
           ]),
         ),
         if (_searchError != null)
@@ -383,24 +520,27 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
         ] else if (_search.text.length > 2 && !_searching && _destination == null && _maps.canSearch)
           const Padding(padding: EdgeInsets.only(top: 8), child: Text('No places found', style: TextStyle(color: AppColors.muted))),
         const SizedBox(height: 22),
-        const Text('Travelling by', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        Row(children: [
+          const Expanded(child: Text('Travelling by', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+          Text(_modes[_mode]!.$1, key: const Key('mode-name'), style: const TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w600)),
+        ]),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 92,
-          child: ListView(scrollDirection: Axis.horizontal, children: [
-            for (final e in _modes.entries)
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: _ModeTile(
+        Row(children: [
+          for (final e in _modes.entries)
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(right: e.key == _modes.keys.last ? 0 : 8),
+                child: _ModeChip(
                   key: Key('mode-${e.key}'),
                   icon: e.value.$2,
                   label: e.value.$1,
+                  eta: _etaText(e.key),
                   selected: _mode == e.key,
-                  onTap: () => _setMode(_mode == e.key ? null : e.key),
+                  onTap: () => _setMode(e.key),
                 ),
               ),
-          ]),
-        ),
+            ),
+        ]),
         const SizedBox(height: 14),
         AppCard(
           padding: EdgeInsets.zero,
@@ -425,7 +565,8 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                       ),
                     ]),
                   ),
-                  Text(_arriveBy == null ? '—' : clock(_arriveBy!), style: const TextStyle(fontSize: 17, color: AppColors.ink)),
+                  const SizedBox(width: 10),
+                  Text(_arriveBy == null ? '—' : clock(_arriveBy!), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.ink)),
                   const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
                 ]),
               ),
@@ -531,32 +672,149 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   }
 }
 
-/// One "Travelling by" tile: navy when chosen.
-class _ModeTile extends StatelessWidget {
-  const _ModeTile({super.key, required this.icon, required this.label, required this.selected, required this.onTap});
+/// One "Travelling by" choice: just the icon and the approximate time under it; navy when chosen.
+class _ModeChip extends StatelessWidget {
+  const _ModeChip({super.key, required this.icon, required this.label, required this.eta, required this.selected, required this.onTap});
   final IconData icon;
   final String label;
+  final String? eta;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: selected ? AppColors.navy : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: SizedBox(
-            width: 82,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, size: 26, color: selected ? Colors.white : AppColors.ink),
-              const SizedBox(height: 8),
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w700 : FontWeight.w400, color: selected ? Colors.white : AppColors.ink)),
-            ]),
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: Material(
+          color: selected ? AppColors.navy : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Container(
+              height: 64,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: selected ? AppColors.navy : AppColors.line, width: 0.8),
+              ),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(icon, size: 24, color: selected ? Colors.white : AppColors.ink),
+                const SizedBox(height: 4),
+                Text(eta ?? '–',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: selected ? Colors.white : AppColors.muted)),
+              ]),
+            ),
           ),
+        ),
+      );
+}
+
+/// "34 min", "1h 27m".
+String _shortDuration(Duration d) {
+  final m = d.inMinutes;
+  if (m < 1) return '1 min';
+  if (m < 60) return '$m min';
+  final h = m ~/ 60, r = m % 60;
+  return r == 0 ? '${h}h' : '${h}h ${r}m';
+}
+
+/// Bottom sheet to pick a stop: search a place or choose a saved one.
+class _StopSheet extends StatefulWidget {
+  const _StopSheet({required this.maps, required this.here, required this.saved});
+  final MapsService maps;
+  final Position? here;
+  final List<SavedPlace> saved;
+
+  @override
+  State<_StopSheet> createState() => _StopSheetState();
+}
+
+class _StopSheetState extends State<_StopSheet> {
+  final _text = TextEditingController();
+  Timer? _debounce;
+  List<PlaceResult> _results = const [];
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () async {
+      if (!widget.maps.canSearch || text.trim().length < 3) return;
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      try {
+        final r = await widget.maps.search(text, nearLat: widget.here?.latitude, nearLng: widget.here?.longitude);
+        if (mounted) setState(() => _results = r);
+      } catch (_) {
+        if (mounted) setState(() => _error = 'Search isn’t working. Check your internet.');
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.62,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 10),
+            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(2)))),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 8),
+              child: Text('Add a stop', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            ),
+            if (widget.maps.canSearch)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: TextField(
+                  key: const Key('stop-search'),
+                  controller: _text,
+                  autofocus: true,
+                  onChanged: _onChanged,
+                  decoration: InputDecoration(
+                    hintText: 'Search a place on the way',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _busy ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2)) : null,
+                  ),
+                ),
+              ),
+            if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: Text(_error!, style: const TextStyle(color: AppColors.red))),
+            Expanded(
+              child: ListView(padding: const EdgeInsets.fromLTRB(8, 8, 8, 16), children: [
+                for (final r in _results)
+                  ListTile(
+                    leading: const Icon(Icons.place_outlined, color: AppColors.red),
+                    title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(r.address, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onTap: () => Navigator.pop(context, Place(lat: r.lat, lng: r.lng, label: r.name)),
+                  ),
+                if (_results.isEmpty && widget.saved.isNotEmpty) ...[
+                  const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 4), child: Text('Saved places', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600))),
+                  for (final p in widget.saved)
+                    ListTile(
+                      leading: Icon(p.label == 'home' ? Icons.home_outlined : p.label == 'work' ? Icons.business : Icons.place_outlined, color: AppColors.ink),
+                      title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: p.address == null ? null : Text(p.address!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      onTap: () => Navigator.pop(context, Place(lat: p.lat, lng: p.lng, label: p.name)),
+                    ),
+                ],
+              ]),
+            ),
+          ]),
         ),
       );
 }
