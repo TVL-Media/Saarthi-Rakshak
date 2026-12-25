@@ -83,7 +83,7 @@ flutter {
 
 dependencies {
     // Fused location for the safety engine (SOS and journey tracking).
-    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("com.google.android.gms:play-services-location:21.4.0")
     // Phase 2: Voice SOS on the phone (offline phrase recognition, nothing leaves the phone).
     implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
