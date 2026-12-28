@@ -12,7 +12,7 @@ class PhoneTextScaler extends TextScaler {
 
   @override
   double scale(double fontSize) {
-    final phone = fontSize <= 12 ? fontSize : 12 + (fontSize - 12) * 0.65;
+    final phone = fontSize <= 12 ? fontSize : 12 + (fontSize - 12) * 0.5;
     return phone * system;
   }
 
