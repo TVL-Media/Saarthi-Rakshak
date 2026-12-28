@@ -55,7 +55,7 @@ class _SosTriggersScreenState extends State<SosTriggersScreen> {
       appBar: AppBar(title: const Text('SOS triggers')),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
         const Text('Choose how you can start an SOS. Every one starts a countdown first, so you can cancel a mistake.',
-            style: TextStyle(color: AppColors.muted, fontSize: 18, height: 1.35)),
+            style: TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.4)),
         const SizedBox(height: 16),
         MenuGroup(children: [
           MenuRow(
@@ -115,7 +115,7 @@ class _SosTriggersScreenState extends State<SosTriggersScreen> {
         if (state.feature('crash') || state.feature('fall')) ...[
           const Padding(
             padding: EdgeInsets.only(top: 4, bottom: 10),
-            child: Text('Automatic (beta)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            child: Text('Automatic (beta)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           ),
           MenuGroup(children: [
             if (state.feature('crash'))
@@ -158,7 +158,7 @@ class _SosTriggersScreenState extends State<SosTriggersScreen> {
         ],
         const Padding(
           padding: EdgeInsets.only(top: 4, bottom: 10),
-          child: Text('During an SOS', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          child: Text('During an SOS', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         ),
         MenuGroup(children: [
           MenuRow(
@@ -185,7 +185,7 @@ class _SosTriggersScreenState extends State<SosTriggersScreen> {
               onTap: _practice,
               child: const SizedBox(
                 height: 62,
-                child: Center(child: Text('Try a practice shake', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                child: Center(child: Text('Try a practice shake', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))),
               ),
             ),
           ),
@@ -402,7 +402,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
 
   Widget _step(String text) => Padding(
         padding: const EdgeInsets.only(top: 18, bottom: 10),
-        child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       );
 
   @override
@@ -418,7 +418,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
           child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 16), children: [
             const Text(
                 'Say your phrase and an SOS countdown starts. The phone listens on its own, offline: nothing you say is recorded or sent.',
-                style: TextStyle(color: AppColors.muted, fontSize: 18, height: 1.35)),
+                style: TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.4)),
             if (state.voicePhrase.isNotEmpty) ...[
               const SizedBox(height: 16),
               MenuGroup(children: [
@@ -467,7 +467,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
                   side: BorderSide.none,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                  labelStyle: TextStyle(color: _lang == code ? Colors.white : AppColors.ink, fontWeight: FontWeight.w700, fontSize: 17),
+                  labelStyle: TextStyle(color: _lang == code ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600, fontSize: 14.5),
                   showCheckmark: false,
                   onSelected: (_) {
                     setState(() {
@@ -483,7 +483,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
             _step('2. Set your phrase'),
             const Padding(
               padding: EdgeInsets.only(bottom: 8),
-              child: Text('Your phrase', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              child: Text('Your phrase', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
             ),
             TextField(
               controller: _phrase,
@@ -518,7 +518,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(tries[i], style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                            Text(tries[i], style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                             Text(
                               i < _heard
                                   ? 'Heard clearly'
@@ -530,7 +530,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
                                               : (ready ? 'Tap, then say your phrase' : 'Download, then say your phrase'))
                                       : 'Later',
                               key: i == _heard ? const Key('voice-status') : null,
-                              style: const TextStyle(color: AppColors.muted, fontSize: 15),
+                              style: const TextStyle(color: AppColors.muted, fontSize: 13),
                             ),
                           ]),
                         ),
@@ -554,7 +554,7 @@ class _VoiceSetupScreenState extends State<VoiceSetupScreen> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(_error!, key: const Key('voice-error'), style: const TextStyle(color: AppColors.red, fontSize: 15)),
+                child: Text(_error!, key: const Key('voice-error'), style: const TextStyle(color: AppColors.red, fontSize: 13)),
               ),
             const SizedBox(height: 12),
             if (_downloading)
@@ -669,7 +669,7 @@ class DiscreetModeScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Discreet mode')),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-        const Text('For when someone may be watching your screen.', style: TextStyle(color: AppColors.muted, fontSize: 15, height: 1.4)),
+        const Text('For when someone may be watching your screen.', style: TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.4)),
         const SizedBox(height: 16),
         MenuGroup(label: 'On your home screen', children: [
           MenuRow(

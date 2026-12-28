@@ -203,21 +203,31 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
             protected
                 ? 'You are protected. These keep SOS working when the screen is off or there is no internet.'
                 : 'A few steps left. These help SOS work when the screen is off or there is no internet.',
-            style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35),
+            style: const TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.4),
           ),
-          if (missingPermissions)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+          if (missingPermissions) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: FilledButton.icon(
                 key: const Key('allow-all'),
-                style: TextButton.styleFrom(foregroundColor: AppColors.red, padding: const EdgeInsets.only(top: 8)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.redSoft,
+                  foregroundColor: AppColors.redDark,
+                  elevation: 0,
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, fontFamily: AppColors.appFont),
+                ),
                 onPressed: _allowingAll ? null : _allowAll,
                 icon: _allowingAll
                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.done_all, size: 20),
-                label: const Text('Allow all'),
+                    : const Icon(Icons.done_all, size: 19),
+                label: const Text('Allow all permissions'),
               ),
             ),
+          ],
           const SizedBox(height: 16),
           AppCard(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -300,7 +310,7 @@ class _SafetySetupScreenState extends State<SafetySetupScreen> with WidgetsBindi
               borderRadius: BorderRadius.circular(24),
               onTap: accepted == 0 ? null : _testSos,
               child: SizedBox(
-                height: 66,
+                height: 54,
                 child: Center(
                   child: Text('Send a test SOS',
                       style: TextStyle(
@@ -347,19 +357,19 @@ class _Check extends StatelessWidget {
         InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                IconTile(icon, size: 50),
-                const SizedBox(width: 14),
+                IconTile(icon, size: 42),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17, height: 1.2)),
+                      Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, height: 1.2)),
                       const SizedBox(height: 2),
-                      Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.3)),
+                      Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 13, height: 1.3)),
                     ],
                   ),
                 ),
@@ -367,11 +377,11 @@ class _Check extends StatelessWidget {
                   const SizedBox(width: 8),
                   StatusPill(ok! ? 'Done' : 'Needed', color: ok! ? AppColors.green : AppColors.amber),
                 ],
-                const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+                const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 22),
               ],
             ),
           ),
         ),
-        if (!last) const Divider(height: 1, thickness: 1, indent: 80, endIndent: 16, color: AppColors.line),
+        if (!last) const Divider(height: 1, thickness: 1, indent: 68, endIndent: 16, color: AppColors.line),
       ]);
 }

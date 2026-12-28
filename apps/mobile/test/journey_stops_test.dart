@@ -174,9 +174,9 @@ void main() {
     const scaler = PhoneTextScaler(1.0);
     expect(scaler.scale(11), 11);
     expect(scaler.scale(12), 12);
-    expect(scaler.scale(16), 15);
-    expect(scaler.scale(24), 21);
-    expect(const PhoneTextScaler(0.9).scale(16), closeTo(13.5, 0.001));
+    expect(scaler.scale(16), closeTo(14.6, 0.001));
+    expect(scaler.scale(24), closeTo(19.8, 0.001));
+    expect(const PhoneTextScaler(0.9).scale(16), closeTo(13.14, 0.001));
   });
 
   testWidgets('the top bar shows only while a journey or an SOS runs, and moves the page down', (tester) async {

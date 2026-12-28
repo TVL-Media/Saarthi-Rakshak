@@ -22,7 +22,10 @@ import 'travel_left.dart';
 /// Start journey (design: "Plan Your Journey"). Every journey is shared with all accepted
 /// guardians. "Reach by" defaults to Google's travel time for the chosen travel mode + 10 minutes.
 class StartJourneyScreen extends StatefulWidget {
-  const StartJourneyScreen({super.key, this.preset, this.initialMode, this.maps, this.embedded = false, this.onMyJourneys});
+  const StartJourneyScreen({super.key, this.preset, this.initialMode, this.maps, this.embedded = false, this.onMyJourneys, this.initialQuery});
+
+  /// Words to search for at once (from the Home mic).
+  final String? initialQuery;
 
   /// Travel mode picked from Home (cab, walk...). Otherwise the last one used is selected.
   final String? initialMode;
@@ -93,6 +96,11 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   void initState() {
     super.initState();
     _init();
+    final q = widget.initialQuery;
+    if (q != null && q.trim().isNotEmpty) {
+      _search.text = q.trim();
+      _onSearch(q.trim());
+    }
   }
 
   @override

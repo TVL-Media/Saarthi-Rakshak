@@ -337,6 +337,9 @@ class SafetyEngine {
   Future<Map<dynamic, dynamic>?> geocodeReverse(double lat, double lng) =>
       _ch.invokeMethod<Map<dynamic, dynamic>>('geocodeReverse', {'lat': lat, 'lng': lng});
 
+  /// The phone's voice input: the words said, or null when cancelled. Throws when the phone has none.
+  Future<String?> listen({String prompt = 'Say a place'}) => _ch.invokeMethod<String>('listen', {'prompt': prompt});
+
   /// Opens the phone's contact picker (no contacts permission needed). Null when cancelled.
   Future<({String name, String phone})?> pickContact() async {
     final r = await _ch.invokeMethod<Map<dynamic, dynamic>>('pickContact');

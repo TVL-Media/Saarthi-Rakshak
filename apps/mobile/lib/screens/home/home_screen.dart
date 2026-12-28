@@ -90,6 +90,22 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => StartJourneyScreen(preset: place, initialMode: mode)));
   }
 
+  /// The mic on the search bar: say where you want to go.
+  Future<void> _speak() async {
+    final state = AppScope.read(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final said = await state.engine.listen();
+      if (!mounted || said == null || said.trim().isEmpty) return;
+      if (state.engineState.journeyId != null) return _startJourney();
+      unawaited(Navigator.push(context, MaterialPageRoute(builder: (_) => StartJourneyScreen(initialQuery: said))));
+    } catch (_) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Voice input is not available on this phone.')));
+    }
+  }
+
   void _open(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
 
 
@@ -268,24 +284,34 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Material(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(18),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () => state.feature4('safe_places') ? _open(const SafePlacesScreen()) : _startJourney(),
-                          child: const SizedBox(
-                            height: 54,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 14),
-                              child: Row(children: [
-                                Icon(Icons.search, color: AppColors.red, size: 25),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text('Search places, help',
-                                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: Color(0xFF6B7788))),
+                        child: SizedBox(
+                          height: 54,
+                          child: Row(children: [
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: const BorderRadius.horizontal(left: Radius.circular(18)),
+                                onTap: () => state.feature4('safe_places') ? _open(const SafePlacesScreen()) : _startJourney(),
+                                child: const Padding(
+                                  padding: EdgeInsets.only(left: 14),
+                                  child: Row(children: [
+                                    Icon(Icons.search, color: AppColors.red, size: 25),
+                                    SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text('Search places, help',
+                                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: Color(0xFF6B7788))),
+                                    ),
+                                  ]),
                                 ),
-                                Icon(Icons.mic_none, color: AppColors.red, size: 23),
-                              ]),
+                              ),
                             ),
-                          ),
+                            // Say a place: the phone's own voice input, then Journey opens with it searched.
+                            InkWell(
+                              key: const Key('home-mic'),
+                              borderRadius: const BorderRadius.horizontal(right: Radius.circular(18)),
+                              onTap: _speak,
+                              child: const SizedBox(width: 52, height: 54, child: Icon(Icons.mic_none, color: AppColors.red, size: 24)),
+                            ),
+                          ]),
                         ),
                       ),
                     ),

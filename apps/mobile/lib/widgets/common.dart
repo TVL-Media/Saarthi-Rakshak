@@ -200,9 +200,9 @@ class StatusPill extends StatelessWidget {
                 ? AppColors.redSoft
                 : color.withValues(alpha: 0.1);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
-      child: Text(text, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w700)),
+      child: Text(text, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
     );
   }
 }

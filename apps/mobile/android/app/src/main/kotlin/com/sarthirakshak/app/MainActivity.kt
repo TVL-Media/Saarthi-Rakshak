@@ -66,6 +66,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     /** Waiting answer for "pickContact" (the system contact picker; no contacts permission needed). */
     private var pickResult: MethodChannel.Result? = null
+    private var listenResult: MethodChannel.Result? = null
     private var family: com.sarthirakshak.app.family.FamilyBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -365,6 +366,24 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     // When "Available now" ends (epoch ms), or 0 when it is off.
                     "rakshakAvailableUntil" -> result.success(RakshakPresenceService.until(this))
+                    "listen" -> {
+                        // The phone's own voice input (nothing is recorded or kept by the app).
+                        listenResult?.success(null)
+                        listenResult = result
+                        try {
+                            val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                                putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, call.argument<String>("prompt") ?: "Say a place")
+                                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(i, LISTEN)
+                        } catch (e: ActivityNotFoundException) {
+                            listenResult = null
+                            result.error("no_voice_input", "Voice input is not available on this phone", null)
+                        }
+                    }
                     "pickContact" -> {
                         pickResult?.success(null) // an older picker that never answered
                         pickResult = result
@@ -392,6 +411,12 @@ class MainActivity : FlutterFragmentActivity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (family?.onActivityResult(requestCode, resultCode) == true) return
+        if (requestCode == LISTEN) {
+            val r = listenResult ?: return
+            listenResult = null
+            val text = if (resultCode == Activity.RESULT_OK) data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+            return r.success(text)
+        }
         if (requestCode != PICK_CONTACT) return
         val result = pickResult ?: return
         pickResult = null
@@ -801,5 +826,6 @@ class MainActivity : FlutterFragmentActivity() {
         @Volatile
         var visible = false
         private const val PICK_CONTACT = 4711
+        private const val LISTEN = 4712
     }
 }
