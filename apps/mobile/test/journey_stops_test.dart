@@ -134,9 +134,29 @@ void main() {
     expect(find.text('Stop 1'), findsOneWidget);
     expect(googleBodies.any((b) => b['intermediates'] != null && b['travelMode'] == 'DRIVE'), isTrue);
 
+    // The stop is lettered A and the destination is the last row with a cross.
+    expect(find.text('A'), findsOneWidget);
+    expect(find.text('Destination'), findsOneWidget);
+
+    // Dragging the stop below the destination makes it the destination (and Work the stop).
+    final before = googleBodies.length;
+    await tester.drag(find.byIcon(Icons.drag_indicator).first, const Offset(0, 140));
+    await tester.pumpAndSettle();
+    expect(googleBodies.length, greaterThan(before));
+    expect(find.text('Stop 1'), findsOneWidget);
+    final names = tester.widgetList<Text>(find.descendant(of: find.byKey(const Key('stops-list')), matching: find.byType(Text))).map((t) => t.data).toList();
+    expect(names.indexOf('Gym'), greaterThan(names.indexOf('Work')));
+    expect(names.indexOf('Destination'), greaterThan(names.indexOf('Stop 1')));
+
     await tester.tap(find.byKey(const Key('remove-stop-0')));
     await tester.pumpAndSettle();
     expect(find.text('Stop 1'), findsNothing);
+
+    // The cross on the destination clears it, so another can be searched.
+    await tester.tap(find.byKey(const Key('clear-destination')));
+    await tester.pumpAndSettle();
+    expect(find.text('Destination'), findsNothing);
+    expect(find.text('Where to?'), findsOneWidget);
   });
 
   testWidgets('saved places sit under the destination in a side-scrolling row; the pencil opens Edit place', (tester) async {

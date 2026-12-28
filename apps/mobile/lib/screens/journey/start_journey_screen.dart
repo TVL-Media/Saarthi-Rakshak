@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -312,10 +313,37 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     unawaited(_loadRoute());
   }
 
+  /// Moves a stop, or the destination, in the list of stops and destination. The last one in the
+  /// list is the destination, so a stop dragged to the bottom becomes the destination.
   void _moveStop(int from, int to) {
     if (from == to) return;
-    setState(() => _stops.insert(to, _stops.removeAt(from)));
+    final all = [..._stops, if (_destination != null) _destination!];
+    all.insert(to, all.removeAt(from));
+    setState(() {
+      if (_destination != null) {
+        _destination = all.removeLast();
+        _search.text = _destination!.label;
+      }
+      _stops
+        ..clear()
+        ..addAll(all);
+      _arriveByPicked = false;
+    });
     unawaited(_loadRoute());
+  }
+
+  /// The cross on the destination: nothing is chosen any more, so a new one can be searched.
+  void _clearDestination() {
+    _routeRequest++;
+    setState(() {
+      _destination = null;
+      _search.clear();
+      _results = const [];
+      _route = null;
+      _routes.clear();
+      _arriveBy = null;
+      _arriveByPicked = false;
+    });
   }
 
   Future<void> _loadLastMode() async {
@@ -421,7 +449,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const IconTile(Icons.location_on_outlined, size: 50),
+                  const _PointTile(child: BlinkingDot()),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -450,7 +478,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
               ),
             ),
             const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
-            if (_stops.isNotEmpty)
+            if (_stops.isNotEmpty || _destination != null)
               ReorderableListView(
                 key: const Key('stops-list'),
                 shrinkWrap: true,
@@ -459,25 +487,29 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                 onReorderItem: _moveStop,
                 proxyDecorator: (child, i, a) => Material(color: Colors.white, elevation: 4, child: child),
                 children: [
-                  for (final (i, stop) in _stops.indexed)
+                  // Stops A, B, C… and, last, the destination. Any of them can be dragged to any place:
+                  // the one at the bottom is the destination.
+                  for (final (i, stop) in [..._stops, if (_destination != null) _destination!].indexed)
                     Container(
                       key: ValueKey('stop-$i-${stop.lat}-${stop.lng}'),
                       color: Colors.white,
                       padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
                       child: Row(children: [
-                        IconTile(Icons.more_vert, size: 50, color: AppColors.muted, background: AppColors.cream),
+                        i < _stops.length
+                            ? _PointTile(child: Text(String.fromCharCode(65 + i), style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w700, fontSize: 17)))
+                            : const _PointTile(child: Icon(Icons.location_on, color: AppColors.red, size: 26)),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('Stop ${i + 1}', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                            Text(i < _stops.length ? 'Stop ${i + 1}' : 'Destination', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
                             Text(stop.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5)),
                           ]),
                         ),
                         IconButton(
-                          key: Key('remove-stop-$i'),
+                          key: Key(i < _stops.length ? 'remove-stop-$i' : 'clear-destination'),
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.close, size: 20, color: AppColors.muted),
-                          onPressed: () => _removeStop(i),
+                          onPressed: () => i < _stops.length ? _removeStop(i) : _clearDestination(),
                         ),
                         ReorderableDragStartListener(
                           index: i,
@@ -487,35 +519,35 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                     ),
                 ],
               ),
-            if (_stops.isNotEmpty) const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-              child: Row(children: [
-                const IconTile(Icons.flag_outlined, size: 50),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    onChanged: _onSearch,
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                    decoration: InputDecoration(
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                      hintText: _maps.canSearch ? 'Where to?' : 'Pick a saved place below',
-                      hintStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: Color(0xFF6B7788)),
-                      enabled: _maps.canSearch,
-                      suffixIcon: _searching
-                          ? const Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.chevron_right, color: Color(0xFF8793A5), size: 26),
+            if (_destination == null) ...[
+              if (_stops.isNotEmpty) const Divider(height: 1, indent: 80, endIndent: 16, color: AppColors.line),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                child: Row(children: [
+                  const _PointTile(child: Icon(Icons.location_on, color: AppColors.red, size: 26)),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: TextField(
+                      controller: _search,
+                      onChanged: _onSearch,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                      decoration: InputDecoration(
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                        hintText: _maps.canSearch ? 'Where to?' : 'Pick a saved place below',
+                        hintStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: Color(0xFF6B7788)),
+                        enabled: _maps.canSearch,
+                        suffixIcon: _searching ? const Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2)) : null,
+                      ),
                     ),
                   ),
-                ),
-              ]),
-            ),
+                ]),
+              ),
+            ],
             if (_saved.isNotEmpty || _maps.canSearch) ...[
               const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
               SizedBox(
@@ -901,6 +933,73 @@ class _StopSheetState extends State<_StopSheet> {
                     ),
                 ],
               ]),
+            ),
+          ]),
+        ),
+      );
+}
+
+
+/// The round tile at the left of a point on the route (current location, stops A B C, destination).
+class _PointTile extends StatelessWidget {
+  const _PointTile({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 50,
+        height: 50,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: AppColors.redSoft, borderRadius: BorderRadius.circular(16)),
+        child: child,
+      );
+}
+
+/// "You are here": a blue dot with a soft ring that blinks (as in Google Maps). It stands still
+/// under `flutter test`, so tests that wait for animations to end do not wait forever.
+class BlinkingDot extends StatefulWidget {
+  const BlinkingDot({super.key});
+
+  @override
+  State<BlinkingDot> createState() => _BlinkingDotState();
+}
+
+class _BlinkingDotState extends State<BlinkingDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void initState() {
+    super.initState();
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) _c.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) => SizedBox(
+          width: 30,
+          height: 30,
+          child: Stack(alignment: Alignment.center, children: [
+            Container(
+              width: 16 + 14 * _c.value,
+              height: 16 + 14 * _c.value,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF1A73E8).withValues(alpha: 0.28 * (1 - _c.value))),
+            ),
+            Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF1A73E8),
+                border: Border.all(color: Colors.white, width: 2.5),
+                boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 3)],
+              ),
             ),
           ]),
         ),
