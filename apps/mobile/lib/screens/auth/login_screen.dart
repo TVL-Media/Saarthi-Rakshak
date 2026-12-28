@@ -33,6 +33,8 @@ bool get _testLogin => AppConfig.devLogin;
 class _LoginScreenState extends State<LoginScreen> {
   late bool _signUp = widget.signUp;
   final _name = TextEditingController();
+  final _nameFocus = FocusNode();
+  final _phoneFocus = FocusNode();
   bool _agreed = false;
   final _phone = TextEditingController();
   final _code = TextEditingController();
@@ -46,10 +48,24 @@ class _LoginScreenState extends State<LoginScreen> {
   late final _privacy = TapGestureRecognizer()..onTap = () => LegalScreen.open(context, LegalPage.privacy);
 
   @override
+  void initState() {
+    super.initState();
+    _name.addListener(_changed);
+    _phone.addListener(_changed);
+  }
+
+  /// Redraws the keyboard's action key (Next, then Done once everything is filled).
+  void _changed() => setState(() {});
+
+  @override
   void dispose() {
     _timer?.cancel();
     _terms.dispose();
     _privacy.dispose();
+    _name.removeListener(_changed);
+    _phone.removeListener(_changed);
+    _nameFocus.dispose();
+    _phoneFocus.dispose();
     _name.dispose();
     _phone.dispose();
     _code.dispose();
@@ -227,7 +243,11 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _numberPage(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     // With the keyboard open the photo shrinks so the phone field and Send code stay visible.
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // The Scaffold hides the keyboard from MediaQuery below it, so ask the window itself.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0 || View.of(context).viewInsets.bottom > 0;
+    final nameOk = !_signUp || checkProfileName(_name.text) == null;
+    final phoneOk = normaliseIndianMobile(_phone.text) != null;
+    final allFilled = nameOk && phoneOk;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AnimatedContainer(
         duration: const Duration(milliseconds: 180),
@@ -286,6 +306,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextField(
                       key: const Key('name'),
                       controller: _name,
+                      focusNode: _nameFocus,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => _phoneFocus.requestFocus(),
                       textCapitalization: TextCapitalization.words,
                       autofillHints: const [AutofillHints.name],
                       decoration: const InputDecoration(hintText: 'Enter your full name'),
@@ -303,6 +326,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: TextField(
                           key: const Key('phone'),
                           controller: _phone,
+                          focusNode: _phoneFocus,
+                          // Next until the name and the number are both filled, then Done.
+                          textInputAction: allFilled ? TextInputAction.done : TextInputAction.next,
                           keyboardType: TextInputType.phone,
                           autofillHints: const [AutofillHints.telephoneNumber],
                           inputFormatters: [IndianMobileFormatter()],
@@ -315,7 +341,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             focusedBorder: InputBorder.none,
                             contentPadding: EdgeInsets.symmetric(horizontal: 14),
                           ),
-                          onSubmitted: (_) => _send(),
+                          onSubmitted: (_) => allFilled ? _send() : (nameOk ? _send() : _nameFocus.requestFocus()),
                         ),
                       ),
                     ]),
