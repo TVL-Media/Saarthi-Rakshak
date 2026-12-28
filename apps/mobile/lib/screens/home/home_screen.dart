@@ -349,16 +349,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       onTap: () => _open(HistoryDetailScreen(item: HistoryItem.ofSos(state.openSos!))),
                     ),
                   ),
-                if (engine.journeyId != null && engine.sosId == null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: _Banner(
-                      color: AppColors.green,
-                      icon: Icons.navigation,
-                      text: 'Journey on. Tap to open.',
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JourneyOnScreen(journeyId: engine.journeyId!))),
-                    ),
-                  ),
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: GuardianRequests()),
                 SizedBox(
                   height: 210,

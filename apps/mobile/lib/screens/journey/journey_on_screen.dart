@@ -115,29 +115,46 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Stack(children: [
               Positioned.fill(child: _mapOrFallback(j, engine.lastLat, engine.lastLng)),
+              // Back: leaves this screen. The journey keeps running; a small bar on the main
+              // screens opens it again.
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 10,
+                right: 16,
+                child: Material(
+                  color: Colors.white,
+                  shape: const CircleBorder(),
+                  elevation: 2,
+                  child: InkWell(
+                    key: const Key('journey-back'),
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.maybePop(context),
+                    child: const SizedBox(width: 40, height: 40, child: Icon(Icons.arrow_back, size: 22, color: AppColors.ink)),
+                  ),
+                ),
+              ),
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
                   decoration: const BoxDecoration(
                     color: AppColors.cream,
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                   ),
                   child: SafeArea(
                     top: false,
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Row(children: [
                         const Expanded(
-                          child: Text('Journey in progress', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+                          child: Text('Journey in progress', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
                         ),
                         StatusPill(statusText, color: statusColor),
                       ]),
                       const SizedBox(height: 10),
                       Text('To ${j.destination.label}. $following',
-                          style: const TextStyle(fontSize: 17, color: AppColors.muted, height: 1.3)),
-                      const SizedBox(height: 14),
+                          style: const TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.3)),
+                      const SizedBox(height: 12),
                       AppCard(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
                         child: IntrinsicHeight(
                           child: Row(children: [
                             _Fact(value: _left(left), title: 'Left'),
@@ -152,9 +169,9 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
                         const Padding(
                           padding: EdgeInsets.only(top: 10),
                           child: Text('No internet. Your location is saved and sent when you are back online.',
-                              style: TextStyle(color: AppColors.amber, fontWeight: FontWeight.w700)),
+                              style: TextStyle(color: AppColors.amber, fontWeight: FontWeight.w600, fontSize: 13.5)),
                         ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       Row(children: [
                         Expanded(
                           child: BusyButton(label: 'I reached safely', color: AppColors.green, onPressed: () => _end(arrived: true)),
@@ -163,17 +180,17 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
                         Expanded(
                           child: Material(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(16),
                             child: InkWell(
                               key: const Key('end-journey'),
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(16),
                               onTap: () => _end(arrived: false),
                               child: const SizedBox(
-                                height: 54,
+                                height: 50,
                                 child: Center(
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
-                                    child: Text('End journey', maxLines: 1, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                                    child: Text('End journey', maxLines: 1, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
                                   ),
                                 ),
                               ),
@@ -187,7 +204,9 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
                         onPressed: () => openSos(context, trigger: 'button', journeyId: j.id),
                         child: const Text('SOS'),
                       ),
-                      TextButton(onPressed: () => state.engine.previewCheckin(), child: const Text('Preview check-in')),
+                      // For test builds only: a real check-in comes from the safety engine.
+                      if (AppConfig.devLogin)
+                        TextButton(onPressed: () => state.engine.previewCheckin(), child: const Text('Preview check-in')),
                     ]),
                   ),
                 ),
@@ -209,7 +228,7 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
       return Container(
         color: const Color(0xFF1E232B),
         alignment: Alignment.topCenter,
-        padding: const EdgeInsets.fromLTRB(32, 120, 32, 32),
+        padding: const EdgeInsets.fromLTRB(32, 130, 32, 32),
         child: Text(
           lat == null ? 'Waiting for your location…' : 'You: ${lat.toStringAsFixed(5)}, ${lng!.toStringAsFixed(5)}\n(map not available in this build)',
           textAlign: TextAlign.center,
@@ -247,10 +266,10 @@ class _Fact extends StatelessWidget {
             // One line each: a long value ("About 8:00 pm") shrinks to fit its box.
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(value, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20)),
+              child: Text(value, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
             ),
-            const SizedBox(height: 4),
-            Text(title, maxLines: 1, style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+            const SizedBox(height: 3),
+            Text(title, maxLines: 1, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
           ]),
         ),
       );

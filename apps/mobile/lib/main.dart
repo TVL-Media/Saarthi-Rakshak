@@ -19,6 +19,7 @@ import 'screens/setup/safety_setup_screen.dart';
 import 'screens/vault/share_import_screen.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
+import 'widgets/phone_text.dart';
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -81,9 +82,11 @@ class SarthiApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         navigatorKey: navigatorKey,
-        // Big system font sizes must not break the layout: text may grow a little, not a lot.
+        // Text sized for a phone (see PhoneTextScaler). Big system font sizes must not break the
+        // layout: text may grow a little, not a lot.
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.9, maxScaleFactor: 1.0)),
+          data: MediaQuery.of(context).copyWith(
+              textScaler: PhoneTextScaler(MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.9, maxScaleFactor: 1.0).scale(1.0))),
           child: child!,
         ),
         home: const _Root(),

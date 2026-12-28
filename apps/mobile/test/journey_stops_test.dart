@@ -8,11 +8,14 @@ import 'package:http/testing.dart';
 import 'package:sarthi_rakshak/api/api_client.dart';
 import 'package:sarthi_rakshak/api/maps_service.dart';
 import 'package:sarthi_rakshak/api/models.dart';
+import 'package:sarthi_rakshak/engine/engine.dart';
 import 'package:sarthi_rakshak/screens/help/guides.dart';
 import 'package:sarthi_rakshak/screens/journey/start_journey_screen.dart';
 import 'package:sarthi_rakshak/screens/settings/place_kinds.dart';
 import 'package:sarthi_rakshak/state/app_state.dart';
 import 'package:sarthi_rakshak/theme.dart';
+import 'package:sarthi_rakshak/widgets/journey_bar.dart';
+import 'package:sarthi_rakshak/widgets/phone_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client_test.dart' as fixtures;
@@ -98,22 +101,22 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('mode-name'))).data, 'Walk');
     expect(find.text('1h'), findsOneWidget); // walking
     expect(find.text('45 min'), findsOneWidget); // bus / metro
-    expect(find.text('20 min'), findsNWidgets(3)); // cab, auto and own vehicle go by road
+    expect(find.text('20 min'), findsNWidgets(2)); // car and bike
 
     await tester.tap(find.byKey(const Key('mode-cab')));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('mode-name'))).data, 'Cab');
+    expect(tester.widget<Text>(find.byKey(const Key('mode-name'))).data, 'Car');
     // Tapping the chosen one again keeps it chosen.
     await tester.tap(find.byKey(const Key('mode-cab')));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('mode-name'))).data, 'Cab');
+    expect(tester.widget<Text>(find.byKey(const Key('mode-name'))).data, 'Car');
     expect((await SharedPreferences.getInstance()).getString('last_travel_mode'), 'cab');
 
     // Opened again: the last one used is selected.
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(host(StartJourneyScreen(maps: makeMaps())));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('mode-name'))).data, 'Cab');
+    expect(tester.widget<Text>(find.byKey(const Key('mode-name'))).data, 'Car');
   });
 
   testWidgets('a stop can be added, goes into the route, and can be removed', (tester) async {
@@ -165,6 +168,26 @@ void main() {
     expect(kindOfPlace(home, const {}).key, 'home');
     expect(kindOfPlace(gym, const {}).key, 'other');
     expect(kindOfPlace(gym, const {'p1': 'starred'}).key, 'starred');
+  });
+
+  test('text sizes: big ones come down a little, small ones stay, the phone setting still counts', () {
+    const scaler = PhoneTextScaler(1.0);
+    expect(scaler.scale(11), 11);
+    expect(scaler.scale(12), 12);
+    expect(scaler.scale(16), 15);
+    expect(scaler.scale(24), 21);
+    expect(const PhoneTextScaler(0.9).scale(16), closeTo(13.5, 0.001));
+  });
+
+  testWidgets('the small journey bar shows only while a journey is on', (tester) async {
+    final state = makeState();
+    await tester.pumpWidget(AppScope(state: state, child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: JourneyMiniBar()))));
+    expect(find.byKey(const Key('journey-bar')), findsNothing);
+    state.engineState = EngineState({'mode': 'journey', 'journeyId': 'j1'});
+    state.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const Key('journey-bar')), findsOneWidget);
+    expect(find.text('Journey on'), findsOneWidget);
   });
 
   testWidgets('each guide opens its own page', (tester) async {

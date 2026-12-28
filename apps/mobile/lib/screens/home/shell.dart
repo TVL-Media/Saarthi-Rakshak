@@ -12,6 +12,7 @@ import '../sos/sos_countdown_screen.dart';
 import '../journey/start_journey_screen.dart';
 import 'home_screen.dart';
 import 'profile_tab.dart';
+import '../../widgets/journey_bar.dart';
 
 /// Tabs: Home · History · SOS (hold) · Guardians · Settings (design: bottom bar with the red SOS).
 class Shell extends StatefulWidget {
@@ -64,7 +65,10 @@ class _ShellState extends State<Shell> {
 
   Widget _scaffold(List<Widget> pages) {
     return Scaffold(
-      body: IndexedStack(index: _tab, children: pages),
+      body: Stack(children: [
+        Positioned.fill(child: IndexedStack(index: _tab, children: pages)),
+        const Positioned(left: 0, right: 0, bottom: 0, child: JourneyMiniBar()),
+      ]),
       // Fixed height: the bar never grows over the page. The red SOS rises above the white bar
       // inside this area, so all of it can be pressed.
       bottomNavigationBar: SizedBox(

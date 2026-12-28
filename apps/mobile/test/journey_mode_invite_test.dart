@@ -24,11 +24,13 @@ void main() {
     test('walk and bus / metro have their own Google mode; the rest go by road', () {
       expect(googleTravelMode('walk'), 'WALK');
       expect(googleTravelMode('bus'), 'TRANSIT');
-      for (final m in ['cab', 'auto', 'own_vehicle', null]) {
+      expect(googleTravelMode('own_vehicle'), 'TWO_WHEELER');
+      for (final m in ['cab', 'auto', null]) {
         expect(googleTravelMode(m), 'DRIVE');
       }
       expect(travelModeWords('WALK'), 'walking');
-      expect(travelModeWords('TRANSIT'), 'by bus / metro');
+      expect(travelModeWords('TRANSIT'), 'by public transport');
+      expect(travelModeWords('TWO_WHEELER'), 'by bike');
       expect(travelModeWords('DRIVE'), 'by road');
     });
 

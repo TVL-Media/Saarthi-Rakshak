@@ -222,18 +222,20 @@ class MapsService {
   }
 }
 
-/// Google's travel mode for the app's "Travelling by" choice (null = not chosen): walking and
-/// bus / metro have their own routes; cab, auto and own vehicle go by road.
+/// Google's travel mode for the app's "Travelling by" choice (null = not chosen): walking, public
+/// transport and bike have their own routes; a car goes by road.
 String googleTravelMode(String? appMode) => switch (appMode) {
       'walk' => 'WALK',
       'bus' => 'TRANSIT',
+      'own_vehicle' => 'TWO_WHEELER',
       _ => 'DRIVE',
     };
 
 /// Words after the distance, e.g. "About 25 min · 1.8 km walking".
 String travelModeWords(String googleMode) => switch (googleMode) {
       'WALK' => 'walking',
-      'TRANSIT' => 'by bus / metro',
+      'TRANSIT' => 'by public transport',
+      'TWO_WHEELER' => 'by bike',
       _ => 'by road',
     };
 

@@ -84,10 +84,9 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
 
   static const _modes = {
     'walk': ('Walk', Icons.directions_walk),
-    'cab': ('Cab', Icons.local_taxi_outlined),
-    'auto': ('Auto', Icons.electric_rickshaw_outlined),
-    'bus': ('Bus / Metro', Icons.directions_bus_outlined),
-    'own_vehicle': ('Own vehicle', Icons.two_wheeler_outlined),
+    'cab': ('Car', Icons.directions_car_outlined),
+    'bus': ('Public transport', Icons.directions_transit_outlined),
+    'own_vehicle': ('Bike', Icons.two_wheeler),
   };
 
   @override
@@ -224,41 +223,39 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
     });
     Future<RouteResult?> find(String mode) =>
         _maps.route(_here!.latitude, _here!.longitude, place, mode: mode, via: List.of(_stops)).catchError((_) => null);
-    final found = await Future.wait([find('WALK'), find('DRIVE'), find('TRANSIT')]);
+    final found = await Future.wait([find('WALK'), find('DRIVE'), find('TRANSIT'), find('TWO_WHEELER')]);
     if (!mounted || request != _routeRequest) return;
     setState(() {
       _routes
         ..['WALK'] = found[0]
         ..['DRIVE'] = found[1]
-        ..['TRANSIT'] = found[2];
+        ..['TRANSIT'] = found[2]
+        ..['TWO_WHEELER'] = found[3];
       _applyMode();
     });
   }
 
-  /// Takes the route of the chosen travel mode out of [_routes]. Bus / metro falls back to the road
-  /// route when Google has no transit route.
+  /// Takes the route of the chosen travel mode out of [_routes]. Public transport and bike fall back
+  /// to the road route when Google has no route for them.
   void _applyMode() {
     var mode = googleTravelMode(_mode);
     var route = _routes[mode];
-    if (route == null && mode == 'TRANSIT') {
+    if (route == null && (mode == 'TRANSIT' || mode == 'TWO_WHEELER')) {
       mode = 'DRIVE';
       route = _routes[mode];
     }
     _route = route;
     _routeMode = mode;
-    if (route != null && !_arriveByPicked) {
-      _arriveBy = DateTime.now().add(route.duration + const Duration(minutes: 10));
+    if (!_arriveByPicked) {
+      final d = route?.duration ?? _guess(_mode);
+      if (d != null) _arriveBy = DateTime.now().add(d + const Duration(minutes: 10));
     }
   }
 
-  /// The time shown under a travel icon: Google's time when there is a route, else a rough guess from
-  /// the distance (marked with "~"). Null until a destination is chosen.
-  String? _etaText(String appMode) {
+  /// A rough travel time from the straight-line distance (plus 30% for roads) at an everyday speed.
+  /// Null until a destination and the current location are known.
+  Duration? _guess(String appMode) {
     if (_destination == null || _here == null) return null;
-    final route = _routes[googleTravelMode(appMode)];
-    if (route != null) return _shortDuration(route.duration);
-    if (_routes.isEmpty) return '…';
-    // A rough guess: the straight line plus 30% for roads, at an everyday speed.
     var metres = 0.0;
     var lat = _here!.latitude, lng = _here!.longitude;
     for (final p in [..._stops, _destination!]) {
@@ -266,8 +263,21 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
       lat = p.lat;
       lng = p.lng;
     }
-    final kmh = switch (appMode) { 'walk' => 5.0, 'bus' => 18.0, 'auto' => 20.0, _ => 24.0 };
-    return '~${_shortDuration(Duration(minutes: (metres / 1000 / kmh * 60).round()))}';
+    final kmh = switch (appMode) { 'walk' => 5.0, 'bus' => 18.0, _ => 24.0 };
+    return Duration(minutes: (metres / 1000 / kmh * 60).round());
+  }
+
+  /// The time shown under a travel icon: Google's time when there is a route, else a rough guess
+  /// marked with "~". Null until a destination is chosen.
+  String? _etaText(String appMode) {
+    if (_destination == null || _here == null) return null;
+    final route = _routes[googleTravelMode(appMode)];
+    if (route != null) return _shortDuration(route.duration);
+    if (_routes.isEmpty) return '…';
+    // A bike with no bike route of its own takes about the road time.
+    if (appMode == 'own_vehicle' && _routes['DRIVE'] != null) return '~${_shortDuration(_routes['DRIVE']!.duration)}';
+    final g = _guess(appMode);
+    return g == null ? null : '~${_shortDuration(g)}';
   }
 
   Future<void> _addStop() async {
@@ -295,7 +305,6 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
   }
 
   void _moveStop(int from, int to) {
-    if (to > from) to -= 1;
     if (from == to) return;
     setState(() => _stops.insert(to, _stops.removeAt(from)));
     unawaited(_loadRoute());
@@ -439,7 +448,7 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 buildDefaultDragHandles: false,
-                onReorder: _moveStop,
+                onReorderItem: _moveStop,
                 proxyDecorator: (child, i, a) => Material(color: Colors.white, elevation: 4, child: child),
                 children: [
                   for (final (i, stop) in _stops.indexed)
@@ -599,7 +608,9 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
                         _route != null
                             ? 'About ${_route!.duration.inMinutes} min · ${(_route!.distanceM / 1000).toStringAsFixed(1)} km '
                                 '${travelModeWords(_routeMode)}'
-                            : 'We check on you after this time',
+                            : _guess(_mode) != null
+                                ? 'About ${_guess(_mode)!.inMinutes} min (estimate)'
+                                : 'We check on you after this time',
                         key: const Key('route-estimate'),
                         style: const TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.3),
                       ),
@@ -658,14 +669,14 @@ class _StartJourneyScreenState extends State<StartJourneyScreen> {
         const SizedBox(height: 12),
         Material(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.line, width: 0.8)),
           child: InkWell(
             key: const Key('my-journeys'),
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(16),
             onTap: widget.onMyJourneys ?? () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoryScreen())),
             child: const SizedBox(
-              height: 62,
-              child: Center(child: Text('My journeys', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+              height: 48,
+              child: Center(child: Text('My journeys', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
             ),
           ),
         ),
