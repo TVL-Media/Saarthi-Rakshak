@@ -491,40 +491,41 @@ class _HomeScreenState extends State<HomeScreen> {
                               _load();
                             },
                       child: Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(14),
                         child: Row(children: [
                           SizedBox(
-                            width: 56,
-                            height: 56,
+                            width: 48,
+                            height: 48,
                             child: Stack(alignment: Alignment.center, children: [
                               CircularProgressIndicator(
                                 value: done / checks.length,
-                                strokeWidth: 5,
+                                strokeWidth: 4.5,
                                 color: protected ? AppColors.green : const Color(0xFFB86E00),
                                 backgroundColor: Colors.white.withValues(alpha: 0.7),
                               ),
-                              Text('$done/${checks.length}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                              Text('$done/${checks.length}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                             ]),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text(protected ? 'You are protected' : 'Your SOS isn’t fully ready',
-                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: 1.2)),
-                              const SizedBox(height: 3),
+                                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, height: 1.2)),
+                              const SizedBox(height: 2),
                               Text(
                                 protected
                                     ? '$accepted ${accepted == 1 ? 'guardian' : 'guardians'} will get your SOS'
                                     : (accepted == 0 ? 'No guardian has accepted yet.' : !_smsOk ? 'SMS backup is off. Android may close the app.' : 'Tap to see what is missing.'),
-                                style: const TextStyle(fontSize: 13, color: AppColors.muted, height: 1.3),
+                                style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.3),
                               ),
                             ]),
                           ),
                           if (!protected)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                              decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(14)),
-                              child: const Text('Fix', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                              margin: const EdgeInsets.only(left: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(12)),
+                              child: const Text('Fix', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5)),
                             ),
                         ]),
                       ),
@@ -757,7 +758,7 @@ class _PhotoTile extends StatelessWidget {
           Image.asset(photo, fit: BoxFit.cover),
           const DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.35, 1], colors: [Color(0x00000000), Color(0xCC000000)]),
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.5, 1], colors: [Color(0x00000000), Color(0xB3000000)]),
             ),
           ),
           Positioned(
@@ -795,7 +796,7 @@ class _GuideCard extends StatelessWidget {
               Image.asset(photo, fit: BoxFit.cover),
               const DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.25, 1], colors: [Color(0x00000000), Color(0xD9000000)]),
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.45, 1], colors: [Color(0x00000000), Color(0xC0000000)]),
                 ),
               ),
               Positioned(
@@ -848,10 +849,10 @@ class _HeroCard extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(26),
           child: Stack(fit: StackFit.expand, children: [
-            Image.asset(data.photo, fit: BoxFit.cover, alignment: const Alignment(0, -0.3)),
+            Image.asset(data.photo, fit: BoxFit.cover, alignment: const Alignment(0, -0.6)),
             const DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.1, 1], colors: [Color(0x33000000), Color(0xE6000000)]),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.45, 1], colors: [Color(0x00000000), Color(0xCC000000)]),
               ),
             ),
             Padding(

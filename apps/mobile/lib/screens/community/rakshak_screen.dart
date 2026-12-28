@@ -487,7 +487,7 @@ class _RakshakFormScreenState extends State<RakshakFormScreen> {
   }
 
   Widget _step1() => ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
-        const Text('Step 1 of 2', style: TextStyle(fontSize: 17, color: AppColors.muted)),
+        const Text('Step 1 of 2', style: TextStyle(fontSize: 14, color: AppColors.muted)),
         const FormLabel('Full name'),
         TextField(controller: _name, maxLength: 80, decoration: const InputDecoration(hintText: 'As on your ID', counterText: '')),
         const FormLabel('Date of birth'),
@@ -541,7 +541,7 @@ class _RakshakFormScreenState extends State<RakshakFormScreen> {
       ]);
 
   Widget _step2() => ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
-        const Text('Step 2 of 2', style: TextStyle(fontSize: 17, color: AppColors.muted)),
+        const Text('Step 2 of 2', style: TextStyle(fontSize: 14, color: AppColors.muted)),
         const FormLabel('ID type'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in idTypes.entries) PillChoice(label: e.value, selected: _idType == e.key, onSelected: (_) => setState(() => _idType = e.key)),

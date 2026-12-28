@@ -84,7 +84,9 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
     return Scaffold(
       appBar: showBar
           ? AppBar(
-              title: widget.setupStep ? const Text('Step 1 of 2') : null,
+              title: widget.setupStep ? const Text('Step 1 of 2', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.muted)) : null,
+              titleSpacing: widget.setupStep ? 20 : null,
+              centerTitle: false,
               automaticallyImplyLeading: !widget.setupStep,
             )
           : null,
