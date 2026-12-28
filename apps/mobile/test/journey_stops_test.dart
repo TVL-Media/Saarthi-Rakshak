@@ -179,15 +179,28 @@ void main() {
     expect(const PhoneTextScaler(0.9).scale(16), closeTo(13.5, 0.001));
   });
 
-  testWidgets('the small journey bar shows only while a journey is on', (tester) async {
+  testWidgets('the top bar shows only while a journey or an SOS runs, and moves the page down', (tester) async {
     final state = makeState();
-    await tester.pumpWidget(AppScope(state: state, child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: JourneyMiniBar()))));
+    state.stage = Stage.home;
+    await tester.pumpWidget(AppScope(
+        state: state,
+        child: MaterialApp(theme: buildTheme(), builder: (c, child) => ActivityBar(child: child!), home: const Scaffold(body: Text('page')))));
     expect(find.byKey(const Key('journey-bar')), findsNothing);
+    expect(find.byKey(const Key('sos-bar')), findsNothing);
+    final top = tester.getTopLeft(find.text('page')).dy;
     state.engineState = EngineState({'mode': 'journey', 'journeyId': 'j1'});
     state.notifyListeners();
     await tester.pump();
     expect(find.byKey(const Key('journey-bar')), findsOneWidget);
     expect(find.text('Journey on'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('page')).dy, greaterThan(top));
+    // An SOS takes over the bar.
+    state.engineState = EngineState({'mode': 'sos', 'sosId': 's1', 'journeyId': 'j1'});
+    state.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const Key('sos-bar')), findsOneWidget);
+    expect(find.text('SOS is live'), findsOneWidget);
+    expect(find.byKey(const Key('journey-bar')), findsNothing);
   });
 
   testWidgets('each guide opens its own page', (tester) async {

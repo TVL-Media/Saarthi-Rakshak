@@ -10,6 +10,7 @@ import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../phase4/services_screens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/journey_bar.dart' show countScreen, sosScreensOpen;
 import 'recordings_screen.dart';
 import 'sos_photos.dart';
 
@@ -33,6 +34,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    countScreen(sosScreensOpen, 1);
     _load();
     _poll = Timer.periodic(const Duration(seconds: 8), (_) => _load());
     // Every second: the recorded time counts up while recording.
@@ -42,6 +44,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    countScreen(sosScreensOpen, -1);
     _poll?.cancel();
     _tick?.cancel();
     super.dispose();
@@ -125,8 +128,22 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
           decoration: const BoxDecoration(color: AppColors.red, borderRadius: BorderRadius.vertical(bottom: Radius.circular(28))),
           padding: EdgeInsets.fromLTRB(22, MediaQuery.paddingOf(context).top + 16, 22, 18),
           child: Row(children: [
-            Container(width: 12, height: 12, decoration: const BoxDecoration(color: Color(0xFFFFB3BC), shape: BoxShape.circle)),
-            const SizedBox(width: 12),
+            // Back: the SOS goes on; a bar at the top of the app opens it again.
+            Tooltip(
+              message: 'Back',
+              child: InkWell(
+                key: const Key('sos-back'),
+                customBorder: const CircleBorder(),
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  margin: const EdgeInsets.only(right: 12),
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: const Icon(Icons.arrow_back, color: AppColors.red, size: 21),
+                ),
+              ),
+            ),
             const Expanded(child: Text('SOS is live', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -0.3))),
             Text('$mm:$ss', style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
           ]),

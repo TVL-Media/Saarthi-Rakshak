@@ -12,7 +12,7 @@ import '../sos/sos_countdown_screen.dart';
 import '../journey/start_journey_screen.dart';
 import 'home_screen.dart';
 import 'profile_tab.dart';
-import '../../widgets/journey_bar.dart';
+import '../../widgets/journey_bar.dart' show sosScreensOpen;
 
 /// Tabs: Home · History · SOS (hold) · Guardians · Settings (design: bottom bar with the red SOS).
 class Shell extends StatefulWidget {
@@ -65,10 +65,7 @@ class _ShellState extends State<Shell> {
 
   Widget _scaffold(List<Widget> pages) {
     return Scaffold(
-      body: Stack(children: [
-        Positioned.fill(child: IndexedStack(index: _tab, children: pages)),
-        const Positioned(left: 0, right: 0, bottom: 0, child: JourneyMiniBar()),
-      ]),
+      body: IndexedStack(index: _tab, children: pages),
       // Fixed height: the bar never grows over the page. The red SOS rises above the white bar
       // inside this area, so all of it can be pressed.
       bottomNavigationBar: SizedBox(
@@ -246,6 +243,8 @@ void openSos(BuildContext context,
     {required String trigger, String? journeyId, bool? quiet, int? seconds, String? heightM}) {
   final state = AppScope.read(context);
   final running = state.engineState.sosId;
+  // Already on screen (for example the notification was tapped again): never a second copy.
+  if (running != null && sosScreensOpen.value > 0) return;
   unawaited(Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
     fullscreenDialog: true,
     builder: (_) => running != null

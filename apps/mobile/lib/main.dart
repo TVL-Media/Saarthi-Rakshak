@@ -19,6 +19,7 @@ import 'screens/setup/safety_setup_screen.dart';
 import 'screens/vault/share_import_screen.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
+import 'widgets/journey_bar.dart';
 import 'widgets/phone_text.dart';
 
 Future<void> main() async {
@@ -87,7 +88,8 @@ class SarthiApp extends StatelessWidget {
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
               textScaler: PhoneTextScaler(MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.9, maxScaleFactor: 1.0).scale(1.0))),
-          child: child!,
+          // The SOS / journey bar at the top of every page while one is running.
+          child: ActivityBar(child: child!),
         ),
         home: const _Root(),
       ),

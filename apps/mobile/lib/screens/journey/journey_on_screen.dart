@@ -15,6 +15,7 @@ import '../../widgets/format.dart';
 import '../home/shell.dart';
 import 'journey_complete_screen.dart';
 import 'travel_left.dart';
+import '../../widgets/journey_bar.dart' show countScreen, journeyScreensOpen;
 
 /// Journey on (design frame 10, without the "Safety score": Phase 1 has no score).
 class JourneyOnScreen extends StatefulWidget {
@@ -34,12 +35,14 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
   @override
   void initState() {
     super.initState();
+    countScreen(journeyScreensOpen, 1);
     _load();
     _tick = Timer.periodic(const Duration(seconds: 20), (_) => setState(() {}));
   }
 
   @override
   void dispose() {
+    countScreen(journeyScreensOpen, -1);
     _tick?.cancel();
     _map?.dispose();
     super.dispose();

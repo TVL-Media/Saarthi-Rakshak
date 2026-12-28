@@ -147,6 +147,12 @@ class SafetyService : Service() {
         return START_STICKY
     }
 
+    /** The app was swiped away from recents: the SOS / journey goes on, so its notification must stay. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (store.sos != null || store.journey != null) goForeground()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         running = false
         handler.removeCallbacksAndMessages(null)
@@ -1078,7 +1084,7 @@ class SafetyService : Service() {
     /** Answers true when the service may use the microphone now. */
     private fun goForeground(withMic: Boolean = false): Boolean {
         val journeyButton = store.journey != null && store.sos == null && store.triggers.optBoolean("journeySosButton", true)
-        val n = Alerts.service(this, notificationText(), journeySosButton = journeyButton)
+        val n = Alerts.service(this, notificationText(), journeySosButton = journeyButton, sosOpen = store.sos != null, keep = store.sos != null || store.journey != null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val locationAllowed = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED

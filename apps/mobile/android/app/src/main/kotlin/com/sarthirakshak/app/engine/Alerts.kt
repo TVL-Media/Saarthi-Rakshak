@@ -76,13 +76,28 @@ object Alerts {
         return activityIntent(context, requestCode, intent)
     }
 
-    fun service(context: Context, text: String, journeySosButton: Boolean = false): Notification {
+    /**
+     * The always-on notification. While an SOS or a journey runs ([keep]), a tap opens the app on it
+     * (SOS: its live screen) and swiping the notification away puts it straight back, because Android
+     * 14+ lets users dismiss even an ongoing foreground-service notification.
+     */
+    fun service(context: Context, text: String, journeySosButton: Boolean = false, sosOpen: Boolean = false, keep: Boolean = false): Notification {
+        val open = if (sosOpen) openApp(context, "sos", mapOf(MainActivity.EXTRA_TRIGGER to "notification"), requestCode = 12) else openApp(context)
         val b = builder(context, CH_PROTECTION)
             .setSmallIcon(R.drawable.ic_sos)
-            .setContentTitle("Sarthi Rakshak")
+            .setContentTitle(if (sosOpen) "SOS is live" else "Sarthi Rakshak")
             .setContentText(text)
             .setOngoing(true)
-            .setContentIntent(openApp(context))
+            .setContentIntent(open)
+        if (keep) {
+            val again = Intent(context, SafetyService::class.java).setAction(SafetyService.ACTION_RESUME)
+            val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(context, 13, again, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            } else {
+                PendingIntent.getService(context, 13, again, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            }
+            b.setDeleteIntent(pi)
+        }
         if (journeySosButton) {
             // Discreet mode (feature 4): an SOS button on the journey notification.
             val sos = openApp(context, "sos", mapOf(MainActivity.EXTRA_TRIGGER to "discreet"), requestCode = 5)
