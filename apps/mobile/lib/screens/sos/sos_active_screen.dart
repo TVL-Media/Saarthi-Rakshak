@@ -286,14 +286,15 @@ class _SosActiveScreenState extends State<SosActiveScreen> with WidgetsBindingOb
                   ),
                   if (state.feature('photos'))
                     _DarkRow(
+                      key: const Key('photos-row'),
                       icon: Icons.photo_camera_outlined,
                       title: 'Photos',
-                      text: 'Sent to your guardians',
+                      text: 'Take photos · you choose what to send',
                       pill: 'On',
                       chevron: true,
                       last: true,
-                      onTap: () => Navigator.push(
-                          context, MaterialPageRoute(builder: (_) => SosPhotosScreen(sosId: widget.sosId, startedAt: startedAt))),
+                      onTap: () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => SosPhotosScreen(sosId: widget.sosId, startedAt: startedAt, active: true))),
                     ),
                 ]),
               ),

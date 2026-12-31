@@ -104,9 +104,9 @@ const _privacy = <(String, String)>[
   (
     'SOS photos',
     'During an SOS, if you allow the camera, the phone takes a few photos with the back and front camera, also when '
-        'the screen is off or the app is in the background. They are shared with your guardians on the live page and '
-        'deleted from our server after 30 days. They also stay on your phone: see them in History, or save them in '
-        'Mere Saboot.'
+        'the screen is off or the app is in the background, and you can take more yourself. They stay on your phone: '
+        'see them in History, or save them in Mere Saboot. A photo goes to your guardians\' live page only if you send '
+        'it during the SOS; sent photos are deleted from our server after 30 days.'
   ),
   (
     'Mere Saboot (evidence vault)',

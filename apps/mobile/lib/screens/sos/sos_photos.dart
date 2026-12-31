@@ -22,16 +22,21 @@ Future<Directory> sosMediaDir(AppState state, String sosId) async {
 
 /// One photo taken during an SOS.
 class _Shot {
-  _Shot(this.path, this.camera, this.takenAt, this.sent);
+  _Shot(this.path, this.camera, this.takenAt, {required this.sent, required this.queued});
   final String path;
   final String camera; // back / front
   final DateTime takenAt;
-  final bool sent;
+  final bool sent; // on the guardians' live page
+  final bool queued; // the user chose to send it; uploading
+  bool get canSend => !sent && !queued;
 }
 
+/// Pairs the "Take photos" button may add after the automatic ones (same as MANUAL_EXTRA_PAIRS in the engine).
+const manualExtraPhotoPairs = 10;
+
 /// Photos of an SOS (feature 9). The safety engine takes them (back and front, also with the screen
-/// off) and sends them to the guardians' live page; this card shows the ones kept on this phone,
-/// during the SOS and later in History.
+/// off) and keeps them on this phone. They reach the guardians' live page only when the user sends
+/// them, during the SOS. This card shows them during the SOS and later in History.
 class SosPhotos extends StatefulWidget {
   const SosPhotos({super.key, required this.sosId, required this.active});
   final String sosId;
@@ -49,7 +54,7 @@ class _SosPhotosState extends State<SosPhotos> {
   DateTime? _askedAt;
   Timer? _refresh;
 
-  int get _maxPairs => _state.me?.rule('sos.photo_pairs_max', 3) ?? 3;
+  int get _maxPairs => (_state.me?.rule('sos.photo_pairs_max', 3) ?? 3) + manualExtraPhotoPairs;
   int get _pairs => _shots.where((s) => s.camera == 'back').length;
 
   /// Waiting for the engine after a request (it gives up silently if the camera is busy).
@@ -76,7 +81,8 @@ class _SosPhotosState extends State<SosPhotos> {
       final dir = await sosMediaDir(_state, widget.sosId);
       for (final f in dir.listSync().whereType<File>().where((f) => f.path.endsWith('.jpg'))) {
         final camera = f.uri.pathSegments.last.split('_').first;
-        shots.add(_Shot(f.path, camera, f.statSync().modified, File('${f.path}.sent').existsSync()));
+        shots.add(_Shot(f.path, camera, f.statSync().modified,
+            sent: File('${f.path}.sent').existsSync(), queued: File('${f.path}.queued').existsSync()));
       }
     } catch (_) {
       return; // e.g. being moved to the vault: read again in a moment
@@ -102,13 +108,47 @@ class _SosPhotosState extends State<SosPhotos> {
     }
   }
 
+  /// Only the photos the user picks go to the guardians, and only while the SOS runs.
+  Future<void> _send(List<_Shot> shots) async {
+    final paths = [for (final s in shots) if (s.canSend) s.path];
+    if (paths.isEmpty) return;
+    try {
+      await _state.engine.sendSosPhotos(paths);
+      if (mounted) showInfo(context, paths.length == 1 ? 'Sending the photo to your guardians.' : 'Sending ${paths.length} photos to your guardians.');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+    // The engine marks each one ".queued" in a moment; the 3-second refresh then shows "sending".
+  }
+
   void _view(_Shot s) => Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => Scaffold(
+          builder: (viewer) => Scaffold(
             backgroundColor: Colors.black,
             appBar: AppBar(title: Text(dateTime(s.takenAt))),
-            body: Center(child: InteractiveViewer(child: Image.file(File(s.path)))),
+            body: Column(children: [
+              Expanded(child: Center(child: InteractiveViewer(child: Image.file(File(s.path))))),
+              if (widget.active || s.sent)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.paddingOf(viewer).bottom + 16),
+                  child: !s.canSend || !widget.active
+                      ? Text(s.sent ? 'Sent to your guardians' : 'Sending to your guardians…',
+                          textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 15))
+                      : SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            key: const Key('sos-photo-send-one'),
+                            onPressed: () {
+                              Navigator.pop(viewer);
+                              _send([s]);
+                            },
+                            icon: const Icon(Icons.send_outlined),
+                            label: const Text('Send to guardians'),
+                          ),
+                        ),
+                ),
+            ]),
           ),
         ),
       );
@@ -153,12 +193,32 @@ class _SosPhotosState extends State<SosPhotos> {
                 Positioned(
                   right: 6,
                   bottom: 6,
-                  child: Icon(shot.sent ? Icons.cloud_done : Icons.cloud_upload_outlined, size: 18, color: Colors.white),
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                    child: Icon(
+                      shot.sent ? Icons.cloud_done : (shot.queued ? Icons.cloud_upload_outlined : Icons.phone_android),
+                      key: Key('sos-photo-$i-${shot.sent ? 'sent' : (shot.queued ? 'sending' : 'phone')}'),
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ]),
               ),
           ],
         ),
+      if (widget.active && _shots.any((s) => s.canSend)) ...[
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          key: const Key('sos-photos-send-all'),
+          onPressed: () => _send(_shots),
+          icon: const Icon(Icons.send_outlined),
+          label: Text(_shots.where((s) => s.canSend).length == 1
+              ? 'Send 1 photo to guardians'
+              : 'Send ${_shots.where((s) => s.canSend).length} photos to guardians'),
+        ),
+      ],
       if (widget.active && _pairs < _maxPairs) ...[
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -176,9 +236,11 @@ class _SosPhotosState extends State<SosPhotos> {
 
 /// SOS photos (design 34): the photos taken during one SOS and a button to keep them in Mere Saboot.
 class SosPhotosScreen extends StatelessWidget {
-  const SosPhotosScreen({super.key, required this.sosId, required this.startedAt});
+  const SosPhotosScreen({super.key, required this.sosId, required this.startedAt, this.active = false});
   final String sosId;
   final DateTime startedAt;
+  /// Opened from the running SOS: photos can be taken and sent to the guardians.
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -188,20 +250,21 @@ class SosPhotosScreen extends StatelessWidget {
       body: Column(children: [
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 16), children: [
-            Text('Photos your phone took during the SOS on ${dateTime(startedAt)}.',
+            Text(active ? 'Photos of this SOS. Take more, and send the ones you choose to your guardians.' : 'Photos your phone took during the SOS on ${dateTime(startedAt)}.',
                 style: const TextStyle(fontSize: 18, color: AppColors.muted, height: 1.35)),
             const SizedBox(height: 16),
-            SosPhotos(sosId: sosId, active: false),
+            SosPhotos(sosId: sosId, active: active),
             const SizedBox(height: 14),
             const NoticeBox(
               icon: Icons.group_outlined,
               color: AppColors.ink,
               background: AppColors.infoSoft,
-              text: 'Your guardians can see these photos.',
+              text: 'Photos stay on this phone. Your guardians see only the photos you send.',
             ),
           ]),
         ),
-        if (state.feature('vault'))
+        // Saving moves the photos into the vault, so only after the SOS (they could not be sent then).
+        if (state.feature('vault') && !active)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             child: FilledButton(

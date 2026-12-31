@@ -128,8 +128,10 @@ class SafetyService : Service() {
                         // From the SOS screen: the button, or the screen opened (then only if there
                         // are none yet, e.g. the camera was just allowed or refused in the background).
                         val sos = store.sos
-                        if (sos != null && (extras?.getString("manual") == "true" || photoPairs(sos.getString("sosId")) == 0)) takePhotos()
+                        val manual = extras?.getString("manual") == "true"
+                        if (sos != null && (manual || photoPairs(sos.getString("sosId")) == 0)) takePhotos(manual)
                     }
+                    ACTION_SEND_SOS_PHOTOS -> sendPhotosToGuardians(extras?.getString("paths") ?: "[]")
                     ACTION_START_JOURNEY -> startJourney(extras?.getString("args") ?: "{}")
                     ACTION_STOP_JOURNEY -> stopJourney()
                     ACTION_CHECKIN_ANSWER -> checkinAnswered(extras?.getString("args") ?: "{}")
@@ -265,10 +267,16 @@ class SafetyService : Service() {
 
     private fun photosOn() = store.triggers.optBoolean("featurePhotos", false) && camera.allowed()
 
-    private fun takePhotos() {
+    /**
+     * Takes a back + front pair and keeps it on this phone only. Nothing goes to the guardians until the
+     * user picks photos and taps Send ([sendPhotosToGuardians]). The automatic pairs stop at the set
+     * number; the button may take [MANUAL_EXTRA_PAIRS] more.
+     */
+    private fun takePhotos(manual: Boolean = false) {
         val sos = store.sos ?: return
         val sosId = sos.getString("sosId")
-        if (takingPhotos || !photosOn() || batteryPct() < 5 || photoPairs(sosId) >= maxPhotoPairs()) return
+        val max = maxPhotoPairs() + if (manual) MANUAL_EXTRA_PAIRS else 0
+        if (takingPhotos || !photosOn() || batteryPct() < 5 || photoPairs(sosId) >= max) return
         takingPhotos = true
         goForeground() // adds the camera to the service, if Android allows it now
         val dir = photoDir(sosId).apply { mkdirs() }
@@ -279,33 +287,52 @@ class SafetyService : Service() {
                 val part = File(dir, "$id.part") // the app never sees a half-written photo
                 part.writeBytes(jpeg)
                 part.renameTo(file)
-                outbox.add("photo", JSONObject().apply {
-                    put("sosId", store.sos?.takeIf { it.optString("sosId") == sosId }?.let { serverSosId(it) } ?: sosId)
-                    put("photoId", id)
-                    put("camera", side)
-                    put("path", file.absolutePath)
-                    put("recordedAt", System.currentTimeMillis())
-                })
             },
             onDone = {
-                handler.post {
-                    takingPhotos = false
-                    flush()
-                }
+                handler.post { takingPhotos = false }
             },
         )
+    }
+
+    /**
+     * The user chose these photos of the running SOS for the guardians' live page. Each is queued once
+     * (a ".queued" mark beside it); the upload keeps retrying like the audio clips.
+     */
+    private fun sendPhotosToGuardians(pathsJson: String) {
+        val sos = store.sos ?: return
+        val dir = photoDir(sos.getString("sosId")).canonicalFile
+        val paths = try { JSONArray(pathsJson) } catch (e: Exception) { JSONArray() }
+        for (i in 0 until paths.length()) {
+            val file = File(paths.optString(i)).canonicalFile
+            val name = file.name
+            if (file.parentFile != dir || !name.endsWith(".jpg") || !file.exists()) continue
+            if (File("${file.path}.sent").exists() || File("${file.path}.queued").exists()) continue
+            File("${file.path}.queued").writeText("1")
+            outbox.add("photo", JSONObject().apply {
+                put("sosId", serverSosId(sos))
+                put("photoId", name.substringAfter('_').removeSuffix(".jpg"))
+                put("camera", if (name.startsWith("front_")) "front" else "back")
+                put("path", file.absolutePath)
+                put("recordedAt", file.lastModified())
+            })
+        }
+        flush()
     }
 
     private fun sendPhoto(item: Outbox.Item): List<Long> {
         val b = item.body
         val file = File(b.getString("path"))
-        if (!file.exists() || file.length() > MAX_PHOTO_BYTES) return listOf(item.id) // moved to the vault, or too big to send
+        if (!file.exists() || file.length() > MAX_PHOTO_BYTES) { // moved to the vault, or too big to send
+            File("${file.path}.queued").delete()
+            return listOf(item.id)
+        }
         val sosId = b.getString("sosId")
         val bytes = file.readBytes()
         val link = api.call("POST", "/v1/sos/$sosId/photo-upload", JSONObject().put("photoId", b.getString("photoId")).put("sizeBytes", bytes.size))
         if (!link.ok) {
             check(link, "photo link")
-            return listOf(item.id) // refused for good (e.g. the SOS ended long ago); the photo stays on the phone
+            File("${file.path}.queued").delete()
+            return listOf(item.id) // refused for good (e.g. the SOS has ended); the photo stays on the phone
         }
         val headers = HashMap<String, String>()
         val h = link.json.getJSONObject("headers")
@@ -318,6 +345,7 @@ class SafetyService : Service() {
         })
         check(saved, "photo")
         if (saved.ok && file.exists()) File("${file.path}.sent").writeText("1")
+        File("${file.path}.queued").delete()
         return listOf(item.id)
     }
 
@@ -1231,6 +1259,7 @@ class SafetyService : Service() {
         const val ACTION_END_SOS = "sarthi.END_SOS"
         const val ACTION_CANCEL_COUNTDOWN = "sarthi.CANCEL_COUNTDOWN"
         const val ACTION_SOS_PHOTOS = "sarthi.SOS_PHOTOS"
+        const val ACTION_SEND_SOS_PHOTOS = "sarthi.SEND_SOS_PHOTOS"
         const val ACTION_START_JOURNEY = "sarthi.START_JOURNEY"
         const val ACTION_STOP_JOURNEY = "sarthi.STOP_JOURNEY"
         const val ACTION_CHECKIN_ANSWER = "sarthi.CHECKIN_ANSWER"
@@ -1243,6 +1272,8 @@ class SafetyService : Service() {
         private const val FLUSH_MS = 5_000L
         private const val HEARTBEAT_MS = 45_000L
         private const val PHOTO_EVERY_MS = 60_000L
+        /** Pairs the "Take photos" button may add after the automatic ones (keep in step with sos_photos.dart). */
+        const val MANUAL_EXTRA_PAIRS = 10
         private const val MAX_PHOTO_BYTES = 1024 * 1024L
         private const val CLIP_GIVE_UP_MS = 24 * 3600_000L
         private const val CLIPS_AT_ONCE = 20

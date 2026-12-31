@@ -255,6 +255,14 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                         result.success(null)
                     }
+                    "sendSosPhotos" -> {
+                        // Only the photos the user picked go to the guardians' live page.
+                        if (store.sos != null) {
+                            val paths = org.json.JSONArray(call.argument<List<String>>("paths") ?: emptyList<String>())
+                            SafetyService.send(this, SafetyService.ACTION_SEND_SOS_PHOTOS, mapOf("paths" to paths.toString()))
+                        }
+                        result.success(null)
+                    }
                     "startJourney" -> {
                         val args = JSONObject(call.arguments as Map<*, *>)
                         SafetyService.send(this, SafetyService.ACTION_START_JOURNEY, mapOf("args" to args.toString()))

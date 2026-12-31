@@ -136,6 +136,10 @@ class SafetyEngine {
   /// Asks the engine for SOS photos: [manual] = the button; otherwise only if there are none yet.
   Future<void> takeSosPhotos({bool manual = false}) => _ch.invokeMethod('takeSosPhotos', {'manual': manual});
 
+  /// Sends the photos the user picked (files from the SOS photo folder) to the guardians' live page.
+  /// Photos are never sent on their own.
+  Future<void> sendSosPhotos(List<String> paths) => _ch.invokeMethod('sendSosPhotos', {'paths': paths});
+
   /// The session ended. SOS recordings stay on the phone for the same account, unless it was deleted.
   Future<void> clearSession({bool accountDeleted = false}) => _ch.invokeMethod('clearSession', {'accountDeleted': accountDeleted});
 
