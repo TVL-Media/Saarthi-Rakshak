@@ -365,6 +365,26 @@ void main() {
     expect(engineCalls.where((c) => c.method == 'startSos'), isEmpty);
   });
 
+  testWidgets('Quick help (discreet widget) always starts the quiet, dark countdown', (tester) async {
+    final state = makeState();
+    expect(state.triggers.quietCountdown, isFalse);
+    await tester.pumpWidget(host(state, const SosCountdownScreen(trigger: 'discreet')));
+    await tester.pump();
+    expect(find.textContaining('Sending in'), findsOneWidget);
+    expect(find.byKey(const Key('cancel-sos')), findsNothing); // not the big red screen
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(engineCalls.where((c) => c.method == 'startSos'), isEmpty);
+  });
+
+  testWidgets('The SOS button keeps the normal countdown while quiet countdown is off', (tester) async {
+    await tester.pumpWidget(host(makeState(), const SosCountdownScreen(trigger: 'button')));
+    await tester.pump();
+    expect(find.textContaining('Sending in'), findsNothing);
+    await tester.tap(find.byKey(const Key('cancel-sos')));
+    await tester.pumpAndSettle();
+  });
+
   test('Shared files get the right evidence kind', () {
     expect(SharedFile.fromMap({'path': '/x/a.jpg', 'name': 'a.jpg', 'mime': 'image/jpeg'}).kind, 'photo');
     expect(SharedFile.fromMap({'path': '/x/b', 'name': 'chat.mp4', 'mime': 'video/mp4'}).kind, 'video');

@@ -83,6 +83,11 @@ object Alerts {
      * A tap or full-screen alert that opens our app. Android 14+ blocks opening an app from the
      * background unless the app that made the intent allows it: without this, a voice / crash /
      * fall detection with the app in the background only left a notification (BR-005).
+     *
+     * Every opener with its own extras needs its own requestCode: all of them open MainActivity, so
+     * two with the same code are one PendingIntent and the newer one's extras replace the older's.
+     * (The Quick help widget shared 11 with the voice notification and stopped starting an SOS.)
+     * In use: 0 plain, 2, 3, 5, 6, 7, 8, 10 widget, 12, 13 Quick help, 14 tile, 15, 16, 21.
      */
     fun activityIntent(context: Context, requestCode: Int, intent: Intent): PendingIntent {
         val options = if (Build.VERSION.SDK_INT >= 34) {
@@ -180,7 +185,7 @@ object Alerts {
             .setVisibility(Notification.VISIBILITY_PUBLIC) // Cancel works on the lock screen too
             .setOngoing(true)
             .setOnlyAlertOnce(true) // pops up once; the time left updates in place
-            .setContentIntent(openApp(context, requestCode = 7))
+            .setContentIntent(openApp(context, requestCode = 16))
             .addAction(Notification.Action.Builder(null, "Cancel, I'm safe", cancel).build())
             .build()
         context.getSystemService(NotificationManager::class.java).notify(ID_DETECTION, n)
@@ -197,7 +202,7 @@ object Alerts {
             .setContentTitle("Voice SOS is paused")
             .setContentText("It cannot hear you now. Tap to turn it on.")
             .setPriority(Notification.PRIORITY_HIGH)
-            .setContentIntent(openApp(context, requestCode = 11))
+            .setContentIntent(openApp(context, requestCode = 15))
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()

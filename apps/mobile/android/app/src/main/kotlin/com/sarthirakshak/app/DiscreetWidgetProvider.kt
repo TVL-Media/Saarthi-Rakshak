@@ -21,7 +21,7 @@ class DiscreetWidgetProvider : AppWidgetProvider() {
             putExtra(MainActivity.EXTRA_ACTION, "sos")
             putExtra(MainActivity.EXTRA_TRIGGER, "discreet")
         }
-        val pi = com.sarthirakshak.app.engine.Alerts.activityIntent(context, 11, intent)
+        val pi = com.sarthirakshak.app.engine.Alerts.activityIntent(context, 13, intent) // own code: see Alerts.activityIntent
         val tile = showTile(context)
         for (id in ids) {
             val views = RemoteViews(context.packageName, R.layout.widget_discreet)

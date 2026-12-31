@@ -52,7 +52,8 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> {
     });
     final state = AppScope.read(context);
     _sosId = state.newId();
-    _quiet = !widget.detection && (widget.quiet ?? state.triggers.quietCountdown);
+    // Quick help (the plain widget) is always quiet: it promises "a quiet SOS countdown".
+    _quiet = !widget.detection && (widget.quiet ?? (widget.trigger == 'discreet' || state.triggers.quietCountdown));
     _total = widget.detection
         ? (widget.seconds ?? state.me?.rule('detection.countdown_seconds', 10) ?? 10)
         : state.me?.rule('sos.countdown_seconds', 5) ?? 5;

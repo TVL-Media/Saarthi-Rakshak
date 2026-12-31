@@ -26,7 +26,7 @@ class SosTileService : TileService() {
         }
         val open = {
             if (Build.VERSION.SDK_INT >= 34) {
-                startActivityAndCollapse(PendingIntent.getActivity(this, 11, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                startActivityAndCollapse(PendingIntent.getActivity(this, 14, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             } else {
                 @Suppress("DEPRECATION")
                 startActivityAndCollapse(intent)

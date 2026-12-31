@@ -89,7 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
             MenuRow(
               icon: Icons.nightlight_outlined,
               title: 'Discreet mode',
-              subtitle: 'Darker, quieter screens',
+              subtitle: 'Quiet, dark SOS countdown and a plain widget',
               trailing: Switch(
                 key: const Key('discreet-switch'),
                 value: t.quietCountdown,
