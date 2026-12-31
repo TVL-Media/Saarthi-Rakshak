@@ -31,8 +31,10 @@ object Alerts {
     const val ID_FAKE_CALL = 5
     const val ID_RAKSHAK = 6
     const val ID_VOICE = 7
+    const val ID_FAKE_CALL_ONGOING = 8
     const val CH_VOICE = "voice_sos"
     const val CH_FAKE_CALL = "fake_call"
+    const val CH_FAKE_CALL_ONGOING = "fake_call_ongoing"
 
     private var alarm: Ringtone? = null
 
@@ -50,7 +52,32 @@ object Alerts {
         nm.createNotificationChannel(NotificationChannel(CH_FAKE_CALL, "Fake call", NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null) // the ringtone is played by FakeCallService, looping like a real call
         })
+        // A fake call that was answered: shown like a call in progress (no sound, no pop-up), also on the lock screen.
+        nm.createNotificationChannel(NotificationChannel(CH_FAKE_CALL_ONGOING, "Fake call in progress", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        })
     }
+
+    /**
+     * Fake call answered: "Mom · Call in progress" with a running timer, like a real call, on the lock
+     * screen and in the notification bar. A tap goes back to the call screen. Nothing is sent.
+     */
+    fun fakeCallOngoing(context: Context, caller: String, startedAt: Long): Notification =
+        builder(context, CH_FAKE_CALL_ONGOING)
+            .setSmallIcon(R.drawable.ic_call)
+            .setContentTitle(caller)
+            .setContentText("Call in progress")
+            .setCategory(Notification.CATEGORY_CALL)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setWhen(startedAt)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp(context, requestCode = 21))
+            .build()
 
     /**
      * A tap or full-screen alert that opens our app. Android 14+ blocks opening an app from the

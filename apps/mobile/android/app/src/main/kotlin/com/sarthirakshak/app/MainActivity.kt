@@ -69,6 +69,13 @@ class MainActivity : FlutterFragmentActivity() {
     private var listenResult: MethodChannel.Result? = null
     private var family: com.sarthirakshak.app.family.FamilyBridge? = null
 
+    /**
+     * The fake call screen is open (ringing or answered). Like a real call it stays over the lock
+     * screen, also after the screen goes off and on again. It ends the moment that screen closes,
+     * so the rest of the app never shows without unlocking.
+     */
+    private var fakeCallOpen = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockScreen(false)
@@ -105,24 +112,23 @@ class MainActivity : FlutterFragmentActivity() {
 
     /**
      * Over the lock screen only for an SOS or check-in the engine / widget / tile just asked for.
-     * A normal launch, or the screen turning back on, shows the phone's own lock screen first.
+     * A normal launch, or the screen turning back on, shows the phone's own lock screen first —
+     * except while the fake call screen is open ([fakeCallOpen]).
      */
-    private fun showOverLockScreen(on: Boolean) {
+    private fun showOverLockScreen(on: Boolean, keepWake: Boolean = false) {
+        val show = on || fakeCallOpen
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(on)
-            setTurnScreenOn(on)
-        } else if (on) {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
-            )
+            setShowWhenLocked(show)
+            if (!keepWake) setTurnScreenOn(on)
         } else {
             @Suppress("DEPRECATION")
-            window.clearFlags(
-                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
-            )
+            val showFlag = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+            @Suppress("DEPRECATION")
+            val wakeFlag = android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (show) window.addFlags(showFlag) else window.clearFlags(showFlag)
+            if (!keepWake) {
+                if (on) window.addFlags(wakeFlag) else window.clearFlags(wakeFlag)
+            }
         }
     }
 
@@ -362,6 +368,36 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "cancelFakeCall" -> {
                         FakeCallService.cancel(this)
+                        result.success(null)
+                    }
+                    "fakeCallScreen" -> {
+                        // The fake call screen opened, was answered, or closed.
+                        val open = call.argument<Boolean>("open") ?: false
+                        val nm = getSystemService(android.app.NotificationManager::class.java)
+                        fakeCallOpen = open
+                        // Open: may stay over the lock screen. Closed: the lock screen comes back at once.
+                        showOverLockScreen(false, keepWake = open)
+                        val answeredAt = call.argument<Number>("answeredAt")?.toLong()
+                        if (open && answeredAt != null) {
+                            nm.notify(Alerts.ID_FAKE_CALL_ONGOING, Alerts.fakeCallOngoing(this, call.argument<String>("caller") ?: "Mom", answeredAt))
+                        } else if (!open) {
+                            nm.cancel(Alerts.ID_FAKE_CALL_ONGOING)
+                        }
+                        result.success(null)
+                    }
+                    "canFullScreenCall" -> {
+                        // Android 14+: ringing over the lock screen needs "Full screen notifications" allowed.
+                        result.success(
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                                getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent(),
+                        )
+                    }
+                    "openFullScreenCallSettings" -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+                        } catch (e: Exception) {
+                            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                        }
                         result.success(null)
                     }
                     "rakshakAvailableStart" -> {

@@ -25,15 +25,37 @@ class _FakeCallScreenState extends State<FakeCallScreen> {
     super.dispose();
   }
 
-  void _start() {
+  Future<void> _start() async {
     final name = _caller.text.trim().isEmpty ? 'Mom' : _caller.text.trim();
     if (_delay == 0) {
       showInfo(context, 'Calling…');
       openFakeCall(context, name);
       return;
     }
+    final engine = AppScope.read(context).engine;
+    // Android 14+ rings over the lock screen only if "Full screen notifications" is allowed.
+    if (!await engine.canFullScreenCall().catchError((_) => true)) {
+      if (!mounted) return;
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Show the call on your lock screen'),
+          content: const Text('So the fake call rings over your lock screen like a real call, allow '
+              '"Full screen notifications" for Sarthi Rakshak.'),
+          actions: [
+            TextButton(key: const Key('fullscreen-not-now'), onPressed: () => Navigator.pop(d, false), child: const Text('Not now')),
+            FilledButton(key: const Key('fullscreen-settings'), onPressed: () => Navigator.pop(d, true), child: const Text('Open settings')),
+          ],
+        ),
+      );
+      if (open == true) {
+        await engine.openFullScreenCallSettings().catchError((_) {});
+        return; // start again after allowing it
+      }
+      if (!mounted || open == null) return;
+    }
     // The wait runs in the native engine: it still rings after the user leaves the app.
-    AppScope.read(context).engine.scheduleFakeCall(name, _delay).then(
+    engine.scheduleFakeCall(name, _delay).then(
           (_) {
             if (mounted) showInfo(context, 'Your phone will ring in ${_delay >= 60 ? '${_delay ~/ 60} min' : '$_delay seconds'}. You can leave the app.');
           },
@@ -113,10 +135,13 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     super.initState();
     // A scheduled call rang with a notification: this screen takes over from it.
     _engine.cancelFakeCall().catchError((_) {});
+    // Like a real call: stays over the lock screen while this screen is open (bug 11).
     if (widget.answered) {
       _answered = true; // no setState in initState
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _seconds++));
+      _engine.fakeCallScreen(open: true, caller: widget.caller, answeredAt: DateTime.now()).catchError((_) {});
     } else {
+      _engine.fakeCallScreen(open: true, caller: widget.caller).catchError((_) {});
       _engine.startRingtone().catchError((_) {});
     }
   }
@@ -125,6 +150,8 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
   void dispose() {
     _timer?.cancel();
     _engine.stopRingtone().catchError((_) {});
+    // The lock screen comes back at once, and "Call in progress" goes away.
+    _engine.fakeCallScreen(open: false).catchError((_) {});
     super.dispose();
   }
 
@@ -132,6 +159,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     _engine.stopRingtone().catchError((_) {});
     setState(() => _answered = true);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _seconds++));
+    _engine.fakeCallScreen(open: true, caller: widget.caller, answeredAt: DateTime.now()).catchError((_) {});
   }
 
   void _hangUp() {

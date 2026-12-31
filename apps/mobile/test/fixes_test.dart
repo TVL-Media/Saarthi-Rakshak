@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client_test.dart' as fixtures;
 
 final engineCalls = <MethodCall>[];
+var fullScreenAllowed = true;
 
 http.Client server({bool placesFail = false}) => MockClient((req) async {
   final path = req.url.path;
@@ -55,6 +56,7 @@ void main() {
 
   setUp(() {
     engineCalls.clear();
+    fullScreenAllowed = true;
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -63,6 +65,7 @@ void main() {
       return switch (call.method) {
         'getState' => {'mode': 'idle'},
         'batteryOptimisationOff' => true,
+        'canFullScreenCall' => fullScreenAllowed,
         _ => null,
       };
     });
@@ -100,7 +103,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(IncomingCallScreen), findsNothing);
     expect(engineCalls.where((c) => c.method == 'stopRingtone'), isNotEmpty);
-    expect(engineCalls.last.method, 'stopRingtone'); // nothing starts it again
+    // Nothing starts it again.
+    expect(engineCalls.lastIndexWhere((c) => c.method == 'startRingtone'),
+        lessThan(engineCalls.lastIndexWhere((c) => c.method == 'stopRingtone')));
+  });
+
+  testWidgets('Bug 11: the call screen stays over the lock screen while open, shows "Call in progress" once answered, '
+      'and gives the lock screen back when it closes', (tester) async {
+    phoneScreen(tester);
+    await openCall(tester);
+    List<Map<dynamic, dynamic>> screenCalls() =>
+        [for (final c in engineCalls.where((c) => c.method == 'fakeCallScreen')) c.arguments as Map];
+    expect(screenCalls().single, {'open': true, 'caller': 'Mom', 'answeredAt': null});
+
+    await tester.tap(find.byIcon(Icons.call));
+    await tester.pump();
+    expect(screenCalls().last['open'], isTrue);
+    expect(screenCalls().last['answeredAt'], isA<int>());
+
+    await tester.tap(find.byKey(const Key('end-call')));
+    await tester.pumpAndSettle();
+    expect(screenCalls().last['open'], isFalse);
+  });
+
+  testWidgets('Bug 11: full-screen calls not allowed (Android 14+): offers the setting before scheduling', (tester) async {
+    phoneScreen(tester);
+    fullScreenAllowed = false;
+    await tester.pumpWidget(host(makeState(), const FakeCallScreen()));
+    await tester.tap(find.text('Start fake call'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show the call on your lock screen'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('fullscreen-settings')));
+    await tester.pumpAndSettle();
+    expect(engineCalls.map((c) => c.method), contains('openFullScreenCallSettings'));
+    expect(engineCalls.map((c) => c.method), isNot(contains('scheduleFakeCall')));
+
+    // "Not now" still schedules it (it then rings as a notification).
+    await tester.tap(find.text('Start fake call'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('fullscreen-not-now')));
+    await tester.pumpAndSettle();
+    expect(engineCalls.map((c) => c.method), contains('scheduleFakeCall'));
   });
 
   testWidgets('Fake call: a delay is scheduled in the native engine, so it rings with the app in the background',

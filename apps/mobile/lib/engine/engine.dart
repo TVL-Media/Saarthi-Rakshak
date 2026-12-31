@@ -314,6 +314,17 @@ class SafetyEngine {
   /// Stops a waiting or ringing fake call (its notification and ringtone).
   Future<void> cancelFakeCall() => _ch.invokeMethod('cancelFakeCall');
 
+  /// The fake call screen opened ([open]), was answered ([answeredAt]: "Call in progress" on the lock
+  /// screen and notification bar), or closed. While open it stays over the lock screen like a real call.
+  Future<void> fakeCallScreen({required bool open, String? caller, DateTime? answeredAt}) => _ch.invokeMethod(
+      'fakeCallScreen', {'open': open, 'caller': caller, 'answeredAt': answeredAt?.millisecondsSinceEpoch});
+
+  /// Android 14+: may a call ring over the lock screen ("Full screen notifications" allowed)?
+  Future<bool> canFullScreenCall() async => await _ch.invokeMethod<bool>('canFullScreenCall') ?? true;
+
+  /// Opens the phone's setting for "Full screen notifications" for this app.
+  Future<void> openFullScreenCallSettings() => _ch.invokeMethod('openFullScreenCallSettings');
+
   /// Rakshak "Available now": share this phone's position every few minutes for [hours].
   Future<void> rakshakAvailableStart(int hours) => _ch.invokeMethod('rakshakAvailableStart', {'hours': hours});
 
