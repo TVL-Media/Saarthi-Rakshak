@@ -105,13 +105,42 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  static const _pendingNoticesKey = 'pending_notices';
+
+  /// A guardian alert that came while the app was closed (the push handler runs on its own then,
+  /// with no signed-in user): kept here until the app opens and adds it to the list.
+  static Future<void> queueNotice(String title, String? body, {String? type, DateTime? at}) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final list = (jsonDecode(prefs.getString(_pendingNoticesKey) ?? '[]') as List).cast<Map<String, dynamic>>();
+    list.add(AppNotice(title: title, body: body, type: type, at: at ?? DateTime.now()).toJson());
+    await prefs.setString(_pendingNoticesKey, jsonEncode(list.length > 50 ? list.sublist(list.length - 50) : list));
+  }
+
+  /// Adds the alerts that came while the app was closed (on start and when the app comes back).
+  Future<void> takePendingNotices() async {
+    if (me == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload(); // written by the push handler, outside this app's memory
+      final raw = prefs.getString(_pendingNoticesKey);
+      if (raw == null) return;
+      await prefs.remove(_pendingNoticesKey);
+      for (final j in (jsonDecode(raw) as List)) {
+        final n = AppNotice.fromJson(j as Map<String, dynamic>);
+        await addNotice(n.title, n.body, type: n.type, at: n.at);
+      }
+    } catch (_) {}
+  }
+
   /// Keeps a notification (a push received while the app is open, or one the user tapped).
   Future<void> addNotice(String title, String? body, {String? type, DateTime? at}) async {
     if (me == null || title.trim().isEmpty) return;
     final n = AppNotice(title: title, body: body, type: type, at: at ?? DateTime.now());
     // The same push can arrive twice (open + tapped): keep one.
     if (notices.any((o) => o.title == n.title && o.body == n.body && o.at.difference(n.at).inSeconds.abs() < 60)) return;
-    notices = [n, ...notices].take(50).toList();
+    // Newest first, also for alerts kept while the app was closed and added later.
+    notices = ([n, ...notices]..sort((a, b) => b.at.compareTo(a.at))).take(50).toList();
     notifyListeners();
     try {
       await (await SharedPreferences.getInstance())
@@ -271,6 +300,7 @@ class AppState extends ChangeNotifier {
       await _loadLocalPhoto();
     } catch (_) {}
     await _loadNotices();
+    await takePendingNotices();
     try {
       await engine.setSession(api.baseUrl, token, m.firstName.isEmpty ? 'Someone' : m.firstName, userId: m.id).timeout(const Duration(seconds: 5));
     } catch (e) {
@@ -332,8 +362,12 @@ class AppState extends ChangeNotifier {
       voiceAlways = prefs.getBool(_voiceAlwaysKey) ?? false;
       triggers = await api.sosTriggers();
       _triggersKnown = true;
+      _phase2Tries = 0;
     } catch (_) {
-      // Offline or an older server: the engine keeps what it had.
+      // Offline, a server still waking up, or an older server: the engine keeps what it had, and
+      // the app asks again. Without this, a login while the server was slow showed every switch
+      // (Voice SOS too) as off until the app was restarted.
+      _retryPhase2();
     }
     try {
       daily = await api.dailyTracking();
@@ -343,6 +377,34 @@ class AppState extends ChangeNotifier {
     }
     await _configureEngine();
     notifyListeners();
+  }
+
+  int _phase2Tries = 0;
+  Timer? _phase2Retry;
+
+  /// Waits before each new try to load the SOS trigger settings.
+  @visibleForTesting
+  static List<Duration> phase2RetryDelays = const [
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(minutes: 1),
+    Duration(minutes: 2),
+  ];
+
+  void _retryPhase2() {
+    if (me == null || _phase2Tries >= phase2RetryDelays.length) return;
+    _phase2Retry?.cancel();
+    _phase2Retry = Timer(phase2RetryDelays[_phase2Tries++], () {
+      if (me != null && !_triggersKnown) syncPhase2().ignore();
+    });
+  }
+
+  /// Back in the app: settings that could not be loaded yet are asked for again.
+  void retrySettingsIfMissing() {
+    if (me == null || _triggersKnown) return;
+    _phase2Tries = 0;
+    syncPhase2().ignore();
   }
 
   /// False until the server answered (or the user changed it here): the defaults are not the user's
@@ -644,7 +706,10 @@ class AppState extends ChangeNotifier {
     daily = DailyTracking.off;
     _triggersKnown = false;
     dailyKnown = false;
+    _phase2Retry?.cancel();
+    _phase2Tries = 0;
     voicePhrase = '';
+    voiceLang = 'en';
     voiceAlways = false;
     vault.lock();
     api.token = null;

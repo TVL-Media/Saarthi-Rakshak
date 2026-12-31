@@ -421,9 +421,12 @@ class MainActivity : FlutterFragmentActivity() {
                                 putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, call.argument<String>("prompt") ?: "Say a place")
                                 putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                             }
+                            // Voice SOS lets go of the microphone until the voice input is closed.
+                            SafetyService.holdVoice(this, true)
                             @Suppress("DEPRECATION")
                             startActivityForResult(i, LISTEN)
                         } catch (e: ActivityNotFoundException) {
+                            SafetyService.holdVoice(this, false)
                             listenResult = null
                             result.error("no_voice_input", "Voice input is not available on this phone", null)
                         }
@@ -456,6 +459,7 @@ class MainActivity : FlutterFragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (family?.onActivityResult(requestCode, resultCode) == true) return
         if (requestCode == LISTEN) {
+            SafetyService.holdVoice(this, false)
             val r = listenResult ?: return
             listenResult = null
             val text = if (resultCode == Activity.RESULT_OK) data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
@@ -836,6 +840,8 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        // Back from the voice input without an answer (e.g. the app was restarted): Voice SOS listens again.
+        if (listenResult == null) SafetyService.holdVoice(this, false)
         // Voice SOS lost the microphone in the background (e.g. after a restart): on screen it may have it again.
         if (SafetyService.running && SafetyService.voiceLost(this)) {
             try {

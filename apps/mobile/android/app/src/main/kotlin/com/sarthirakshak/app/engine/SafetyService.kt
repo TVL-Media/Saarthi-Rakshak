@@ -623,7 +623,7 @@ class SafetyService : Service() {
     /** During a journey, or always when the user chose that. Not during an SOS: the recorder has the mic. */
     private fun voiceWanted(): Boolean {
         val t = store.triggers
-        return store.sos == null && voiceOn(t) && (store.journey != null || t.optBoolean("voiceAlways", false))
+        return store.sos == null && !voiceHeld && voiceOn(t) && (store.journey != null || t.optBoolean("voiceAlways", false))
     }
 
     private val voiceTick = Runnable {
@@ -1255,6 +1255,26 @@ class SafetyService : Service() {
         /** True while the service is alive: lets the app tell it to re-check (and stop) after a setting changed. */
         @Volatile
         var running = false
+
+        /**
+         * The phone's own voice input (the mic on Home) is open: Voice SOS lets go of the microphone,
+         * or it would take it back every few seconds and the voice input would hear nothing.
+         */
+        @Volatile
+        var voiceHeld = false
+
+        /** Hold or release Voice SOS for the voice input, and tell a running engine at once. */
+        fun holdVoice(context: Context, held: Boolean) {
+            if (voiceHeld == held) return
+            voiceHeld = held
+            if (running) {
+                try {
+                    send(context, ACTION_CONFIG)
+                } catch (e: Exception) {
+                    // picked up by the engine's own check a few seconds later
+                }
+            }
+        }
         const val ACTION_START_SOS = "sarthi.START_SOS"
         const val ACTION_END_SOS = "sarthi.END_SOS"
         const val ACTION_CANCEL_COUNTDOWN = "sarthi.CANCEL_COUNTDOWN"
@@ -1292,7 +1312,7 @@ class SafetyService : Service() {
         /** Voice SOS is on but not hearing anything. */
         fun voiceLost(context: Context): Boolean {
             val s = Store(context)
-            return voiceOn(s.triggers) && s.sos == null && !VoiceSos.testing && (!VoiceSos.listening || VoiceSos.silent)
+            return !voiceHeld && voiceOn(s.triggers) && s.sos == null && !VoiceSos.testing && (!VoiceSos.listening || VoiceSos.silent)
         }
 
         fun hasWork(context: Context): Boolean {

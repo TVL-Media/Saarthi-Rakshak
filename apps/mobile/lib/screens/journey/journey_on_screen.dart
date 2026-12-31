@@ -13,6 +13,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/format.dart';
 import '../home/shell.dart';
+import 'checkin_screen.dart';
 import 'journey_complete_screen.dart';
 import 'travel_left.dart';
 import '../../widgets/journey_bar.dart' show countScreen, journeyScreensOpen;
@@ -31,6 +32,19 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
   TravelLeft? _travel;
   GoogleMapController? _map;
   Timer? _tick;
+  bool _previewOpen = false;
+
+  /// "Preview check-in" (test builds): opens the screen here, every time. Nothing is sent and the
+  /// engine is not told, so real check-ins are never quieted.
+  Future<void> _previewCheckin(String journeyId) async {
+    if (_previewOpen) return;
+    _previewOpen = true;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => CheckinScreen(checkinId: null, reason: 'stopped', journeyId: journeyId, preview: true),
+    ));
+    _previewOpen = false;
+  }
 
   @override
   void initState() {
@@ -209,7 +223,10 @@ class _JourneyOnScreenState extends State<JourneyOnScreen> {
                       ),
                       // For test builds only: a real check-in comes from the safety engine.
                       if (AppConfig.devLogin)
-                        TextButton(onPressed: () => state.engine.previewCheckin(), child: const Text('Preview check-in')),
+                        TextButton(
+                            key: const Key('preview-checkin'),
+                            onPressed: () => _previewCheckin(j.id),
+                            child: const Text('Preview check-in')),
                     ]),
                   ),
                 ),

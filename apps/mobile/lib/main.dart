@@ -22,6 +22,15 @@ import 'theme.dart';
 import 'widgets/journey_bar.dart';
 import 'widgets/phone_text.dart';
 
+/// A push while the app is closed: a guardian alert is kept, so its live map can be opened again
+/// from Home later (also when the notification was swiped away).
+@pragma('vm:entry-point')
+Future<void> keepBackgroundPush(RemoteMessage m) async {
+  final title = m.notification?.title;
+  if (title == null || m.data['type'] != 'guardian_alert') return;
+  await AppState.queueNotice(title, m.notification?.body, type: 'guardian_alert', at: m.sentTime);
+}
+
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   // Keep the phone's own start screen (the logo) up until the app knows which screen to open,
@@ -37,6 +46,7 @@ Future<void> main() async {
           projectId: AppConfig.firebaseProjectId,
         ),
       ).timeout(const Duration(seconds: 8)); // never hold the first screen back (old Play services)
+      FirebaseMessaging.onBackgroundMessage(keepBackgroundPush);
     } catch (e) {
       debugPrint('Firebase not started: $e');
     }
@@ -119,7 +129,11 @@ class _RootState extends State<_Root> {
     super.initState();
     final state = _state;
     // Back in the app: a guardian request may have come (or been answered by its link) meanwhile.
-    _lifecycle = AppLifecycleListener(onResume: () => state.refreshGuardianRequests().ignore());
+    _lifecycle = AppLifecycleListener(onResume: () {
+      state.refreshGuardianRequests().ignore();
+      state.takePendingNotices().ignore(); // guardian alerts that came while the app was away
+      state.retrySettingsIfMissing(); // SOS settings that could not be loaded at login
+    });
     state.launchAction.addListener(_onLaunch);
     state.checkinAlert.addListener(_onCheckin);
     if (firebaseReady) {

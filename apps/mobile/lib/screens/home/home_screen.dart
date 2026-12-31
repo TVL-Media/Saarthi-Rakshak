@@ -19,6 +19,7 @@ import '../fakecall/fake_call_screen.dart';
 import '../guardians/guardian_requests.dart';
 import '../history/history_screen.dart';
 import '../journey/journey_on_screen.dart';
+import 'following_card.dart';
 import '../journey/start_journey_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../setup/safety_setup_screen.dart';
@@ -100,9 +101,12 @@ class _HomeScreenState extends State<HomeScreen> {
       if (state.engineState.journeyId != null) return _startJourney();
       unawaited(Navigator.push(context, MaterialPageRoute(builder: (_) => StartJourneyScreen(initialQuery: said))));
     } catch (_) {
+      if (!mounted) return;
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Voice input is not available on this phone.')));
+        ..showSnackBar(const SnackBar(content: Text('Voice input is not available on this phone. Type the place instead.')));
+      // Still useful: the search opens, ready to type.
+      _startJourney();
     }
   }
 
@@ -406,6 +410,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       decoration: BoxDecoration(color: i == _banner ? AppColors.red : const Color(0xFFD5D9DF), borderRadius: BorderRadius.circular(4)),
                     ),
                 ]),
+
+                // A guardian: the live maps they can open again (journey or SOS shared with them).
+                const FollowingCard(),
 
                 // Your Safety Circle: the real guardians.
                 section('Your Safety Circle',
