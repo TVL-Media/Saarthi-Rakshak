@@ -184,30 +184,55 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Each part loads on its own (QA: "uploaded evidence is not displayed"): before, one failing part
+  /// (a list, one incident title that would not unlock, the usage figure) hid everything, even the
+  /// files still waiting on this phone. The real reason goes to the log.
   Future<void> _loadOnce() async {
-    try {
-      // The three lists at the same time (one wait, not three).
-      final lists = await Future.wait<Object>([_state.api.evidence(), _state.api.incidents(), _state.api.vaultUsage()]);
-      final items = lists[0] as List<EvidenceItem>;
-      final incidents = lists[1] as List<Incident>;
-      final usage = lists[2] as VaultUsage;
-      final pending = await _vault.pending();
-      for (final i in incidents) {
-        if (!_incidentDetails.containsKey(i.id)) _incidentDetails[i.id] = await _vault.incidentDetails(i);
+    Object? problem; // only for what the user sees: the items, incidents and waiting files
+    Future<T?> part<T>(String what, Future<T> Function() load, {bool shown = true}) async {
+      try {
+        return await load();
+      } catch (e, st) {
+        debugPrint('Mere Saboot: could not load $what: $e\n$st');
+        if (shown) problem ??= e;
+        return null;
       }
-      if (!mounted) return;
-      setState(() {
-        _items = items;
-        _incidents = incidents;
-        _usage = usage;
-        _pending = pending;
-        _error = null;
-      });
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      if (mounted && _vault.isOpen) setState(() => _error = 'Could not load your evidence. Pull down to try again.');
     }
+
+    // All at the same time (one wait, not four).
+    final results = await Future.wait<Object?>([
+      part('items', _state.api.evidence),
+      part('incidents', _state.api.incidents),
+      part('usage', _state.api.vaultUsage, shown: false),
+      part('files waiting on this phone', _vault.pending),
+    ]);
+    final items = results[0] as List<EvidenceItem>?;
+    final incidents = results[1] as List<Incident>?;
+    final usage = results[2] as VaultUsage?;
+    final pending = results[3] as List<PendingUpload>?;
+    for (final i in incidents ?? const <Incident>[]) {
+      if (_incidentDetails.containsKey(i.id)) continue;
+      try {
+        _incidentDetails[i.id] = await _vault.incidentDetails(i);
+      } catch (e) {
+        // Its title cannot be read: still list it (and its items) with a plain title.
+        debugPrint('Mere Saboot: could not unlock incident ${i.id}: $e');
+        _incidentDetails[i.id] = IncidentDetails(title: 'Incident', date: i.createdAt);
+      }
+    }
+    if (!mounted) return;
+    final failed = problem;
+    setState(() {
+      if (items != null) _items = items;
+      if (incidents != null) _incidents = incidents;
+      if (usage != null) _usage = usage;
+      if (pending != null) _pending = pending;
+      _error = switch (failed) {
+        null => null,
+        ApiException(:final message) => message,
+        _ => _vault.isOpen ? 'Could not load your evidence. Pull down to try again.' : null,
+      };
+    });
   }
 
   /// A file still on this phone: try the upload again, or view it from its encrypted copy.
@@ -371,7 +396,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
 
   bool _kindMatches(String kind) => switch (_filter) {
         null => true,
-        'file' => kind != 'photo' && kind != 'audio' && kind != 'video',
+        'file' => kind == 'file' || kind == 'report', // details (number, email) are not files: only under All
         final k => kind == k,
       };
 
@@ -446,12 +471,18 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
               ]),
               const SizedBox(height: 14),
             ],
-            if (shown.isEmpty && !(looseWaiting.isNotEmpty && _filter == null))
+            if (shown.isEmpty && looseWaiting.isEmpty)
               AppCard(
                 child: EmptyState(
+                  key: const Key('vault-empty'),
                   icon: Icons.lock_outline,
                   text: _filter != null
-                      ? 'Nothing here yet.'
+                      ? switch (_filter) {
+                          'photo' => 'No photos yet.',
+                          'audio' => 'No audio yet.',
+                          'video' => 'No videos yet.',
+                          _ => 'No files yet.',
+                        }
                       : '$vaultTagline. Record, photograph or add files. Only you can open them.',
                 ),
               )

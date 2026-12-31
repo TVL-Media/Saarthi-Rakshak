@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'api_client.dart';
 import 'models.dart';
 
@@ -6,6 +8,21 @@ import 'models.dart';
 DateTime? _date(Object? v) => v == null ? null : DateTime.parse(v as String).toLocal();
 Map<String, dynamic> _obj(Object? v) => v as Map<String, dynamic>;
 List<dynamic> _list(Object? v) => v as List<dynamic>;
+
+/// Each row on its own: one the app cannot read is left out (and logged), the rest still show.
+List<T> _rows<T>(Object? v, T Function(Map<String, dynamic>) parse, String what) => [
+      for (final e in _list(v))
+        if (_tryParse(e, parse, what) case final T row) row,
+    ];
+
+T? _tryParse<T>(Object? e, T Function(Map<String, dynamic>) parse, String what) {
+  try {
+    return parse(_obj(e));
+  } catch (err) {
+    debugPrint('Left out one $what the app cannot read: $err');
+    return null;
+  }
+}
 
 class SosTriggerSettings {
   SosTriggerSettings({
@@ -370,7 +387,7 @@ extension Phase2Api on ApiClient {
       EvidenceItem.fromJson(_obj(await send('POST', '/v1/vault/items', body: body)));
 
   Future<List<EvidenceItem>> evidence() async =>
-      _list(await send('GET', '/v1/vault/items')).map((e) => EvidenceItem.fromJson(_obj(e))).toList();
+      _rows(await send('GET', '/v1/vault/items'), EvidenceItem.fromJson, 'evidence item');
 
   Future<String> evidenceDownloadUrl(String id) async => _obj(await send('GET', '/v1/vault/items/$id/download'))['url'] as String;
 
@@ -386,7 +403,7 @@ extension Phase2Api on ApiClient {
       Incident.fromJson(_obj(await send('PATCH', '/v1/vault/incidents/$id', body: change)));
 
   Future<List<Incident>> incidents() async =>
-      _list(await send('GET', '/v1/vault/incidents')).map((e) => Incident.fromJson(_obj(e))).toList();
+      _rows(await send('GET', '/v1/vault/incidents'), Incident.fromJson, 'incident');
 
   Future<void> addAccessLog(List<Map<String, Object?>> entries, {String? device}) =>
       send('POST', '/v1/vault/access-log', body: {'entries': entries, 'device': ?device});
