@@ -197,12 +197,12 @@ class _LoginScreenState extends State<LoginScreen> {
           ]),
           const Divider(height: 24, color: AppColors.line),
           Text(
-            _testLogin ? 'Enter the test code for ${_pretty(_e164!)}' : 'By SMS to ${_pretty(_e164!)}',
+            _testLogin ? 'Login code for ${_pretty(_e164!)}' : 'By SMS to ${_pretty(_e164!)}',
             style: const TextStyle(fontSize: 16, color: AppColors.muted),
           ),
           if (_testLogin) ...[
             const SizedBox(height: 12),
-            const NoticeBox(text: 'Test mode (development only): any mobile number works with the test code from the server'),
+            const NoticeBox(text: 'No SMS is sent for now. Enter the code 123456 to log in.'),
           ],
           const SizedBox(height: 20),
           _OtpBoxes(key: const Key('otp'), controller: _code, onDone: _verify),
@@ -298,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
                   const SizedBox(height: 16),
                   if (_testLogin) ...[
-                    const NoticeBox(text: 'Test mode (development only): any mobile number works with the test code from the server'),
+                    const NoticeBox(text: 'No SMS is sent for now. After you tap Send code, enter 123456.'),
                     const SizedBox(height: 14),
                   ],
                   if (_signUp) ...[
