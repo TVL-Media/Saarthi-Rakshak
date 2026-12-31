@@ -131,8 +131,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final protected = done == checks.length;
     final name = state.me?.firstName ?? '';
 
-    // Photo-led categories ("Stay safe, wherever you are"). Each opens a screen that already exists.
-    void emergency() => state.feature4('safe_places') ? _open(const SafePlacesScreen()) : _call('112');
+    // Photo-led categories ("Stay safe, wherever you are"). Each opens its own page (QA bug: they all
+    // opened Journey, which shows the running journey when one is on). A travel page offers a journey
+    // of that kind, or "Open your journey" while one is running.
+    void topic(String guideId, {String? mode, String? journeyLabel}) {
+      final running = state.engineState.journeyId != null;
+      _open(GuideScreen(
+        guideById(guideId),
+        action: journeyLabel == null
+            ? null
+            : GuideAction(running ? 'Open your journey' : journeyLabel, Icons.route_outlined, () => _startJourney(null, mode)),
+      ));
+    }
     final tools = <_Tool>[
       _Tool('Fake call', Icons.phone_in_talk_outlined, () => _open(const FakeCallScreen())),
       if (state.feature4('night_mode')) _Tool('Night mode', Icons.nightlight_outlined, () => _open(const ToolsScreen())),
@@ -472,15 +482,21 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           flex: 6,
                           child: _PhotoTile('assets/photos/night.jpg', 'Night safety', sub: 'Night mode and lit routes', big: true,
-                              onTap: () => state.feature4('night_mode') ? _open(const ToolsScreen()) : _startJourney()),
+                              onTap: () => state.feature4('night_mode')
+                                  ? _open(const ToolsScreen())
+                                  : topic('night', journeyLabel: 'Start a journey')),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           flex: 4,
                           child: Column(children: [
-                            Expanded(child: _PhotoTile('assets/photos/metro.jpg', 'Travel', onTap: () => _startJourney(null, 'bus'))),
+                            Expanded(
+                                child: _PhotoTile('assets/photos/metro.jpg', 'Travel',
+                                    onTap: () => topic('travel', mode: 'bus', journeyLabel: 'Start a public transport journey'))),
                             const SizedBox(height: 10),
-                            Expanded(child: _PhotoTile('assets/photos/taxi.jpg', 'Cabs', onTap: () => _startJourney(null, 'cab'))),
+                            Expanded(
+                                child: _PhotoTile('assets/photos/taxi.jpg', 'Cabs',
+                                    onTap: () => topic('cab', mode: 'cab', journeyLabel: 'Start a cab journey'))),
                           ]),
                         ),
                       ]),
@@ -489,14 +505,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(
                       height: 108,
                       child: Row(children: [
-                        Expanded(child: _PhotoTile('assets/photos/walk.jpg', 'Walking alone', onTap: () => _startJourney(null, 'walk'))),
+                        Expanded(
+                            child: _PhotoTile('assets/photos/walk.jpg', 'Walking alone',
+                                onTap: () => topic('walk', mode: 'walk', journeyLabel: 'Start a walking journey'))),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _PhotoTile('assets/photos/cafe.jpg', 'Safe places',
-                              onTap: () => state.feature4('safe_places') ? _open(const SafePlacesScreen()) : _startJourney()),
+                              onTap: () => state.feature4('safe_places') ? _open(const SafePlacesScreen()) : topic('safe_places')),
                         ),
                         const SizedBox(width: 10),
-                        Expanded(child: _PhotoTile('assets/photos/ambulance.jpg', 'Emergency', onTap: emergency)),
+                        Expanded(child: _PhotoTile('assets/photos/ambulance.jpg', 'Emergency', onTap: () => topic('emergency'))),
                       ]),
                     ),
                   ]),

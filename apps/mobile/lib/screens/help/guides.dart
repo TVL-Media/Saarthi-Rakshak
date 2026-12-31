@@ -122,10 +122,81 @@ class _MetaPill extends StatelessWidget {
       );
 }
 
-/// One guide: photo, a short intro and numbered steps.
+/// Pages behind the Home "Stay safe, wherever you are" tiles that have no guide above
+/// (Night safety and Cabs use the "night" and "cab" guides). Not listed under "All guides".
+const topicGuides = <Guide>[
+  Guide(
+    id: 'travel',
+    photo: 'assets/photos/metro.jpg',
+    title: 'Travelling by metro or bus',
+    meta: '1 min read',
+    intro: 'Plan the trip before you leave and keep your guardians in the loop.',
+    steps: [
+      ('Start a journey', 'Choose public transport in Sarthi Rakshak. Your guardians can follow your live map until you arrive.'),
+      ('Sit where it is busy', 'Choose a coach or seat near staff, the driver or other families. Many metro trains have a coach for women.'),
+      ('Know your stop', 'Keep the stop before yours in mind, so you are ready to get off and not rushed.'),
+      ('Keep your phone ready', 'Keep location on and the battery charged for the whole trip.'),
+      ('If someone bothers you', 'Move towards staff or other passengers and speak up. Hold the SOS button if you feel unsafe, or call 112.'),
+    ],
+  ),
+  Guide(
+    id: 'walk',
+    photo: 'assets/photos/walk.jpg',
+    title: 'Walking alone',
+    meta: '1 min read',
+    intro: 'Walk with purpose and keep your people informed.',
+    steps: [
+      ('Start a walking journey', 'Your guardians can follow your live map, and are told if you stop too long or leave the route.'),
+      ('Choose lit, busy roads', 'Take the main road even if it is longer. Avoid shortcuts through parks, empty lanes and building sites.'),
+      ('Stay aware', 'Keep one earphone out and your phone in your hand, not deep in a bag.'),
+      ('Use Fake call', 'If you feel uneasy, a call makes it look like someone is waiting for you.'),
+      ('If someone follows you', 'Walk to a shop or a crowd and hold the SOS button. See the guide "If someone follows you".'),
+    ],
+  ),
+  Guide(
+    id: 'safe_places',
+    photo: 'assets/photos/cafe.jpg',
+    title: 'Finding a safe place',
+    meta: '1 min read',
+    intro: 'If you feel unsafe, go where there are people, light and staff.',
+    steps: [
+      ('Good places to go', 'A police booth, hospital, petrol pump, metro station, hotel reception, or a big shop or restaurant that is open.'),
+      ('Ask staff for help', 'Tell a guard or the person at the counter that you need help and want to wait there.'),
+      ('Tell your guardians', 'Hold the SOS button for 1 second. Your guardians get your live location.'),
+      ('Wait inside', 'Stay there until a guardian or the police comes. Do not go back out alone.'),
+    ],
+  ),
+  Guide(
+    id: 'emergency',
+    photo: 'assets/photos/ambulance.jpg',
+    title: 'In an emergency',
+    meta: '1 min read',
+    intro: 'Call for help first. Then let your guardians know.',
+    steps: [
+      ('Call 112', '112 works for police, fire and ambulance across India. Say where you are and what happened.'),
+      ('Hold the SOS button', 'Hold SOS for 1 second. Your guardians get your live location.'),
+      ('Other helplines', 'Ambulance 108, women helpline 1091, child helpline 1098.'),
+      ('Stay where help can find you', 'If it is safe, stay near a landmark or a lit, busy place and keep your phone on.'),
+    ],
+  ),
+];
+
+/// A guide by id, from [guides] or [topicGuides].
+Guide guideById(String id) => [...guides, ...topicGuides].firstWhere((g) => g.id == id);
+
+/// A button shown on a guide page above "Call 112", e.g. "Start a cab journey".
+class GuideAction {
+  const GuideAction(this.label, this.icon, this.onPressed);
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+}
+
+/// One guide: photo, a short intro and numbered steps (and an optional [action] button).
 class GuideScreen extends StatelessWidget {
-  const GuideScreen(this.guide, {super.key});
+  const GuideScreen(this.guide, {super.key, this.action});
   final Guide guide;
+  final GuideAction? action;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -165,6 +236,18 @@ class GuideScreen extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 6),
+          if (action != null) ...[
+            SizedBox(
+              height: 50,
+              child: FilledButton.icon(
+                key: const Key('guide-action'),
+                onPressed: action!.onPressed,
+                icon: Icon(action!.icon, size: 20),
+                label: Text(action!.label),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           SizedBox(
             height: 50,
             child: ElevatedButton.icon(
