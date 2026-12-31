@@ -46,9 +46,10 @@ const faqs = <Faq>[
   ),
   Faq(
     'My guardian has not accepted my invite. What now?',
-    'In the Guardians tab, tap the menu next to their name and choose "Send invite again" or "Share invite link" '
-        '(for example on WhatsApp). If they use the app, the request also waits for them in their app until they '
-        'answer. SOS alerts reach them even before they accept, but journeys need at least one guardian who accepted.',
+    'Open the Guardians tab: each guardian shows "Invited" until they accept, then "Accepted". To remind them, tap '
+        'the menu next to their name and choose "Send invite again" or "Share invite link" (for example on WhatsApp). '
+        'If they use the app, the request also waits for them in their app until they answer. SOS alerts reach them '
+        'even before they accept, but journeys need at least one guardian who accepted.',
     ['accept', 'invite', 'invitation', 'pending', 'request', 'not answered', 'resend'],
   ),
   Faq(
@@ -68,14 +69,16 @@ const faqs = <Faq>[
     'Who can see my location?',
     'Your guardians see your live location only during an SOS or a journey you start. Our support team sees it '
         'only while an SOS is active. Your location data is stored in India.',
-    ['location', 'who can see', 'privacy', 'private', 'track', 'data', 'share', 'stored'],
+    ['location', 'who can see', 'privacy', 'private', 'track', 'data', 'share', 'stored', 'is my data', 'data safe',
+        'secure'],
   ),
   Faq(
     'Why should the app run in the background?',
     'An SOS, voice SOS and journey check-ins must work even when the app is closed. Open Safety Setup and allow '
         'location "all the time", notifications and SMS, and turn off battery saving for Sarthi Rakshak. Some '
         'phones (for example Xiaomi or Oppo) also need Autostart turned on.',
-    ['battery', 'background', 'killed', 'stops working', 'not working', 'closed', 'notification', 'permission', 'autostart'],
+    ['battery', 'background', 'killed', 'stops working', 'not working', 'closed', 'notification', 'permission', 'autostart',
+        'band ho jata', 'band ho jati', 'keeps closing', 'crash'],
   ),
   Faq(
     'How do I delete my account?',
@@ -93,6 +96,51 @@ const faqs = <Faq>[
   ),
 ];
 
+/// Answers only the chat uses (not listed in Help & Support): common questions that matched a wrong
+/// FAQ before, because no FAQ covers them.
+const chatOnlyAnswers = <Faq>[
+  Faq(
+    'Who can listen to my SOS recordings?',
+    'Only you. During an SOS the app records audio, and you can play it on your phone. Our team and admins cannot '
+        'play it. Recordings are deleted after 30 days unless you keep them, or save them in Mere Saboot.',
+    ['audio', 'recording', 'record', 'listen', 'hear', 'sun', 'awaz', 'mic', 'microphone'],
+  ),
+  Faq(
+    'I cannot log in or the code does not come.',
+    'Enter your mobile number and tap Send code, then type the code. If the login screen says no SMS is sent for '
+        'now, use the code it shows. If it still does not work, send your question to our team.',
+    ['login', 'log in', 'otp', 'code', 'sign in', 'signin', 'verify', 'verification'],
+  ),
+  Faq(
+    'Does the app alert the police?',
+    'No. Sarthi Rakshak does not alert the police by itself. During an SOS it alerts your guardians and helps you '
+        'call 112. It is not a 24/7 monitoring service, so in danger always call 112 as well.',
+    ['police', 'cop', 'automatically call', 'call police'], // not "thana": one letter from "thank"
+  ),
+  Faq(
+    'Why does the app use the camera?', // not "ask": "What can I ask?" matched it
+
+    'Only to take photos during an SOS. The photos stay on your phone; your guardians see a photo only if you '
+        'send it during the SOS.',
+    ['camera', 'photo', 'picture', 'pic'],
+  ),
+  Faq(
+    'How does Fake call work?',
+    'Tap Fake call on Home. Your phone rings with a call that looks real, so you have a reason to step away. '
+        'It runs only on your phone: nothing is sent to anyone.',
+    ['fake call', 'fake', 'nakli', 'pretend call'],
+  ),
+  Faq(
+    'What is Mere Saboot?',
+    'Mere Saboot is your evidence vault for photos, audio and notes. It is encrypted on your phone and we cannot '
+        'open it. Find it in Menu → Mere Saboot.',
+    ['saboot', 'vault', 'evidence', 'proof'],
+  ),
+];
+
+/// Everything the chat can answer: the FAQs first (same index as [faqs]), then [chatOnlyAnswers].
+const allAnswers = [...faqs, ...chatOnlyAnswers];
+
 /// What the help bot does under its reply.
 enum HelpAction { none, sendToTeam, call112 }
 
@@ -101,7 +149,7 @@ class BotReply {
   final String text;
   final HelpAction action;
 
-  /// Which question answered it (index into [faqs]).
+  /// Which question answered it (index into [allAnswers]; the first ones are [faqs]).
   final int? faq;
 }
 
@@ -109,6 +157,15 @@ const _danger = [
   'danger', 'unsafe', 'attack', 'following me', 'followed', 'kidnap', 'harass', 'scared', 'threat', 'hurt me',
   'help me', 'save me', 'bachao',
 ];
+/// "What can you answer?" (also Hinglish): the topics, never a random FAQ.
+const _whatCanYouDo = [
+  'what can you', 'what can u', 'what do you know', 'what can i ask', 'how can you help', 'what questions',
+  'kya kya', 'kya puch', 'kya pooch', 'kis bare', 'kis baare', 'kya bata sakte', 'kya jawab',
+];
+const _topics =
+    'I can answer questions about: sending and stopping an SOS, guardians and their invites, journeys and '
+    'check-ins, SOS without internet, who can see your location, keeping the app running in the background, '
+    'deleting your account, and reporting a problem. For anything else, send your question to our team.';
 const _greetings = {'hi', 'hello', 'hey', 'namaste', 'hii', 'helo', 'good morning', 'good evening', 'good afternoon'};
 const _thanks = ['thank', 'thanks', 'thx', 'ok thanks', 'dhanyavad', 'shukriya'];
 
@@ -129,6 +186,12 @@ const _stop = {
   'want', 'know', 'way', 'use', 'using', 'one', 'someone', 'sir', 'mam', 'hai', 'hain', 'ka', 'ki',
   'ke', 'ko', 'se', 'mein', 'main', 'mera', 'meri', 'mere', 'kya', 'kaise', 'kyu', 'kyun', 'kab', 'kaun', 'aur', 'ye',
   'yeh', 'woh', 'kar', 'karo', 'karna', 'karu', 'karein', 'hota', 'hoga', 'ho', 'tha', 'what s', 'whats',
+  // Words about asking itself, and Hinglish fillers: on their own they once picked a wrong FAQ
+  // ("tum kya kya answer de sakte ho" → the invite answer, through "not answered").
+  'answer', 'answers', 'answered', 'jawab', 'question', 'questions', 'sawal', 'tum', 'tu', 'aap', 'ap', 'de', 'dena',
+  'sakte', 'sakta', 'sakti', 'sake', 'kuch', 'sab', 'bata', 'batao', 'bataiye', 'bataye', 'gaya', 'gya', 'gayi',
+  'hogya', 'hogaya', 'hua', 'hui', 'ji', 'u', 'jata', 'jati', 'jaata', 'jaati', 'jate', 'raha', 'rahi', 'rahe', 'aa',
+  'aata', 'aati', 'aate', 'app', 'apps',
 };
 
 /// Other words for the same thing (also common Hinglish), turned into the word the FAQs use.
@@ -162,9 +225,10 @@ String _stem(String w) {
 }
 
 /// The words that matter in a text, each in one form.
+/// "not" (also "nahi") is never a topic: on its own it once sent "otp nahi aa raha" to the invite answer.
 List<String> _terms(String text) => [
       for (final w in _clean(text).split(' '))
-        if (w.isNotEmpty && !_stop.contains(w)) _stem(_same[w] ?? w),
+        if (w.isNotEmpty && !_stop.contains(w) && (_same[w] ?? w) != 'not') _stem(_same[w] ?? w),
     ];
 
 /// Letters to change, add, remove or swap to turn [a] into [b] (stops early once over [max]).
@@ -201,17 +265,17 @@ bool _alike(String a, String b) {
 
 /// Each FAQ's words: from its question and its keywords.
 final List<Set<String>> _faqTerms = [
-  for (final f in faqs) {..._terms(f.question), for (final k in f.keywords) ..._terms(k)},
+  for (final f in allAnswers) {..._terms(f.question), for (final k in f.keywords) ..._terms(k)},
 ];
 
 /// The words of each FAQ's question only (to prefer the FAQ whose question was asked).
-final List<Set<String>> _questionTerms = [for (final f in faqs) _terms(f.question).toSet()];
+final List<Set<String>> _questionTerms = [for (final f in allAnswers) _terms(f.question).toSet()];
 
 /// How telling a word is: one found in few FAQs counts more than one found in many.
 double _weight(String term) {
   final inFaqs = _faqTerms.where((t) => t.any((x) => _alike(x, term))).length;
   if (inFaqs == 0) return 0;
-  return 1 + _ln(faqs.length / inFaqs);
+  return 1 + _ln(allAnswers.length / inFaqs);
 }
 
 double _ln(double x) {
@@ -225,21 +289,21 @@ double _ln(double x) {
   return n + 2 * (y + y * y * y / 3 + y * y * y * y * y / 5);
 }
 
-/// Which FAQ a question is about, or null when none fits.
+/// Which answer a question is about (index into [allAnswers]), or null when none fits.
 int? matchFaq(String message) {
   final text = _clean(message);
   final words = text.split(' ');
   final asked = _terms(message).toSet();
   int? best;
   var bestScore = 0.0;
-  for (var i = 0; i < faqs.length; i++) {
+  for (var i = 0; i < allAnswers.length; i++) {
     var score = 0.0;
     for (final term in asked) {
       if (_faqTerms[i].any((x) => _alike(x, term))) score += _weight(term);
     }
     if (score == 0) continue;
     // Whole keyword phrases in the right order ("by mistake", "who can see") count extra.
-    for (final k in faqs[i].keywords) {
+    for (final k in allAnswers[i].keywords) {
       if (k.contains(' ') && _has(text, words, k)) score += 1.5;
     }
     // More of this FAQ's own question asked: a little extra, to settle near ties.
@@ -265,7 +329,9 @@ BotReply botReply(String message) {
     );
   }
   final faq = matchFaq(message);
-  if (faq != null) return BotReply(faqs[faq].answer, faq: faq);
+  if (faq != null) return BotReply(allAnswers[faq].answer, faq: faq);
+  // Only when no topic was asked ("sos kya kya karta hai" still gets the SOS answer).
+  if (_whatCanYouDo.any((k) => _has(text, words, k))) return const BotReply(_topics);
   if (text.isEmpty || _greetings.contains(text) || _greetings.contains(words.first)) {
     return const BotReply('Hello! Ask me about SOS, guardians, journeys, your location or your account.');
   }

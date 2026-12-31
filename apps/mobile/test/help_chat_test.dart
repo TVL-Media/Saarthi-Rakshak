@@ -107,6 +107,49 @@ void main() {
       }
     });
 
+    test('QA: "what can you answer" lists the topics instead of a random FAQ', () {
+      for (final q in ['tum kya kya answer de sakte ho', 'aap kya kya bata sakte ho', 'what can you answer?', 'What can I ask?']) {
+        final r = botReply(q);
+        expect(r.faq, isNull, reason: q);
+        expect(r.text, startsWith('I can answer questions about'), reason: q);
+      }
+      expect(botReply('sos kya kya karta hai').faq, 1); // a topic was asked: that answer
+    });
+
+    test('QA: "invitation send hogya?" gets the invite answer, which says how to check it', () {
+      final r = botReply('invitation send hogya?');
+      expect(r.faq, 5);
+      expect(r.text, contains('"Invited" until they accept'));
+      expect(matchFaq('my guardian has not answered'), 5);
+      expect(matchFaq('invite chala gaya kya'), 5);
+    });
+
+    test('QA: questions that used to get a wrong answer', () {
+      String? asked(String q) {
+        final i = botReply(q).faq;
+        return i == null ? null : allAnswers[i].question;
+      }
+
+      const expected = {
+        'otp nahi aa raha': 'I cannot log in or the code does not come.',
+        'login nahi ho raha': 'I cannot log in or the code does not come.',
+        'can my guardian hear the audio': 'Who can listen to my SOS recordings?',
+        'recording kaun sun sakta hai': 'Who can listen to my SOS recordings?',
+        'police ko message jata hai kya': 'Does the app alert the police?',
+        'why is the app asking for camera': 'Why does the app use the camera?',
+        'fake call kaise kare': 'How does Fake call work?',
+        'what is mere saboot': 'What is Mere Saboot?',
+        'is my data safe': 'Who can see my location?',
+        'app band ho jata hai': 'Why should the app run in the background?',
+        'how does voice sos work': 'How do I send an SOS?',
+      };
+      for (final e in expected.entries) {
+        expect(asked(e.key), e.value, reason: e.key);
+      }
+      expect(botReply('app free hai kya').action, HelpAction.sendToTeam); // not known: our team, not a random FAQ
+      expect(botReply('thank you').text, contains('welcome'));
+    });
+
     test('danger always points to SOS and 112, never to an FAQ', () {
       for (final q in ['someone is following me', 'I am in danger', 'help me please', 'bachao']) {
         final r = botReply(q);
