@@ -659,11 +659,21 @@ class ReportProblemScreen extends StatefulWidget {
   State<ReportProblemScreen> createState() => _ReportProblemScreenState();
 }
 
+const _problemCategories = [
+  ('otp', 'Login'),
+  ('guardian_sms', 'Guardian SMS'),
+  ('app_stopped', 'App stopped'),
+  ('other', 'Other'),
+];
+
 class _ReportProblemScreenState extends State<ReportProblemScreen> {
   String _category = 'otp';
   final _message = TextEditingController();
   bool _device = true;
   String? _error;
+  // Set once the report is saved: the screen then shows the confirmation instead of the form,
+  // and the user leaves only when they tap the button (bug 01: it used to close at once).
+  String? _sentText;
 
   @override
   void dispose() {
@@ -679,17 +689,58 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       final info = _device ? await state.engine.deviceInfo() : const <String, dynamic>{};
       await state.api.reportProblem(_category, text, appVersion: info['appVersion'] as String?, deviceModel: info['model'] as String?);
       if (!mounted) return;
-      showInfo(context, 'Thank you. Our team will reply within 1 working day.');
-      Navigator.pop(context);
+      setState(() {
+        _error = null;
+        _sentText = text;
+      });
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     }
   }
 
+  Widget _sentView(BuildContext context) {
+    final label = _problemCategories.firstWhere((c) => c.$1 == _category, orElse: () => _problemCategories.last).$2;
+    return Column(key: const Key('report-sent'), children: [
+      Expanded(
+        child: ListView(padding: const EdgeInsets.fromLTRB(20, 24, 20, 16), children: [
+          const Center(child: IconTile(Icons.check_circle_outline, color: AppColors.green, background: AppColors.greenSoft, size: 64)),
+          const SizedBox(height: 16),
+          const Text('Report sent', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text('Thank you. Our team will reply within 1 working day.',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: AppColors.muted)),
+          const SizedBox(height: 20),
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+                const StatusPill('Received', color: AppColors.green),
+              ]),
+              const SizedBox(height: 8),
+              Text(_sentText!, style: const TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.4)),
+            ]),
+          ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            key: const Key('report-done'),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Back to Help and support'),
+          ),
+        ),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Help and support')),
-        body: Column(children: [
+        body: _sentText != null ? _sentView(context) : Column(children: [
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
               const NoticeBox(text: 'In an emergency, call 112. This is not an emergency service.', icon: Icons.phone_outlined, color: AppColors.ink, background: AppColors.redSoft),
@@ -697,12 +748,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
               const Text('Report a problem', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final (value, label) in const [
-                  ('otp', 'Login'),
-                  ('guardian_sms', 'Guardian SMS'),
-                  ('app_stopped', 'App stopped'),
-                  ('other', 'Other'),
-                ])
+                for (final (value, label) in _problemCategories)
                   PillChoice(key: Key('problem-$value'), label: label, selected: _category == value, onSelected: (_) => setState(() => _category = value)),
               ]),
               const FormLabel('What is wrong?'),
