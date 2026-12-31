@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { mapsLink } from '../format';
-import { loadGoogleMaps } from './google-maps';
+import { loadGoogleMaps, onMapsAuthFailure } from './google-maps';
 
 interface Point {
   lat: number;
@@ -31,6 +31,9 @@ export function LiveMap({ point, destination, route, tone }: Props) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [following, setFollowing] = useState(true);
   const followingRef = useRef(true);
+
+  // Google refused the key: show the place as a link instead of Google's error box.
+  useEffect(() => onMapsAuthFailure(() => setStatus('unavailable')), []);
 
   useEffect(() => {
     let cancelled = false;
